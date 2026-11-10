@@ -140,6 +140,8 @@ C:\dev\
 │   ├── alert_messages.py         # /api/alerts router — alert source, response roles, messages
 │   ├── alert_events.py           # Pure grouping of repeated alert messages into events
 │   ├── access.py                 # /api/access router (admin) + monitor start/stop — who reached this host
+│   ├── analysis.py               # /api/analysis router — tobacco_ext overview + questions via tobacco-ext-sync
+│   ├── tobacco_client.py         # HTTP client for the tobacco-ext-sync service (token stays server-side)
 │   ├── access_monitor.py         # Inbound-TCP poller: sessions per (port, remote IP), grace, crash recovery
 │   ├── access_log.py             # Daily conn_monitor.log files, range reads, state.json
 │   ├── access_names.py           # IP → computer name (names file → cache → nbtstat / reverse DNS)
@@ -181,7 +183,7 @@ C:\dev\
 │   │   ├── i18n\                 # EN/TH UI strings (messages.js, useTranslation) — see i18n/README.md
 │   │   ├── pages\                # Top-level: LoginPage, ResetPasswordPage (public);
 │   │   │                           DevicesPage, AlarmsPage, EventPage, SettingsPage,
-│   │   │                           AccountsPage (admin; Users / Access toggle, views in accounts/), ActivateLicensePage, NotFoundPage;
+│   │   │                           AccountsPage (admin; Users / Access toggle, views in accounts/), ActivateLicensePage, AnalysisPage, NotFoundPage;
 │   │   │                           ap/ (APPage — A&P prototype on fixtures),
 │   │   │                           live/ (LivePage, PanelEditorDialog, DashboardSwitcher, BoardPager, BlockPalette, KpiInspector, etc.),
 │   │   │                           monitor/ (MonitorPage, MimicCanvas, CameraRail/CameraLightbox, view/ + hooks/, etc.),
@@ -1065,7 +1067,41 @@ Limits worth knowing: identity is remote IP + computer name, **not** the portal 
 assumes a single API process (a second worker would double-count); anything fronting IIS (CDN, extra
 proxy) hides the real client IP; there is no retention policy for the log folders.
 
-### 7.19 Errors
+### 7.19 `/api/analysis` — AI analysis of the synced Tobacco data (Bearer, any role)
+
+Backs the **Analysis** page (`/analysis`). Every route needs a valid licence and a signed-in user.
+The data comes from the `tobacco_ext` tables that the `tobacco-ext-sync` service pushes; questions are
+relayed to that service (`tobacco_client.py`), which forwards them to the Tobacco API's `POST /ask`.
+The service token and address stay on the backend.
+
+| Method | Path | Body / query | Success response |
+|--------|------|--------------|------------------|
+| GET | `/api/analysis/overview` | — | `{datasource_id, brief[], triage[], root_causes[], kpis[], alarm_groups[], missing[]}` — latest brief and triage per line, up to 10 root causes, latest KPI per metric, up to 20 alarm groups; `missing` lists absent tables. **409** when `ANALYSIS_DATASOURCE_ID` is unset or unknown |
+| POST | `/api/analysis/questions` | `{question (1–2000), audience: "engineer"\|"executive" (default engineer), wait_seconds (0–8, default 5), question_uuid?}` | **201** + `Location`, a question resource (below); **200** when the same `question_uuid` + text is sent again (idempotent retry) |
+| GET | `/api/analysis/questions/{uuid}` | `wait_seconds` (0–8, default 8) | the question; while `pending` it long-polls the service for up to `wait_seconds`. **404** for an unknown uuid or someone else's question (admins can read any) |
+| GET | `/api/analysis/questions` | `limit` (1–100, default 20), `before` (an `ask_at` cursor) | `{items[], next_before}` — the caller's questions, newest first |
+
+Question resource: `{question_uuid, question, answer, audience, wait_seconds, ask_at, answer_at,
+status: "pending"|"answered"|"failed", error: {code, message}|null, result: {key_numbers, recommendations,
+follow_up_questions, data_used, ai}|null}`. The AI is slow (a local model with a 60 s timeout), so the page asks
+once and polls; a question still pending after 15 minutes is marked `failed` (`expired`).
+
+Errors (FastAPI `detail`): 409 (datasource or service not configured, `question_uuid` already used for another
+question), 422 (invalid body, including an `audience` the Tobacco API does not accept), 429 (more than 3 questions
+waiting for the same user), 502 (the service is unreachable, rejected the portal's credentials, or the Tobacco API
+failed), 503 (database unreachable).
+
+Storage: the backend's `analysis_question` table (`question_uuid, question, answer, audience, wait_seconds, ask_at,
+answer_at` + `status, error, result, asked_by`); the service keeps its own copy in `tobacco_stg.question_answer`.
+
+| Key | Default | Purpose |
+|-----|---------|---------|
+| `ANALYSIS_DATASOURCE_ID` | *(unset)* | Id of the saved datasource whose schema holds the `tobacco_ext` tables. |
+| `TOBACCO_SYNC_URL` | *(unset)* | Base URL of the service, e.g. `http://26.184.94.187:8099`. |
+| `TOBACCO_SYNC_TOKEN` | *(unset)* | The service's `SERVICE_TOKEN` (a `dpapi:` value works). This host must be in the service's `SERVICE_ALLOWED_IPS`. |
+| `TOBACCO_SYNC_TIMEOUT` | `10` | Seconds added to a call's `wait_seconds` before giving up on the service. |
+
+### 7.20 Errors
 
 - Bad credentials → `401 {"message": "Invalid username or password"}`.
 - Missing/expired/invalid access token → `401 {"detail": "..."}`.
@@ -1074,7 +1110,7 @@ proxy) hides the real client IP; there is no retention policy for the log folder
 - Admin-only route accessed by a non-admin → `403 {"detail": "Admin access required"}`.
 - Database unreachable → `503 {"detail": "Database unreachable - check the connection settings."}`.
 
-### 7.20 Tokens
+### 7.21 Tokens
 
 HS256 JWTs. Each carries `sub` (user id), `type` (`access` / `refresh` / `reset`), `iat`, `exp`,
 `jti`; access tokens additionally carry `role`. Lifetimes are governed by `ACCESS_EXPIRE_MIN` /

@@ -21,6 +21,7 @@ doing ``import db`` and calling ``db.<name>`` exactly as before. Modules:
     cameras      camera link settings and the vision/camera report queries
     reports      report templates/settings and state/alarm/event-log queries
     license      license event log
+    analysis     Analysis page: question log and tobacco_ext reads
 
 Two rules keep this package behaving like the single module it replaced:
 
@@ -42,11 +43,12 @@ import sys
 import types
 
 from . import (
-    alarms, alert_messages, cameras, dashboards, datasources, fanout, kpi, license, mimic, panels,
+    alarms, alert_messages, analysis, cameras, dashboards, datasources, fanout, kpi, license, mimic, panels,
     pool, readings, reports, response_roles, selection, series, tables, tags, users,
 )
 from .alarms import *  # noqa: F401,F403
 from .alert_messages import *  # noqa: F401,F403
+from .analysis import *  # noqa: F401,F403
 from .cameras import *  # noqa: F401,F403
 from .dashboards import *  # noqa: F401,F403
 from .datasources import *  # noqa: F401,F403
@@ -67,7 +69,7 @@ from .users import *  # noqa: F401,F403
 
 _MODULES = (
     pool, fanout, users, readings, dashboards, panels, tags, alarms, tables, series,
-    datasources, selection, mimic, cameras, reports, license, alert_messages, response_roles, kpi,
+    datasources, selection, mimic, cameras, reports, license, alert_messages, response_roles, kpi, analysis,
 )
 
 #: exported name -> the module that defines it

@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse
 import access
 import alarms
 import alert_messages
+import analysis
 import auth
 import cameras
 import config
@@ -67,6 +68,7 @@ app.include_router(alarms.router)
 app.include_router(alert_messages.router)
 app.include_router(reports.router)
 app.include_router(cameras.router)
+app.include_router(analysis.router)
 app.include_router(system.router)
 app.include_router(licensing.router)
 
@@ -113,6 +115,7 @@ def _create_tables() -> bool:
         db.init_camera_link_settings_table()
         db.init_alert_sources_table()
         db.init_response_roles_table()
+        db.init_analysis_question_table()
     except psycopg.Error as e:
         # psycopg.Error, not just OperationalError: an unreachable host is only
         # one way this fails. DDL against a *live* server can raise

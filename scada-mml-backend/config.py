@@ -264,3 +264,14 @@ NETACCESS_LOG_ROOT = os.getenv(
 # Optional "IP  computer name" table; blank = rely on the cache and auto-resolve.
 NETACCESS_NAMES_FILE = os.getenv("NETACCESS_NAMES_FILE", "")
 NETACCESS_AUTO_RESOLVE_NAMES = _flag("NETACCESS_AUTO_RESOLVE_NAMES", "1")
+
+# --- Analysis page (questions to the tobacco-ext-sync service) ---
+# ANALYSIS_DATASOURCE_ID is the saved datasource whose schema holds the tobacco_ext tables
+# (tobacco_exec_brief, tobacco_triage, tobacco_root_cause, tobacco_kpi, tobacco_alarm_group).
+# TOBACCO_SYNC_URL/TOKEN reach the service on the machine next to the Tobacco API; the token
+# never leaves the backend. TOKEN accepts a dpapi: value like the other secrets.
+_analysis_ds = os.getenv("ANALYSIS_DATASOURCE_ID", "").strip()
+ANALYSIS_DATASOURCE_ID = int(_analysis_ds) if _analysis_ds.isdigit() and int(_analysis_ds) > 0 else None
+TOBACCO_SYNC_URL = os.getenv("TOBACCO_SYNC_URL", "").strip().rstrip("/")
+TOBACCO_SYNC_TOKEN = _resolve_secret("TOBACCO_SYNC_TOKEN")
+TOBACCO_SYNC_TIMEOUT = int(os.getenv("TOBACCO_SYNC_TIMEOUT", "10"))

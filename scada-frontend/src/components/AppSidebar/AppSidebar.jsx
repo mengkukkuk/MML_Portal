@@ -13,6 +13,7 @@ import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
 import PersonOutlined from '@mui/icons-material/PersonOutlined'
 import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined'
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined'
+import InsightsOutlined from '@mui/icons-material/InsightsOutlined'
 import { useAuthStore } from '@/stores/auth'
 import { useLicenseStore } from '@/stores/license'
 import MmlLogo from '@/components/MmlLogo/MmlLogo.jsx'
@@ -24,6 +25,7 @@ import styles from './AppSidebar.module.css'
 const BASE_ITEMS = [
   { path: '/monitor', title: 'Monitor', Icon: AccountTreeOutlined },
   { path: '/live', title: 'Live', Icon: PlayCircleOutlined },
+  { path: '/analysis', title: 'Analysis', Icon: InsightsOutlined },
   { path: '/reports', title: 'Reports', Icon: AssessmentOutlined },
   //{ path: '/ap', title: 'A&P', Icon: SpeedOutlined },
   { path: '/events', title: 'Events', Icon: ListAltOutlined },

@@ -18,6 +18,7 @@ import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
 import PersonOutlined from '@mui/icons-material/PersonOutlined'
 import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined'
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined'
+import InsightsOutlined from '@mui/icons-material/InsightsOutlined'
 
 const LoginPage = lazy(() => import('../pages/LoginPage.jsx'))
 const ResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage.jsx'))
@@ -31,6 +32,7 @@ const ReportPage = lazy(() => import('../pages/reports/ReportPage.jsx'))
 const ReportBuilderPage = lazy(() => import('../pages/reports/ReportBuilderPage.jsx'))
 const SettingsPage = lazy(() => import('../pages/SettingsPage.jsx'))
 const AccountsPage = lazy(() => import('../pages/AccountsPage.jsx'))
+const AnalysisPage = lazy(() => import('../pages/AnalysisPage.jsx'))
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage.jsx'))
 
 // Wraps a lazily-loaded page component in a Suspense boundary. fallback is
@@ -87,6 +89,11 @@ export const router = createBrowserRouter(
               path: 'monitor',
               element: page(MonitorPage),
               handle: { title: 'Monitor', icon: AccountTreeOutlined },
+            },
+            {
+              path: 'analysis',
+              element: page(AnalysisPage),
+              handle: { title: 'Analysis', icon: InsightsOutlined },
             },
             {
               path: 'events',
