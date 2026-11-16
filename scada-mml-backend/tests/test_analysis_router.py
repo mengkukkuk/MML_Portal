@@ -192,6 +192,31 @@ def test_retry_with_the_same_uuid_returns_the_row_without_asking_again(fdb, monk
     assert len(svc.asked) == 1
 
 
+def test_retry_of_a_pending_question_asks_the_service_again(fdb, monkeypatch):
+    svc = service(monkeypatch, ask_reply=(202, RUNNING))
+    qid = uuid.uuid4()
+    create(q(question_uuid=qid))
+    svc.ask_reply = (200, ANSWERED)                              # the retry finds the answer ready
+    again, response = create(q(question_uuid=qid))
+    assert response.status_code == 200 and again["status"] == "answered"
+    assert [a[0] for a in svc.asked] == [str(qid)] * 2
+
+
+def test_failed_retry_of_a_pending_question_keeps_it_pending(fdb, monkeypatch):
+    svc = service(monkeypatch, ask_reply=(202, RUNNING))
+    qid = uuid.uuid4()
+    create(q(question_uuid=qid))
+    svc.ask_reply = tobacco_client.TobaccoSyncError(None, "unreachable", "the analysis service cannot be reached")
+    with pytest.raises(HTTPException) as e:
+        create(q(question_uuid=qid))
+    assert e.value.status_code == 502 and fdb.rows[str(qid)]["status"] == "pending"
+
+
+def test_ai_block_keeps_only_scalar_values():
+    n = analysis.normalize_reply({**ANSWERED, "ai": {"model": "llama3.2", "tokens": 12, "raw": {"x": 1}, "t": [1]}})
+    assert n["result"]["ai"] == {"model": "llama3.2", "tokens": 12}
+
+
 def test_same_uuid_with_another_question_or_another_user_is_409(fdb, monkeypatch):
     service(monkeypatch)
     qid = uuid.uuid4()

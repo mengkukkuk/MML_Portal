@@ -1086,6 +1086,12 @@ status: "pending"|"answered"|"failed", error: {code, message}|null, result: {key
 follow_up_questions, data_used, ai}|null}`. The AI is slow (a local model with a 60 s timeout), so the page asks
 once and polls; a question still pending after 15 minutes is marked `failed` (`expired`).
 
+Note that `GET /questions/{uuid}` is not purely read-only: while a question is `pending` it asks the service
+and stores the outcome (`answered`, `failed`, `expired`, or `service_lost` when the service no longer knows the
+uuid). Repeating a `POST` with the uuid of a still-`pending` question sends it to the service again (the service
+is idempotent by `question_uuid`), which recovers a question whose first relay never happened. `result.ai` keeps
+only scalar values (for example `model`).
+
 Errors (FastAPI `detail`): 409 (datasource or service not configured, `question_uuid` already used for another
 question), 422 (invalid body, including an `audience` the Tobacco API does not accept), 429 (more than 3 questions
 waiting for the same user), 502 (the service is unreachable, rejected the portal's credentials, or the Tobacco API
@@ -1118,7 +1124,7 @@ HS256 JWTs. Each carries `sub` (user id), `type` (`access` / `refresh` / `reset`
 denylist, reset `jti` used-set) — they reset on service restart, which is acceptable for the
 current single-process deployment.
 
-### 7.21 Smoke test
+### 7.22 Smoke test
 
 ```powershell
 curl -s -X POST http://localhost:8088/api/auth/login `

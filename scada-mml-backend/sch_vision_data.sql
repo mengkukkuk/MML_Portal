@@ -44,7 +44,7 @@ CREATE TABLE IF NOT EXISTS vision_data.camera_defect
     batch_id      integer DEFAULT 0 NOT NULL,
     defect_array  integer[] DEFAULT '{0,0,0,0,0,0}'::integer[],
     max_defect    integer generated always as (array_max(defect_array)) stored,
-    image_path    text
+    image_path_arr    text[]
 );
 
 ALTER TABLE vision_data.camera_defect OWNER TO postgres;
@@ -81,7 +81,8 @@ create table vision_data.camera_batch_work
     camera_2   jsonb,
     camera_3   jsonb,
     camera_4   jsonb,
-    camera_5   jsonb
+    camera_5   jsonb,
+    camera_6   jsonb
 );
 
 alter table vision_data.camera_batch_work
@@ -234,7 +235,9 @@ CREATE TABLE camera_defect_speed (
      defect_2 INT[] default array[0, 0, 0, 0, 0, 0, 0]::INT[] check ( array_length(defect_2, 1) = 7 ),
      defect_3 INT[] default array[0, 0, 0, 0, 0, 0, 0]::INT[] check ( array_length(defect_3, 1) = 7 ),
      defect_4 INT[] default array[0, 0, 0, 0, 0, 0, 0]::INT[] check ( array_length(defect_4, 1) = 7 ),
-     defect_5 INT[] default array[0, 0, 0, 0, 0, 0, 0]::INT[] check ( array_length(defect_5, 1) = 7 )
+     defect_5 INT[] default array[0, 0, 0, 0, 0, 0, 0]::INT[] check ( array_length(defect_5, 1) = 7 ),
+     defect_6 INT[] default array[0, 0, 0, 0, 0, 0, 0]::INT[] check ( array_length(defect_6, 1) = 7 )
+
 );
 
 CREATE TABLE camera_count_speed (
@@ -725,7 +728,6 @@ alter table vision_data.sku_setting
     owner to postgres;
 
 -- Set created_at function
-
 CREATE OR REPLACE FUNCTION set_created_at()
     RETURNS TRIGGER AS $$
 BEGIN
@@ -738,7 +740,7 @@ BEGIN
 END;
 $$ LANGUAGE plpgsql;
 
--- Create trigger BEFORE UPDATE on tables
+-- Create trigger BEFORE UPDATE batch_id on tables
 CREATE or replace TRIGGER trigger_set_created_at
     BEFORE UPDATE OF batch_id ON vision_data.camera_defect
     FOR EACH ROW
@@ -753,6 +755,141 @@ CREATE or replace TRIGGER trigger_set_created_at
     BEFORE UPDATE OF batch_id ON vision_data.camera_count_speed
     FOR EACH ROW
 EXECUTE FUNCTION set_created_at();
+
+--Sync batch_id from sku_machine
+CREATE OR REPLACE FUNCTION vision_data.sync_batch_id()
+    RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    UPDATE vision_data.camera_count_speed
+    SET batch_id = NEW.batch_id
+    WHERE location = NEW.location;
+
+    UPDATE vision_data.camera_defect_speed
+    SET batch_id = NEW.batch_id
+    WHERE location = NEW.location;
+
+    UPDATE vision_data.camera_defect
+    SET batch_id = NEW.batch_id
+    WHERE location = NEW.location;
+
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_sync_batch_id
+    AFTER UPDATE OF location, batch_id
+    ON vision_data.sku_machine
+    FOR EACH ROW
+    WHEN (
+        OLD.location IS DISTINCT FROM NEW.location
+            OR OLD.batch_id IS DISTINCT FROM NEW.batch_id
+        )
+EXECUTE FUNCTION vision_data.sync_batch_id();
+
+--  enforce_pending_defect_array, Enforce values = 0 on writes when pending.
+CREATE OR REPLACE FUNCTION vision_data.enforce_pending_values()
+    RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_pending boolean;
+    v_reset   jsonb;
+BEGIN
+    SELECT t.status_code = 'pending'
+    INTO v_pending
+    FROM vision_data.sku_machine AS t
+    WHERE t.location = NEW.location
+        FOR SHARE;
+
+    IF NOT FOUND THEN
+        RAISE EXCEPTION
+            'No status row exists for location %', NEW.location;
+    END IF;
+
+    IF v_pending THEN
+        v_reset := TG_ARGV[0]::jsonb;
+        NEW := jsonb_populate_record(NEW, v_reset);
+    END IF;
+
+    RETURN NEW;
+END;
+$$;
+
+-- trigger_enforce_pending_values, enforce_pending_values trigger.
+CREATE OR REPLACE TRIGGER trg_enforce_pending_values
+    BEFORE INSERT OR UPDATE
+    ON vision_data.camera_defect
+    FOR EACH ROW
+EXECUTE FUNCTION vision_data.enforce_pending_values(
+        '{
+            "defect_array": [0,0,0,0,0,0]
+        }'
+                 );
+
+CREATE OR REPLACE TRIGGER trg_enforce_pending_values
+    BEFORE INSERT OR UPDATE
+    ON vision_data.camera_defect_speed
+    FOR EACH ROW
+EXECUTE FUNCTION vision_data.enforce_pending_values(
+        '{
+             "defect_1": [0,0,0,0,0,0,0],
+             "defect_2": [0,0,0,0,0,0,0],
+             "defect_3": [0,0,0,0,0,0,0],
+             "defect_4": [0,0,0,0,0,0,0],
+             "defect_5": [0,0,0,0,0,0,0],
+             "defect_6": [0,0,0,0,0,0,0]
+        }'
+                 );
+
+CREATE OR REPLACE TRIGGER trg_enforce_pending_values
+    BEFORE INSERT OR UPDATE
+    ON vision_data.camera_count_speed
+    FOR EACH ROW
+EXECUTE FUNCTION vision_data.enforce_pending_values(
+        '{
+            "count_spd1": [0,0,0,0,0,0,0]
+        }'
+                 );
+
+-- Reset existing values when sku_machine is pending.
+CREATE OR REPLACE FUNCTION vision_data.reset_pending_defect_arrays()
+    RETURNS trigger
+    LANGUAGE plpgsql
+AS $$
+DECLARE
+    i integer;
+    zeros integer[] := array_fill(0, ARRAY[7]);
+BEGIN
+    UPDATE vision_data.camera_defect
+    SET defect_array = array[0,0,0,0,0,0]
+    WHERE location = NEW.location
+      AND defect_array IS DISTINCT FROM array[0,0,0,0,0,0];
+
+    FOR i IN 1..6 LOOP
+            EXECUTE format(
+                    'UPDATE vision_data.camera_defect_speed
+                     SET %I = $1
+                     WHERE location = $2',
+                    'defect_' || i
+                    )
+                USING zeros, NEW.location;
+        END LOOP;
+
+    UPDATE vision_data.camera_count_speed
+    SET count_spd1 = array[0,0,0,0,0,0,0]
+    WHERE location = NEW.location;
+
+    RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE  TRIGGER trg_reset_pending_defect_arrays
+    AFTER INSERT OR UPDATE ON vision_data.sku_machine
+    FOR EACH ROW
+    WHEN (NEW.status_code = 'pending')
+EXECUTE FUNCTION vision_data.reset_pending_defect_arrays();
 
 
 --Alert messages

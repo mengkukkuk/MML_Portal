@@ -32,7 +32,7 @@ router = APIRouter(
 )
 
 MAX_QUESTION_CHARS = 2000
-MAX_WAIT = 8                         # the browser's request timeout is 10 s
+MAX_WAIT = 8                       # the browser's request timeout is 10 s
 MAX_PENDING_PER_USER = 3
 PENDING_WINDOW = timedelta(minutes=15)   # a question pending for longer is treated as abandoned
 ANSWER_FIELDS = ("key_numbers", "recommendations", "follow_up_questions", "data_used")
@@ -98,6 +98,14 @@ class QuestionListOut(BaseModel):
 
 
 # --- Service reply -> question state -----------------------------------------------
+def _scalar_fields(value: Any) -> dict[str, Any] | None:
+    """Keep only short scalar entries of the service's ``ai`` block (model name and the like)."""
+    if not isinstance(value, dict):
+        return None
+    return {str(k)[:64]: (v[:200] if isinstance(v, str) else v) for k, v in value.items()
+            if isinstance(v, (str, int, float, bool))}
+
+
 def normalize_reply(reply: dict) -> dict[str, Any]:
     """Map a service body to ``{status, answer, error, result}`` (status pending|answered|failed)."""
     svc_status = reply.get("status")
@@ -107,7 +115,7 @@ def normalize_reply(reply: dict) -> dict[str, Any]:
             return {"status": "failed", "answer": None, "result": None,
                     "error": {"code": "empty_answer", "message": "The AI returned no answer."}}
         result = {f: reply.get(f) if isinstance(reply.get(f), list) else [] for f in ANSWER_FIELDS}
-        result["ai"] = reply.get("ai") if isinstance(reply.get("ai"), dict) else None
+        result["ai"] = _scalar_fields(reply.get("ai"))
         return {"status": "answered", "answer": answer.strip(), "error": None, "result": result}
     if svc_status == "failed":
         err = reply.get("error") if isinstance(reply.get("error"), dict) else {}
@@ -171,6 +179,17 @@ def create_question(body: QuestionIn, response: Response, user: dict = Depends(g
             raise HTTPException(status_code=status.HTTP_409_CONFLICT,
                                 detail="question_uuid is already used for another question")
         response.status_code = status.HTTP_200_OK
+        if existing["status"] == "pending" and tobacco_client.is_configured():
+            # The first relay may never have happened (crash between insert and ask); the
+            # service is idempotent by question_uuid, so asking again is safe. A failed
+            # attempt leaves the question pending instead of failing it.
+            try:
+                _, reply = tobacco_client.ask(qid, existing["question"], existing["audience"],
+                                              body.wait_seconds)
+            except tobacco_client.TobaccoSyncError as e:
+                http_status, error = _service_error(e)
+                raise HTTPException(status_code=http_status, detail=error["message"]) from e
+            existing = _apply(qid, reply) or existing
         return _out(existing)
     if not tobacco_client.is_configured():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT,
