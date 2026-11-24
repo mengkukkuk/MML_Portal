@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  contentItems, contentText, formatValue, groupByLine, isStale, itemText, latestGenerated, severityTone,
+  KPI_PAGE_SIZE, clampPage, contentItems, contentText, formatValue, groupByLine, isStale, itemText,
+  latestGenerated, paginate, severityTone,
 } from './overviewModel.js'
 
 test('itemText reads strings, titled objects and ignores junk', () => {
@@ -73,4 +74,24 @@ test('latestGenerated is the newest stamp across all blocks', () => {
   assert.equal(latestGenerated(o), '2026-11-10T08:30:00.000Z')
   assert.equal(latestGenerated({}), null)
   assert.equal(latestGenerated(undefined), null)
+})
+
+test('paginate cuts KPI cards into 15-card slides and tolerates junk', () => {
+  const cards = Array.from({ length: 36 }, (_, i) => i)
+  const pages = paginate(cards)
+  assert.equal(KPI_PAGE_SIZE, 15)
+  assert.deepEqual(pages.map((p) => p.length), [15, 15, 6])
+  assert.deepEqual(pages[1][0], 15)
+  assert.deepEqual(paginate(cards.slice(0, 15)).map((p) => p.length), [15])
+  assert.deepEqual(paginate([]), [])
+  assert.deepEqual(paginate(null), [])
+  assert.deepEqual(paginate([1, 2, 3], 0), [[1], [2], [3]])
+})
+
+test('clampPage keeps the slide index inside the available slides', () => {
+  assert.equal(clampPage(2, 3), 2)
+  assert.equal(clampPage(5, 3), 2)
+  assert.equal(clampPage(-1, 3), 0)
+  assert.equal(clampPage(1, 0), 0)
+  assert.equal(clampPage(Number.NaN, 3), 0)
 })

@@ -2,6 +2,8 @@ import { lazy, Suspense } from 'react'
 import { createBrowserRouter, Navigate } from 'react-router-dom'
 import RequireAuth from './RequireAuth.jsx'
 import AppShell from '../layouts/AppShell.jsx'
+import PageSkeleton from '../components/Skeleton/PageSkeleton.jsx'
+import AnalysisSkeleton from '../pages/analysis/AnalysisSkeleton.jsx'
 
 // Icon mapping from the old Vue route `meta.icon` strings (Element Plus icon
 // names) to MUI icons, per-path imported — a barrel import pulls ~11k
@@ -35,16 +37,22 @@ const AccountsPage = lazy(() => import('../pages/AccountsPage.jsx'))
 const AnalysisPage = lazy(() => import('../pages/AnalysisPage.jsx'))
 const NotFoundPage = lazy(() => import('../pages/NotFoundPage.jsx'))
 
-// Wraps a lazily-loaded page component in a Suspense boundary. fallback is
-// intentionally null (not a spinner) — page chunks are small and this keeps
-// route transitions from flashing a loading state on a fast connection.
-function page(Component) {
+// Wraps a lazily-loaded page component in a Suspense boundary. While the chunk loads the
+// shell shows a skeleton shaped like the page ('dashboard' | 'table' | 'canvas', or a page's
+// own skeleton) instead of an empty content area. The skeleton only appears after ~150 ms, so
+// a chunk that is already cached still swaps without a flash. Pages outside the shell
+// (login, reset password, 404) pass `bare` (null): they are quick and have no layout to mimic.
+function page(Component, fallback = <PageSkeleton />) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={fallback}>
       <Component />
     </Suspense>
   )
 }
+
+const bare = null
+const table = <PageSkeleton variant="table" />
+const canvas = <PageSkeleton variant="canvas" />
 
 export const router = createBrowserRouter(
   [
@@ -53,8 +61,8 @@ export const router = createBrowserRouter(
       // See RequireAuth.jsx for the auth/role/login-redirect logic.
       element: <RequireAuth />,
       children: [
-        { path: '/login', element: page(LoginPage), handle: { isLoginRoute: true } },
-        { path: '/reset-password', element: page(ResetPasswordPage) },
+        { path: '/login', element: page(LoginPage, bare), handle: { isLoginRoute: true } },
+        { path: '/reset-password', element: page(ResetPasswordPage, bare) },
         {
           path: '/',
           element: <AppShell />,
@@ -72,32 +80,32 @@ export const router = createBrowserRouter(
             },
             {
               path: 'devices',
-              element: page(DevicesPage),
+              element: page(DevicesPage, table),
               handle: { title: 'Devices', icon: MemoryOutlined },
             },
             {
               path: 'alarms',
-              element: page(AlarmsPage),
+              element: page(AlarmsPage, table),
               handle: { title: 'Alarms', icon: WarningRounded },
             },
             {
               path: 'live',
-              element: page(LivePage),
+              element: page(LivePage, canvas),
               handle: { title: 'Live', icon: PlayCircleOutlined },
             },
             {
               path: 'monitor',
-              element: page(MonitorPage),
+              element: page(MonitorPage, canvas),
               handle: { title: 'Monitor', icon: AccountTreeOutlined },
             },
             {
               path: 'analysis',
-              element: page(AnalysisPage),
+              element: page(AnalysisPage, <AnalysisSkeleton />),
               handle: { title: 'Analysis', icon: InsightsOutlined },
             },
             {
               path: 'events',
-              element: page(EventPage),
+              element: page(EventPage, table),
               handle: { title: 'Events', icon: ListAltOutlined },
             },
             // Bare /reports redirects to whichever template is flagged default;
@@ -129,7 +137,7 @@ export const router = createBrowserRouter(
             },
             {
               path: 'accounts',
-              element: page(AccountsPage),
+              element: page(AccountsPage, table),
               handle: { title: 'Accounts', icon: PersonOutlined, requiresRole: 'admin' },
             },
             // Network access now lives inside Accounts (toggle: Users / Access);
@@ -144,7 +152,7 @@ export const router = createBrowserRouter(
         // requiresAuth handle, matching the old top-level
         // `/:pathMatch(.*)*` route (renders outside the authenticated shell,
         // reachable regardless of login state).
-        { path: '*', element: page(NotFoundPage) },
+        { path: '*', element: page(NotFoundPage, bare) },
       ],
     },
   ],

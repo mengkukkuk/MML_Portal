@@ -5,9 +5,46 @@
     <link rel="icon" type="image/svg+xml" href="/m_favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>MML Portal</title>
+    <script>
+      // Same saved theme main.jsx applies, set now so the boot skeleton below is themed too.
+      try { document.documentElement.dataset.theme = localStorage.getItem('mml.theme') || 'cobalt' } catch (e) {}
+      // Sign-in screens have no sidebar: skip the app-shaped boot skeleton there.
+      if (/\/(login|reset-password)(\/|$)/.test(location.pathname)) document.documentElement.dataset.boot = 'auth'
+    </script>
+    <style>
+      [data-boot='auth'] .boot { display: none; }
+      /* Boot skeleton: what shows before the app bundle runs. React replaces #app's contents on
+         first render (its own ShellSkeleton then takes over). Colours fall back to cobalt when
+         the theme stylesheet has not loaded yet. */
+      #app { background: var(--bg-app, #0a111f); }
+      .boot { height: 100vh; display: flex; background: var(--bg-app, #0a111f); }
+      .boot-aside { width: var(--sidebar-w, 220px); flex: none; background: var(--bg-panel, #0f1828); border-right: 1px solid var(--border-soft, rgba(255,255,255,.06)); padding: 16px 12px; display: flex; flex-direction: column; gap: 14px; }
+      .boot-main { flex: 1; padding: 24px; display: flex; flex-direction: column; gap: 16px; }
+      .boot-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+      .boot-panel { height: 140px; background: var(--bg-panel, #0f1828); border: 1px solid var(--border-soft, rgba(255,255,255,.06)); border-radius: 10px; }
+      .boot-bone { display: block; height: 12px; border-radius: 6px; background: var(--bone, rgba(230,237,247,.08)); }
+      @media (max-width: 960px) { .boot-aside { display: none; } .boot-main { padding: 16px; } }
+    </style>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <div class="boot" aria-hidden="true">
+        <div class="boot-aside">
+          <span class="boot-bone" style="width: 60%; height: 20px"></span>
+          <span class="boot-bone" style="width: 80%; height: 11px; margin-top: 12px"></span>
+          <span class="boot-bone" style="width: 64%; height: 11px"></span>
+          <span class="boot-bone" style="width: 72%; height: 11px"></span>
+          <span class="boot-bone" style="width: 56%; height: 11px"></span>
+        </div>
+        <div class="boot-main">
+          <span class="boot-bone" style="width: 150px; height: 20px"></span>
+          <div class="boot-row">
+            <div class="boot-panel"></div>
+            <div class="boot-panel"></div>
+          </div>
+        </div>
+      </div>
+    </div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>

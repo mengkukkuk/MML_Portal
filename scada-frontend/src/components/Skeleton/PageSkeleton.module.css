@@ -1,0 +1,52 @@
+.page {
+  min-height: 0;
+}
+
+.bare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.pageFill {
+  height: 100%;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.headText {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  gap: var(--space-4);
+}
+
+.table {
+  gap: var(--space-4);
+}
+
+.toolbar {
+  display: flex;
+  gap: var(--space-3);
+}
+
+.row {
+  display: flex;
+  gap: 2%;
+  align-items: center;
+}
+
+.canvas {
+  flex: 1;
+  min-height: 320px;
+}

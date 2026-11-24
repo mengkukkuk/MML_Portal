@@ -86,3 +86,21 @@ export function latestGenerated(overview) {
   }
   return best === null ? null : new Date(best).toISOString()
 }
+
+/** KPI cards per slide: 3 rows x 5 columns. */
+export const KPI_PAGE_SIZE = 15
+
+/** `items` cut into slides of `size` (the last one may be short); no items → no slides. */
+export function paginate(items, size = KPI_PAGE_SIZE) {
+  const list = Array.isArray(items) ? items : []
+  const step = Math.max(1, Math.floor(size) || 1)
+  const pages = []
+  for (let i = 0; i < list.length; i += step) pages.push(list.slice(i, i + step))
+  return pages
+}
+
+/** `index` held inside 0..count-1 (0 when there are no slides) — data refreshes can shrink the list. */
+export function clampPage(index, count) {
+  if (!Number.isFinite(index) || count <= 0) return 0
+  return Math.min(Math.max(Math.trunc(index), 0), count - 1)
+}

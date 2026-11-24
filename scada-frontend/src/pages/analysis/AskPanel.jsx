@@ -8,7 +8,9 @@ import LinearProgress from '@mui/material/LinearProgress'
 import MenuItem from '@mui/material/MenuItem'
 import Snackbar from '@mui/material/Snackbar'
 import TextField from '@mui/material/TextField'
+import IconButton from '@mui/material/IconButton'
 import SendOutlined from '@mui/icons-material/SendOutlined'
+import LastPageRounded from '@mui/icons-material/LastPageRounded'
 import { createQuestion, fetchQuestion, fetchQuestions } from '@/api/analysis'
 import { apiErrorMessage } from '@/api/client'
 import { useTranslation } from '@/i18n'
@@ -103,7 +105,7 @@ function AnswerView({ question, elapsed, onFollowUp, onRetry }) {
 }
 
 /** Question box + answer + recent questions (route /analysis). */
-export default function AskPanel() {
+export default function AskPanel({ onCollapse }) {
   const tr = useTranslation()
   const queryClient = useQueryClient()
   const [text, setText] = useState('')
@@ -186,7 +188,14 @@ export default function AskPanel() {
 
   return (
     <section className={styles.ask} aria-label={tr('Ask the AI')}>
-      <h2 className={styles.panelTitle}>{tr('Ask the AI')}</h2>
+      <div className={styles.askHead}>
+        <h2 className={styles.panelTitle}>{tr('Ask the AI')}</h2>
+        {onCollapse && (
+          <IconButton size="small" aria-label={tr('Hide Ask the AI')} title={tr('Hide Ask the AI')} onClick={onCollapse}>
+            <LastPageRounded fontSize="small" />
+          </IconButton>
+        )}
+      </div>
       <TextField
         inputRef={inputRef}
         multiline

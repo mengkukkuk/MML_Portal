@@ -51,6 +51,14 @@
   /* The glass of a camera lens. Unlike the ink it must stay dark on the light
    * faceplate too — a pale lens is a hole in the drawing, not a piece of glass. */
   --sym-lens: #04080f;
+
+  /* Two-tone cards (Analysis KPIs): tone-1 is the label band, tone-2 the value body. */
+  --tone-1: #1b2c4d;
+  --tone-2: #111c33;
+
+  /* Loading skeletons: derived from the foreground so every theme (paper included) follows. */
+  --bone: color-mix(in srgb, var(--fg) 10%, transparent);
+  --bone-hi: color-mix(in srgb, var(--fg) 18%, transparent);
 }
 
 /* ---------------------------------------------------------------------------
@@ -73,6 +81,8 @@
   --accent: #3aa0ff;
   --accent-soft: rgba(58, 160, 255, 0.15);
   --info: #3aa0ff;
+  --tone-1: #1b2c4d;
+  --tone-2: #111c33;
 }
 
 :root[data-theme='graphite'] {
@@ -87,6 +97,8 @@
   --accent: #f5a524;
   --accent-soft: rgba(245, 165, 36, 0.15);
   --info: #f5a524;
+  --tone-1: #3a3326;
+  --tone-2: #242630;
 }
 
 :root[data-theme='carbon'] {
@@ -101,6 +113,8 @@
   --accent: #2dd4bf;
   --accent-soft: rgba(45, 212, 191, 0.14);
   --info: #2dd4bf;
+  --tone-1: #17362f;
+  --tone-2: #10191a;
 }
 
 /* The one light faceplate: a printed control-room binder rather than an HMI
@@ -125,6 +139,8 @@
   --crit: #be3b2b;
   --sym-ink: #0b0d0f;
   --sym-lens: #141c26;
+  --tone-1: #d9e3ec;
+  --tone-2: #ffffff;
 }
 
 /* Re-skin the app smoothly when the operator swaps faceplates. */

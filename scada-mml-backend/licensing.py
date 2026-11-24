@@ -38,14 +38,10 @@ logger = logging.getLogger(__name__)
 
 LICENSE_STATES = {"missing", "valid", "grace", "blocked"}
 
-# Formats this build understands. A future v2 payload shape can be added here
-# without breaking verification of licenses already issued under v1.
 _SUPPORTED_FORMAT_VERSIONS = {1}
 
-# 32-byte Ed25519 public key, hex-encoded. The matching private key is never
-# committed to this repo — it lives only on the vendor's offline signing
-# machine (see the ad-hoc sign_license.py reference script kept outside the repo).
-_PUBLIC_KEY_HEX = "a57f8e464acb9b5131564f2e9e41aedb45c41d6a4d3d33a21300a2002a0f85b1"
+#License key. Last update = 2026-11-20
+_PUBLIC_KEY_HEX = "07f2869f0056116acedf0b826baf80be4a330c4987ecb381ff16a25bbf140ed7"
 _PUBLIC_KEY = Ed25519PublicKey.from_public_bytes(bytes.fromhex(_PUBLIC_KEY_HEX))
 
 

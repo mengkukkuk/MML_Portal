@@ -1,0 +1,70 @@
+.bone {
+  --sweep: 0%;
+  display: block;
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  max-width: 100%;
+  border-radius: var(--radius-sm);
+  background: var(--bone);
+}
+
+/* The sweep: a soft band of light crossing each bone. */
+.bone::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(100deg, transparent 20%, var(--bone-hi) 50%, transparent 80%);
+  transform: translateX(-100%);
+  animation: sweep 1.7s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+@keyframes sweep {
+  to { transform: translateX(100%); }
+}
+
+.region {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  min-width: 0;
+}
+
+/* Quick loads should not flash a skeleton: it only appears if loading takes a moment. */
+.delayed {
+  animation: appear 0.2s ease 0.15s both;
+}
+
+@keyframes appear {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+.panel {
+  background: var(--bg-panel);
+  border: 1px solid var(--border-soft);
+  border-radius: var(--radius);
+  padding: var(--space-4);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+
+.lines {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bone::after {
+    animation: none;
+    transform: none;
+    background: none;
+  }
+
+  .delayed {
+    animation: none;
+  }
+}

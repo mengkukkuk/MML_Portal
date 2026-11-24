@@ -1,7 +1,8 @@
 import dayjs from 'dayjs'
 import { useTranslation } from '@/i18n'
+import KpiSlider from './KpiSlider.jsx'
 import {
-  CAUSE_KEYS, PATTERN_KEYS, TRIAGE_KEYS, contentItems, contentText, formatValue, isStale, severityTone,
+  CAUSE_KEYS, PATTERN_KEYS, TRIAGE_KEYS, contentItems, contentText, isStale, severityTone,
 } from './overviewModel.js'
 import styles from './AnalysisPage.module.css'
 
@@ -75,17 +76,7 @@ function KpiPanel({ rows }) {
   const tr = useTranslation()
   return (
     <Panel title="KPIs" stamp={rows[0]?.generated_at}>
-      {rows.length === 0 ? <Empty>{tr('No KPI values have been synced yet.')}</Empty> : (
-        <div className={styles.kpis}>
-          {rows.map((k) => (
-            <div key={`${k.line}-${k.metric}`} className={styles.kpi}>
-              <div className={styles.kpiLabel}>{k.metric}</div>
-              <div className={styles.kpiValue}>{formatValue(k.value, k.unit)}</div>
-              <div className={styles.muted}>{k.line} · {fmt(k.ts)}</div>
-            </div>
-          ))}
-        </div>
-      )}
+      {rows.length === 0 ? <Empty>{tr('No KPI values have been synced yet.')}</Empty> : <KpiSlider rows={rows} />}
     </Panel>
   )
 }
@@ -145,11 +136,12 @@ function RootCausePanel({ rows }) {
   )
 }
 
-/** The tobacco_ext panels: brief, triage, KPIs, alarm groups, root causes. */
+/** The tobacco_ext panels: KPIs, brief, triage, alarm groups, root causes. */
 export default function OverviewSection({ overview }) {
   const tr = useTranslation()
   return (
     <div className={styles.overview}>
+      <KpiPanel rows={overview.kpis ?? []} />
       {overview.missing?.length > 0 && (
         <div className={styles.notice}>
           {tr('These tables are missing in the datasource: {tables}', { tables: overview.missing.join(', ') })}
@@ -157,7 +149,6 @@ export default function OverviewSection({ overview }) {
       )}
       <BriefPanel rows={overview.brief ?? []} />
       <TriagePanel rows={overview.triage ?? []} />
-      <KpiPanel rows={overview.kpis ?? []} />
       <AlarmPanel rows={overview.alarm_groups ?? []} />
       <RootCausePanel rows={overview.root_causes ?? []} />
     </div>
