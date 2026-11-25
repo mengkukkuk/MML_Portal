@@ -46,30 +46,33 @@ export function resolveRange(filters) {
   return [filters.start, filters.end]
 }
 
-/** Read filter state out of a URLSearchParams. */
-export function filtersFromParams(params, fallbackPreset = DEFAULT_PRESET) {
-  const preset = params.get('preset') || fallbackPreset
-  const start = params.get('start')
-  const end = params.get('end')
+/**
+ * Read filter state out of a URLSearchParams. `prefix` names a second, separate
+ * filter set in the same query string (a block with its own window).
+ */
+export function filtersFromParams(params, fallbackPreset = DEFAULT_PRESET, prefix = '') {
+  const preset = params.get(`${prefix}preset`) || fallbackPreset
+  const start = params.get(`${prefix}start`)
+  const end = params.get(`${prefix}end`)
   return {
     preset: PRESETS[preset] ? preset : fallbackPreset,
     start: start ? dayjs(start) : null,
     end: end ? dayjs(end) : null,
-    locations: params.getAll('location'),
-    cameraCodes: params.getAll('camera'),
+    locations: params.getAll(`${prefix}location`),
+    cameraCodes: params.getAll(`${prefix}camera`),
   }
 }
 
 /** Inverse of filtersFromParams — only non-defaults are written. */
-export function paramsFromFilters(filters) {
+export function paramsFromFilters(filters, prefix = '') {
   const params = new URLSearchParams()
-  params.set('preset', filters.preset)
+  params.set(`${prefix}preset`, filters.preset)
   if (filters.preset === 'custom') {
-    if (filters.start) params.set('start', filters.start.format('YYYY-MM-DDTHH:mm:ss'))
-    if (filters.end) params.set('end', filters.end.format('YYYY-MM-DDTHH:mm:ss'))
+    if (filters.start) params.set(`${prefix}start`, filters.start.format('YYYY-MM-DDTHH:mm:ss'))
+    if (filters.end) params.set(`${prefix}end`, filters.end.format('YYYY-MM-DDTHH:mm:ss'))
   }
-  filters.locations.forEach((l) => params.append('location', l))
-  filters.cameraCodes.forEach((c) => params.append('camera', c))
+  filters.locations.forEach((l) => params.append(`${prefix}location`, l))
+  filters.cameraCodes.forEach((c) => params.append(`${prefix}camera`, c))
   return params
 }
 

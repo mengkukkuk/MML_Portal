@@ -115,6 +115,19 @@ export async function runReport({
 }
 
 /**
+ * Per-batch Stick / Pack / Carton totals and losses over a window. The line is
+ * not a parameter: the block filters on each row's `location` itself.
+ */
+export async function fetchBatchProduction({ start, end }) {
+  const { data } = await apiClient.get('/reports/batch-production', {
+    params: { start: toNaive(start), end: toNaive(end) },
+    // The view aggregates both log tables before the window applies.
+    timeout: 120_000,
+  })
+  return data // { rows: [{ batch_id, created_at, updated_at, location?, stick, stick_loss, stick_loss_percent, pack…, carton…, datasource_id, datasource_name }], truncated, sources }
+}
+
+/**
  * One page of raw camera_defect_logs rows (per-batch), merged across the
  * selected sources. `total` drives the pager; `sources` reports the ones that
  * did not answer.

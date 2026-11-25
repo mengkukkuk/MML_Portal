@@ -334,6 +334,29 @@
   color: var(--fg-dim);
 }
 
+/* --- batch production summary --------------------------------------------- */
+
+/* The block's own filter row sits on top of its box. */
+.batch {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+/* Two heading rows: the group name spans its three columns, and a full-weight
+   rule marks where each group starts. `.table th + th` can't draw it on the
+   second row, whose first cell has no sibling before it. */
+.table th.batch__group {
+  text-align: center;
+  border-bottom: 1px solid var(--border-soft);
+}
+
+.table th.batch__edge,
+.table td.batch__edge {
+  border-left: 1px solid var(--border);
+}
+
 /* --- camera x defect slot grid -------------------------------------------- */
 
 .grid__cell {

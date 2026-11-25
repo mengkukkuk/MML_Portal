@@ -66,6 +66,12 @@ const BLOCK_TYPES = {
     tab: 'QC Summary',
     defaults: { width: 'full', options: {} },
   },
+  batch_production: {
+    label: 'Batch Production Summary',
+    hint: 'Stick, Pack and Carton totals and losses per batch, with its own filters',
+    tab: 'Engineering',
+    defaults: { width: 'full', options: {} },
+  },
   batch_matrix: {
     label: 'Batch x Camera Matrix',
     hint: 'camera_batch_work: one row per batch, one column per camera',

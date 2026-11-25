@@ -10,6 +10,7 @@ from . import reports as _reports
 from . import tables as _tables
 
 __all__ = [
+    "MAX_BATCH_PRODUCTION_ROWS",
     "MAX_BATCH_WORK_ROWS",
     "PERIOD_BUCKETS",
     "_SLOT_LABEL",
@@ -19,6 +20,7 @@ __all__ = [
     "_vision_catalog_cache",
     "camera_defect_latest",
     "count_camera_defect_logs",
+    "fetch_batch_production_summary",
     "fetch_camera_batch_work",
     "fetch_camera_defect_logs_page",
     "fetch_camera_defect_periods",
@@ -435,6 +437,36 @@ def fetch_camera_batch_work(start: datetime, end: datetime, locations=None,
             ).format(work=sql.Identifier(schema, "camera_batch_work"),
                      cameras=sql.Identifier(schema, "cameras")),
             (end, start, *params, MAX_BATCH_WORK_ROWS),
+        ).fetchall()
+
+
+#: One row per batch, so only a very long window on a busy plant gets here.
+MAX_BATCH_PRODUCTION_ROWS = 2000
+
+
+def fetch_batch_production_summary(start: datetime, end: datetime,
+                                   datasource_id: int | None = None,
+                                   ) -> list[dict[str, Any]]:
+    """Rows of the plant's `v_batch_production_summary` view: per batch, the
+    total / loss / loss percent of Stick, Pack and Carton.
+
+    `SELECT *` on purpose: the view is deployed per plant and may or may not
+    carry `location` yet, and naming a missing column would blank that plant
+    (fan_out reads an undefined column as "no rows").
+
+    A batch overlaps the window when it started before the end and was last
+    written after the start; a batch with no timestamps is in no window.
+    Newest first, capped at MAX_BATCH_PRODUCTION_ROWS."""
+    with _tables._table_source_conn(datasource_id) as (conn, schema):
+        return conn.execute(
+            sql.SQL(
+                """SELECT * FROM {view}
+                    WHERE created_at < %s
+                      AND COALESCE(updated_at, created_at) >= %s
+                    ORDER BY created_at DESC, batch_id DESC
+                    LIMIT %s"""
+            ).format(view=sql.Identifier(schema, "v_batch_production_summary")),
+            (end, start, MAX_BATCH_PRODUCTION_ROWS),
         ).fetchall()
 
 

@@ -324,6 +324,41 @@ def run_report(
     return result
 
 
+@router.get("/batch-production")
+def batch_production(
+    start: datetime = Query(...),
+    end: datetime = Query(...),
+    _user: dict = Depends(get_current_user),
+    datasource_ids: list[int | None] = Depends(active_datasources),
+):
+    """Per-batch Stick / Pack / Carton totals and losses, merged across the
+    selected sources, newest first.
+
+    Its own endpoint rather than a /run projection: the block carries its own
+    window, independent of the report's filters. The line is filtered in the
+    browser, off the rows' `location`. `truncated` is per source — one plant
+    hitting the cap — since two plants' rows adding past it cuts nothing off.
+    """
+    _validate_window(start, end)
+    results = db.fan_out(
+        datasource_ids,
+        lambda ds: db.fetch_batch_production_summary(start, end, datasource_id=ds),
+        label="batch production",
+    )
+    rows = [
+        {**row, "datasource_id": r["datasource_id"], "datasource_name": r["datasource_name"]}
+        for r in results for row in r["result"] or []
+    ]
+    rows.sort(key=sort_key("created_at"), reverse=True)
+    return {
+        "rows": rows,
+        "truncated": any(len(r["result"] or []) >= db.MAX_BATCH_PRODUCTION_ROWS
+                         for r in results),
+        "sources": [{k: r[k] for k in ("datasource_id", "datasource_name", "ok", "error")}
+                    for r in results],
+    }
+
+
 @router.get("/logs")
 def raw_logs(
     start: datetime = Query(...),

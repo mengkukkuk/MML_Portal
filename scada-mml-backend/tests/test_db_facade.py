@@ -14,7 +14,7 @@ import db
 # rebound inside their module and so cannot be mirrored: _last_evict_log,
 # _credential_security). A name dropped in a refactor fails here.
 EXPECTED_NAMES = (
-    "MAX_BATCH_WORK_ROWS", "PERIOD_BUCKETS", "REPORT_LAYOUT_VERSION", "SCHEMA_READY",
+    "MAX_BATCH_PRODUCTION_ROWS", "MAX_BATCH_WORK_ROWS", "PERIOD_BUCKETS", "REPORT_LAYOUT_VERSION", "SCHEMA_READY",
     "SENSITIVE_TABLES", "_BOOL_TYPES", "_CATALOG_TTL_SECONDS", "_DASH_COLS", "_DATETIME_TYPES",
     "_DB_COLUMN_FIELD", "_DEFAULT_STATE_RULES", "_DEFAULT_TEMPLATE_BLOCKS", "_DS_PUBLIC_COLS",
     "_DS_RETRY_AFTER_S", "_FIELD_DB_COLUMN", "_LAYOUT_V2_BLOCKS", "_NUMERIC_ARRAY_UDTS",
@@ -40,7 +40,7 @@ EXPECTED_NAMES = (
     "delete_mimic_layout", "delete_mimic_symbol", "delete_panel", "delete_report_template",
     "delete_user", "describe_table", "distinct_column_values", "drop_pool",
     "encrypt_legacy_datasource_passwords", "ensure_app_schema", "fan_out", "fan_out_rows",
-    "fetch_alarms_for_window", "fetch_camera_batch_work", "fetch_camera_defect_logs_page",
+    "fetch_alarms_for_window", "fetch_batch_production_summary", "fetch_camera_batch_work", "fetch_camera_defect_logs_page",
     "fetch_camera_defect_periods", "fetch_camera_hourly", "fetch_camera_log_summary",
     "fetch_event_log_page", "fetch_state_events", "find_mimic_asset_by_hash",
     "get_camera_link_source", "get_connection", "get_datasource", "get_datasource_secret",

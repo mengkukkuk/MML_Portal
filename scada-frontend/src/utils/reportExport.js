@@ -1,13 +1,15 @@
 import ExcelJS from 'exceljs'
-import { fetchReportLogs } from '@/api/reports'
+import { fetchBatchProduction, fetchReportLogs } from '@/api/reports'
+import { exportColumns, exportRows, filterByLocation } from '@/components/report/batchProduction'
 import { fmtPeriod, isMultiSource } from '@/components/report/reportFormat'
-import { describeRange } from '@/components/report/reportRange'
+import { describeRange, resolveRange } from '@/components/report/reportRange'
 import { groupDigits } from '@/utils/numberFormat'
 
 /**
  * Builds the xlsx export: Summary, Defect Reasons, Defects Over Time, Quality
- * Exceptions, Batch Matrix, Camera x Defect, Defect Batch Log — each sheet
- * only when the report carried that projection.
+ * Exceptions, Batch Production Summary, Batch Matrix, Camera x Defect, Defect
+ * Batch Log — each sheet only when the report carried that projection (the
+ * batch summary: when the template has the block).
  *
  * Headers and sheet names follow the viewer's interface language (`tr`);
  * data — camera names, defect labels — is written exactly as the plant stores
@@ -207,6 +209,33 @@ function buildTrend(wb, result, meta) {
   })))
 }
 
+/** `filters` are the block's own window and locations, not the report's. */
+async function buildBatchProduction(wb, meta, filters) {
+  const [start, end] = resolveRange(filters)
+  if (!start?.isValid() || !end?.isValid()) return
+
+  const data = await fetchBatchProduction({ start, end })
+  const rows = filterByLocation(data.rows ?? [], filters.locations)
+  const sheet = wb.addWorksheet(sheetName(meta.tr('Batch Production Summary')))
+  const columns = exportColumns(rows)
+  const rangeLabel = [
+    describeRange(start, end),
+    filters.locations.join(', ') || meta.tr('All locations'),
+  ].join(' · ')
+  const first = startSheet(sheet, columns, { ...meta, rangeLabel })
+  // The shared banner counts the report's cameras, which this sheet ignores.
+  sheet.getCell(2, 1).value = meta.tr('Generated {at} (plant server local time) · {count} batches', {
+    at: fmtTs(meta.generatedAt), count: rows.length,
+  })
+  addRows(sheet, first, columns, exportRows(rows, fmtTs))
+
+  if (data.truncated) {
+    const warn = sheet.getRow(first + rows.length + 1)
+    warn.getCell(1).value = meta.tr('Showing the newest batches only. Narrow the window to see older ones.')
+    warn.getCell(1).font = { bold: true, color: { argb: 'FFEF4444' } }
+  }
+}
+
 function buildBatchMatrix(wb, result, meta) {
   const matrix = result.batch_matrix
   if (!matrix?.batches?.length) return
@@ -315,7 +344,9 @@ async function buildBatchLog(wb, meta, filters) {
 }
 
 /** Build the workbook and hand it to the browser as a download. */
-export async function exportReportXlsx({ result, filters, templateName, rangeLabel, tr = (t, _p) => t }) {
+export async function exportReportXlsx({
+  result, filters, templateName, rangeLabel, tr = (t, _p) => t, batchProduction = null,
+}) {
   const meta = {
     tr: (text, params) => tr(text, params),
     templateName: templateName || tr('Report'),
@@ -332,6 +363,7 @@ export async function exportReportXlsx({ result, filters, templateName, rangeLab
   buildPareto(wb, result, meta)
   buildTrend(wb, result, meta)
   buildExceptions(wb, result, meta)
+  if (batchProduction) await buildBatchProduction(wb, meta, batchProduction)
   buildBatchMatrix(wb, result, meta)
   buildDefectGrid(wb, result, meta)
   await buildBatchLog(wb, meta, filters)

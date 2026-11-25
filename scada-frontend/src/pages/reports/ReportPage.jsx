@@ -49,6 +49,8 @@ import SummaryTable from '@/components/report/blocks/SummaryTable'
 import BatchMatrix from '@/components/report/blocks/BatchMatrix'
 import DefectGrid from '@/components/report/blocks/DefectGrid'
 import RawLogTable from '@/components/report/blocks/RawLogTable'
+import BatchProduction from '@/components/report/blocks/BatchProduction'
+import { BP_PREFIX } from '@/components/report/batchProduction'
 import styles from './ReportPage.module.css'
 
 /**
@@ -66,7 +68,8 @@ import styles from './ReportPage.module.css'
  * The raw-log block is the deliberate exception: it pages server-side against
  * unclassified rows, which /run never returns. The signal trend is the second —
  * it plots a reading straight off a plant table, which /run has no projection
- * for and never will.
+ * for and never will. The batch production summary is the third: it carries its
+ * own window and location filters, apart from the report's.
  *
  * Both filter sets share one query string, so each writer merges rather than
  * replaces: picking a date range must not silently clear the chart binding.
@@ -92,7 +95,11 @@ const BLOCK_COMPONENTS = {
   batch_matrix: BatchMatrix,
   defect_grid: DefectGrid,
   raw_log: RawLogTable,
+  batch_production: BatchProduction,
 }
+
+// Blocks that fetch for themselves, so they draw without waiting on /run.
+const SELF_FETCHING = new Set(['raw_log', 'batch_production'])
 
 const TABS = [
   { key: 'summary', label: 'QC Summary' },
@@ -109,10 +116,11 @@ const BLOCK_TAB = {
   defect_grid: 'analysis',
   timeline: 'analysis',
   raw_log: 'analysis',
+  batch_production: 'analysis',
 }
 
-// Blocks the server can satisfy from a /run call. `raw_log` is absent on
-// purpose — it fetches its own pages.
+// Blocks the server can satisfy from a /run call. The SELF_FETCHING ones are
+// absent on purpose.
 const RUN_BLOCK_TYPES = new Set([
   'kpi', 'defect_trend', 'timeline', 'pareto', 'exceptions', 'summary_table',
   'batch_matrix', 'defect_grid',
@@ -336,6 +344,11 @@ export default function ReportPage() {
         templateName: template?.name,
         rangeLabel: describeRange(start, end),
         tr,
+        // The batch summary exports only where the template shows it, under
+        // its own filters rather than the report's.
+        batchProduction: blocks.some((b) => b.type === 'batch_production')
+          ? filtersFromParams(searchParams, DEFAULT_PRESET, BP_PREFIX)
+          : null,
       })
     } catch (e) {
       setExportError(errorText(e))
@@ -524,10 +537,9 @@ export default function ReportPage() {
           {tabBlocks.map((block) => {
             const Component = BLOCK_COMPONENTS[block.type]
             if (!Component) return null
-            const isLog = block.type === 'raw_log'
             // Every other block is a projection of the single /run result and
             // has nothing to draw until it arrives.
-            if (!isLog && !runQuery.data) return null
+            if (!SELF_FETCHING.has(block.type) && !runQuery.data) return null
             return (
               <div
                 key={block.id}
