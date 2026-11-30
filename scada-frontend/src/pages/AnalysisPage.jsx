@@ -1,8 +1,11 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
+import FormControl from '@mui/material/FormControl'
+import MenuItem from '@mui/material/MenuItem'
+import Select from '@mui/material/Select'
 import AutoAwesomeOutlined from '@mui/icons-material/AutoAwesomeOutlined'
 import { fetchOverview } from '@/api/analysis'
 import { apiErrorMessage } from '@/api/client'
@@ -11,7 +14,7 @@ import AskPanel from './analysis/AskPanel.jsx'
 import OverviewSection from './analysis/OverviewSection.jsx'
 import { AnalysisMainSkeleton } from './analysis/AnalysisSkeleton.jsx'
 import { readAskOpen, saveAskOpen } from './analysis/askState.js'
-import { latestGenerated } from './analysis/overviewModel.js'
+import { filterByLine, latestGenerated, lineOptions } from './analysis/overviewModel.js'
 import styles from './analysis/AnalysisPage.module.css'
 
 /**
@@ -37,6 +40,14 @@ export default function AnalysisPage() {
     saveAskOpen(open)
   }
 
+  // Global Line filter: one selection narrows every overview panel (client-side — the overview
+  // endpoint returns all lines). Options come from the unfiltered data so the list never shrinks
+  // to the current pick, and a line that vanishes on refresh falls back to "All lines".
+  const [lineFilter, setLineFilter] = useState('')
+  const lines = useMemo(() => lineOptions(overview.data), [overview.data])
+  const activeLine = lines.includes(lineFilter) ? lineFilter : ''
+  const shown = useMemo(() => filterByLine(overview.data, activeLine), [overview.data, activeLine])
+
   const updated = overview.data ? latestGenerated(overview.data) : null
 
   return (
@@ -50,9 +61,27 @@ export default function AnalysisPage() {
               : tr('AI analysis of the synced Tobacco data')}
           </div>
         </div>
-        <Button size="small" onClick={() => overview.refetch()} disabled={overview.isFetching}>
-          {overview.isFetching ? tr('Refreshing…') : tr('Refresh')}
-        </Button>
+        <div className={styles.headActions}>
+          {lines.length > 0 && (
+            <label className={styles.filter}>
+              <span className={styles.filterLabel}>{tr('Line')}</span>
+              <FormControl size="small" className={styles.filterSelect}>
+                <Select
+                  value={activeLine}
+                  displayEmpty
+                  onChange={(e) => setLineFilter(e.target.value)}
+                  inputProps={{ 'aria-label': tr('Line') }}
+                >
+                  <MenuItem value="">{tr('All lines')}</MenuItem>
+                  {lines.map((l) => <MenuItem key={l} value={l}>{l}</MenuItem>)}
+                </Select>
+              </FormControl>
+            </label>
+          )}
+          <Button size="small" onClick={() => overview.refetch()} disabled={overview.isFetching}>
+            {overview.isFetching ? tr('Refreshing…') : tr('Refresh')}
+          </Button>
+        </div>
       </div>
 
       <div className={`${styles.layout} ${askOpen ? '' : styles.layoutClosed}`}>
@@ -61,7 +90,7 @@ export default function AnalysisPage() {
           {overview.isError && (
             <Alert severity="warning">{apiErrorMessage(overview.error, tr('The Tobacco data could not be loaded.'))}</Alert>
           )}
-          {overview.data && <OverviewSection overview={overview.data} />}
+          {shown && <OverviewSection overview={shown} filtered={!!activeLine} />}
         </div>
         <aside className={`${styles.side} ${askOpen ? '' : styles.sideClosed}`}>
           {/* Stays mounted while minimised so a draft question and a pending answer survive. */}

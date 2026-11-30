@@ -26,17 +26,21 @@ function Panel({ title, stamp, children }) {
   )
 }
 
+// Shown instead of a panel's "not synced yet" text when the Line filter is what emptied it.
+const NO_LINE_DATA = 'No data for the selected line.'
+
 const Empty = ({ children }) => <div className={styles.muted}>{children}</div>
 
 function Bullets({ items }) {
   return items.length ? <ul className={styles.bullets}>{items.map((t, i) => <li key={`${i}-${t}`}>{t}</li>)}</ul> : null
 }
 
-function BriefPanel({ rows }) {
+function BriefPanel({ rows, filtered }) {
   const tr = useTranslation()
+  const none = (msg) => tr(filtered ? NO_LINE_DATA : msg)
   return (
     <Panel title="Executive brief" stamp={rows[0]?.generated_at}>
-      {rows.length === 0 && <Empty>{tr('No executive brief has been synced yet.')}</Empty>}
+      {rows.length === 0 && <Empty>{none('No executive brief has been synced yet.')}</Empty>}
       {rows.map((r) => (
         <article key={`${r.line}-${r.range_to}`} className={styles.card}>
           <div className={styles.cardHead}>
@@ -52,11 +56,12 @@ function BriefPanel({ rows }) {
   )
 }
 
-function TriagePanel({ rows }) {
+function TriagePanel({ rows, filtered }) {
   const tr = useTranslation()
+  const none = (msg) => tr(filtered ? NO_LINE_DATA : msg)
   return (
     <Panel title="Triage" stamp={rows[0]?.generated_at}>
-      {rows.length === 0 && <Empty>{tr('No triage has been synced yet.')}</Empty>}
+      {rows.length === 0 && <Empty>{none('No triage has been synced yet.')}</Empty>}
       {rows.map((r) => (
         <article key={`${r.line}-${r.range_to}`} className={styles.card}>
           <div className={styles.cardHead}>
@@ -72,20 +77,22 @@ function TriagePanel({ rows }) {
   )
 }
 
-function KpiPanel({ rows }) {
+function KpiPanel({ rows, filtered }) {
   const tr = useTranslation()
+  const none = (msg) => tr(filtered ? NO_LINE_DATA : msg)
   return (
     <Panel title="KPIs" stamp={rows[0]?.generated_at}>
-      {rows.length === 0 ? <Empty>{tr('No KPI values have been synced yet.')}</Empty> : <KpiSlider rows={rows} />}
+      {rows.length === 0 ? <Empty>{none('No KPI values have been synced yet.')}</Empty> : <KpiSlider rows={rows} />}
     </Panel>
   )
 }
 
-function AlarmPanel({ rows }) {
+function AlarmPanel({ rows, filtered }) {
   const tr = useTranslation()
+  const none = (msg) => tr(filtered ? NO_LINE_DATA : msg)
   return (
     <Panel title="Alarm groups" stamp={rows[0]?.generated_at}>
-      {rows.length === 0 ? <Empty>{tr('No alarm groups have been synced yet.')}</Empty> : (
+      {rows.length === 0 ? <Empty>{none('No alarm groups have been synced yet.')}</Empty> : (
         <div className={styles.tableWrap}>
           <table className={styles.table}>
             <thead>
@@ -113,11 +120,12 @@ function AlarmPanel({ rows }) {
   )
 }
 
-function RootCausePanel({ rows }) {
+function RootCausePanel({ rows, filtered }) {
   const tr = useTranslation()
+  const none = (msg) => tr(filtered ? NO_LINE_DATA : msg)
   return (
     <Panel title="Root causes" stamp={rows[0]?.generated_at}>
-      {rows.length === 0 && <Empty>{tr('No root-cause analysis yet. The API writes one only for important incidents.')}</Empty>}
+      {rows.length === 0 && <Empty>{none('No root-cause analysis yet. The API writes one only for important incidents.')}</Empty>}
       {rows.map((r) => {
         const items = contentItems(r.content, CAUSE_KEYS)
         const textBody = contentText(r.content)
@@ -137,20 +145,20 @@ function RootCausePanel({ rows }) {
 }
 
 /** The tobacco_ext panels: KPIs, brief, triage, alarm groups, root causes. */
-export default function OverviewSection({ overview }) {
+export default function OverviewSection({ overview, filtered = false }) {
   const tr = useTranslation()
   return (
     <div className={styles.overview}>
-      <KpiPanel rows={overview.kpis ?? []} />
+      <KpiPanel rows={overview.kpis ?? []} filtered={filtered} />
       {overview.missing?.length > 0 && (
         <div className={styles.notice}>
           {tr('These tables are missing in the datasource: {tables}', { tables: overview.missing.join(', ') })}
         </div>
       )}
-      <BriefPanel rows={overview.brief ?? []} />
-      <TriagePanel rows={overview.triage ?? []} />
-      <AlarmPanel rows={overview.alarm_groups ?? []} />
-      <RootCausePanel rows={overview.root_causes ?? []} />
+      <BriefPanel rows={overview.brief ?? []} filtered={filtered} />
+      <TriagePanel rows={overview.triage ?? []} filtered={filtered} />
+      <AlarmPanel rows={overview.alarm_groups ?? []} filtered={filtered} />
+      <RootCausePanel rows={overview.root_causes ?? []} filtered={filtered} />
     </div>
   )
 }

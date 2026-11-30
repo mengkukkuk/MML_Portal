@@ -230,6 +230,7 @@ export const messages = {
   'Line': 'ไลน์',
   'Camera': 'กล้อง',
   'All lines': 'ทุกไลน์',
+  'No data for the selected line.': 'ไม่มีข้อมูลสำหรับไลน์ที่เลือก',
   'All cameras': 'ทุกกล้อง',
   'Clear': 'ล้าง',
   'Run': 'แสดงผล',
