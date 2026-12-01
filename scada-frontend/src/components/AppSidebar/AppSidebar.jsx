@@ -14,6 +14,7 @@ import PersonOutlined from '@mui/icons-material/PersonOutlined'
 import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined'
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined'
 import InsightsOutlined from '@mui/icons-material/InsightsOutlined'
+import DashboardOutlined from '@mui/icons-material/DashboardOutlined'
 import { useAuthStore } from '@/stores/auth'
 import { useLicenseStore } from '@/stores/license'
 import MmlLogo from '@/components/MmlLogo/MmlLogo.jsx'
@@ -22,8 +23,16 @@ import SidebarAccount from './SidebarAccount.jsx'
 import { useAlarmStatus } from './useAlarmStatus.js'
 import styles from './AppSidebar.module.css'
 
+// External web app opened in a new tab. Baked in at build time; the entry is
+// left out when VITE_OVERVIEW_URL is empty.
+const OVERVIEW_URL = (import.meta.env.VITE_OVERVIEW_URL || '').trim()
+const EXTERNAL_ITEMS = OVERVIEW_URL
+  ? [{ path: '/overview', title: 'Overview', Icon: DashboardOutlined, href: OVERVIEW_URL }]
+  : []
+
 // Nav items ported 1:1 from AppSidebar.vue's `items` computed
 const BASE_ITEMS = [
+  ...EXTERNAL_ITEMS,
   { path: '/monitor', title: 'Monitor', Icon: AccountTreeOutlined },
   { path: '/live', title: 'Live', Icon: PlayCircleOutlined },
   { path: '/analysis', title: 'Analysis', Icon: InsightsOutlined },
@@ -88,7 +97,9 @@ export default function AppSidebar({ collapsed, onToggle }) {
               selected={active}
               aria-label={label}
               title={collapsed ? label : alarming ? tr('Active alarm') : undefined}
-              onClick={() => navigate(item.path)}
+              {...(item.href
+                ? { component: 'a', href: item.href, target: '_blank', rel: 'noopener noreferrer' }
+                : { onClick: () => navigate(item.path) })}
             >
               <ListItemIcon className={styles.menuIcon}>
                 <span className={styles.menuGlyph}>
