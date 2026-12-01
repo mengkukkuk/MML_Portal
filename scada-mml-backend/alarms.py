@@ -13,6 +13,7 @@ from datetime import datetime
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, field_validator
 
+import alarm_status
 import db
 from auth import active_datasources, get_current_user
 from licensing import require_valid_license
@@ -83,6 +84,23 @@ class ActiveAlarmsOut(BaseModel):
 class RecentAlarmsOut(BaseModel):
     alarms: list[AlarmOut]
     sources: list[SourceReport]
+
+
+class AlarmStatusOut(BaseModel):
+    active: bool
+    sources: list[SourceReport]
+
+
+@router.get("/status", response_model=AlarmStatusOut)
+def alarm_state(
+    _user: dict = Depends(get_current_user),
+    datasource_ids: list[int | None] = Depends(active_datasources),
+):
+    """Whether any selected source has a tag in alarm, for the sidebar badge.
+
+    Answered from `alarm_status`'s cache, not by querying the plant.
+    """
+    return alarm_status.status_for(datasource_ids)
 
 
 @router.get("/active", response_model=ActiveAlarmsOut)

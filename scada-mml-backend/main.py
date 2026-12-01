@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
 import access
+import alarm_status
 import alarms
 import alert_messages
 import analysis
@@ -208,6 +209,7 @@ def _load_license() -> None:
 _tag_buffer_task: asyncio.Task | None = None
 _db_watch_task: asyncio.Task | None = None
 _access_task: asyncio.Task | None = None
+_alarm_task: asyncio.Task | None = None
 
 
 #: A source that fails this many polls in a row is parked. A plant database with
@@ -394,16 +396,17 @@ _DB_RETRY_MAX_S = 60     # backoff ceiling during a long outage
 
 @app.on_event("startup")
 async def _start_background_tasks() -> None:
-    global _tag_buffer_task, _db_watch_task, _access_task
+    global _tag_buffer_task, _db_watch_task, _access_task, _alarm_task
     _tag_buffer_task = asyncio.create_task(_tag_buffer_loop())
     _db_watch_task = asyncio.create_task(_db_watch_loop())
+    _alarm_task = asyncio.create_task(alarm_status.run_loop())
     monitor = access.start_monitor()  # never raises; None when disabled or unstartable
     if monitor is not None:
         _access_task = asyncio.create_task(_access_monitor_loop(monitor))
 
 @app.on_event("shutdown")
 async def _stop_background_tasks() -> None:
-    for task in (_tag_buffer_task, _db_watch_task, _access_task):
+    for task in (_tag_buffer_task, _db_watch_task, _access_task, _alarm_task):
         if task:
             task.cancel()
     access.stop_monitor()

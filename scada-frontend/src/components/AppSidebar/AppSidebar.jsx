@@ -19,6 +19,7 @@ import { useLicenseStore } from '@/stores/license'
 import MmlLogo from '@/components/MmlLogo/MmlLogo.jsx'
 import SidebarHeading from './SidebarHeading.jsx'
 import SidebarAccount from './SidebarAccount.jsx'
+import { useAlarmStatus } from './useAlarmStatus.js'
 import styles from './AppSidebar.module.css'
 
 // Nav items ported 1:1 from AppSidebar.vue's `items` computed
@@ -41,7 +42,8 @@ const BASE_ITEMS = [
  * button (data sources, language, refresh, password, sign out — see
  * SidebarAccount) and the "Powered by" mark.
  * Navigation items are role-aware: the Accounts link is only shown to admin
- * users. Props: collapsed (Boolean) — when true, hides text labels;
+ * users. While any selected source has a tag in alarm, the Alarms entry carries
+ * a red "!" badge. Props: collapsed (Boolean) — when true, hides text labels;
  * onToggle() — requests collapse/expand from AppShell.
  */
 export default function AppSidebar({ collapsed, onToggle }) {
@@ -52,6 +54,7 @@ export default function AppSidebar({ collapsed, onToggle }) {
   // Not a security boundary — the backend gate (require_entitlement("reports"))
   // is authoritative. This just avoids showing a nav entry that would 403.
   const hasReports = useLicenseStore((s) => s.hasFeature('reports'))
+  const hasAlarm = useAlarmStatus()
 
   const activeIndex = '/' + (location.pathname.split('/')[1] || '')
 
@@ -71,19 +74,38 @@ export default function AppSidebar({ collapsed, onToggle }) {
       <List className={styles.menu} disablePadding>
         {items.map((item) => {
           const active = activeIndex === item.path
+          const alarming = hasAlarm && item.path === '/alarms'
+          const label = alarming
+            ? `${tr(item.title)} — ${tr('Active alarm')}`
+            : tr(item.title)
+          const badge = alarming && (
+            <span className={styles.alarmBadge} aria-hidden="true">!</span>
+          )
           return (
             <ListItemButton
               key={item.path}
               className={`${styles.menuItem} ${active ? styles.menuItemActive : ''}`}
               selected={active}
-              aria-label={tr(item.title)}
-              title={collapsed ? tr(item.title) : undefined}
+              aria-label={label}
+              title={collapsed ? label : alarming ? tr('Active alarm') : undefined}
               onClick={() => navigate(item.path)}
             >
               <ListItemIcon className={styles.menuIcon}>
-                <item.Icon fontSize="small" />
+                <span className={styles.menuGlyph}>
+                  <item.Icon fontSize="small" />
+                  {collapsed && badge}
+                </span>
               </ListItemIcon>
-              {!collapsed && <ListItemText primary={tr(item.title)} />}
+              {!collapsed && (
+                <ListItemText
+                  primary={
+                    <span className={styles.menuLabel}>
+                      {tr(item.title)}
+                      {badge}
+                    </span>
+                  }
+                />
+              )}
             </ListItemButton>
           )
         })}

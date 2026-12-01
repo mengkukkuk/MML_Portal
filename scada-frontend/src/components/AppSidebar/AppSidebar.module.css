@@ -102,6 +102,69 @@
   color: var(--accent);
 }
 
+/* ── Alarm badge: a red "!" on the Alarms entry while a tag is in alarm ─ */
+.menuGlyph {
+  position: relative;
+  display: inline-flex;
+}
+
+.menuLabel {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.alarmBadge {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: var(--crit);
+  color: #fff;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* One expanding ring, so the badge is caught from across the room while the
+   glyph itself stays still and readable. */
+.alarmBadge::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--crit);
+  border-radius: inherit;
+  animation: alarmPing 1.6s ease-out infinite;
+  pointer-events: none;
+}
+
+/* Collapsed rail: no label to sit beside, so it rides the icon's corner. */
+.menuGlyph .alarmBadge {
+  position: absolute;
+  top: -6px;
+  right: -8px;
+  width: 13px;
+  height: 13px;
+  font-size: 9px;
+}
+
+@keyframes alarmPing {
+  0% { transform: scale(1); opacity: 0.9; }
+  70%, 100% { transform: scale(1.9); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .alarmBadge::after {
+    animation: none;
+    opacity: 0;
+  }
+}
+
 /* ── Account button (the old header bar's right half) ─────────────────── */
 .accountSlot {
   flex-shrink: 0;

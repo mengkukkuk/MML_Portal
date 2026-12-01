@@ -2,12 +2,14 @@
 
 from typing import Any
 
+import psycopg
 from psycopg import sql
 
 from . import tables as _tables
 
 __all__ = [
     "acknowledge_alarm",
+    "alarm_no_sum",
     "list_active_alarms",
     "list_recent_alarms",
     "list_recent_events",
@@ -103,6 +105,24 @@ def list_active_alarms(datasource_id: int | None = None) -> list[dict[str, Any]]
             )
         ).fetchall()
     return rows
+
+
+def alarm_no_sum(datasource_id: int | None = None) -> int | None:
+    """SUM(variables_tag.alarm_no) over the tags that have one; > 0 means a tag
+    is in alarm. None when this source has no variables_tag.alarm_no at all, so
+    the caller can stop asking it every few seconds.
+    """
+    try:
+        with _tables._table_source_conn(datasource_id) as (conn, schema):
+            row = conn.execute(
+                sql.SQL(
+                    "SELECT COALESCE(SUM(alarm_no), 0) AS total FROM {} "
+                    "WHERE alarm_no IS NOT NULL"
+                ).format(sql.Identifier(schema, "variables_tag"))
+            ).fetchone()
+    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
+        return None
+    return int(row["total"])
 
 
 def acknowledge_alarm(

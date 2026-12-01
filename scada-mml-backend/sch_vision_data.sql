@@ -312,6 +312,32 @@ ALTER TABLE camera_count_speed
                 ]
             )STORED;
 
+ALTER TABLE camera_count_speed
+    ADD COLUMN speed_in_time_plc INTEGER[]
+        GENERATED ALWAYS AS (
+            ARRAY[
+                calc_speed_in_time_dif(count_spd_plc)
+                ]
+            )STORED;
+
+-- sync count_plc
+CREATE OR REPLACE FUNCTION vision_data.fn_sync_count_plc()
+    RETURNS TRIGGER
+    LANGUAGE plpgsql
+AS $$
+BEGIN
+    NEW.count_spd_plc[1] := NEW.count_plc;
+
+    RETURN NEW;
+END;
+$$;
+
+CREATE TRIGGER trg_sync_count_plc
+    BEFORE INSERT OR UPDATE OF count_plc, count_spd_plc
+    ON vision_data.camera_count_speed
+    FOR EACH ROW
+EXECUTE FUNCTION vision_data.fn_sync_count_plc();
+
 -- Reset defects speed when batch_id changes
 CREATE OR REPLACE FUNCTION reset_defect_counts_on_batch_change()
     RETURNS TRIGGER AS $$

@@ -24,6 +24,15 @@ export async function fetchActiveAlarms() {
 }
 
 /**
+ * Whether any selected source has SUM(variables_tag.alarm_no) > 0. The server
+ * checks on its own timer and answers from cache, so this is cheap to poll.
+ */
+export async function fetchAlarmStatus() {
+  const { data } = await apiClient.get('/alarms/status')
+  return data // { active, sources: [{ datasource_id, datasource_name, ok, error }] }
+}
+
+/**
  * Mark one alarm acknowledged. Returns the updated row.
  *
  * `datasourceId` is required in practice, not optional: alarm ids come from each

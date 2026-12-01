@@ -8,6 +8,7 @@ export const messages = {
   'Reports': 'รายงาน',
   'Events': 'เหตุการณ์',
   'Alarms': 'แจ้งเตือน',
+  'Active alarm': 'มีสัญญาณเตือนอยู่',
   'Devices': 'อุปกรณ์',
   'Settings': 'ตั้งค่า',
   'Accounts': 'บัญชีผู้ใช้',
