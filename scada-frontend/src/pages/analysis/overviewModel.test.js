@@ -1,9 +1,33 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  KPI_PAGE_SIZE, clampPage, contentItems, contentText, formatValue, groupByLine, isStale, itemText,
-  latestGenerated, paginate, severityTone,
+  KPI_PAGE_SIZE, clampPage, contentItems, contentText, filterByLine, formatValue, groupByLine, isStale,
+  itemText, latestGenerated, lineOptions, paginate, severityTone,
 } from './overviewModel.js'
+
+const OVERVIEW = {
+  missing: ['x'],
+  brief: [{ line: 'Line 2' }, { line: 'Line 10' }],
+  triage: [{ line: 'Line 2' }],
+  kpis: [{ line: 'Line 10', metric: 'oee' }, { line: 'Line 2', metric: 'oee' }],
+  alarm_groups: [{ alarm_group_id: 'g1', line: 'Line 2' }, { alarm_group_id: 'g2', line: 'Line 10' }],
+  root_causes: [{ alarm_group_id: 'g1', line: null }, { alarm_group_id: 'g2', line: 'Line 10' }, { alarm_group_id: 'g9' }],
+}
+
+test('lineOptions lists each line once, in natural order', () => {
+  assert.deepEqual(lineOptions(OVERVIEW), ['Line 2', 'Line 10'])
+  assert.deepEqual(lineOptions(null), [])
+})
+
+test('filterByLine keeps one line across every block and lets root causes inherit their group line', () => {
+  const out = filterByLine(OVERVIEW, 'Line 2')
+  assert.deepEqual(out.brief, [{ line: 'Line 2' }])
+  assert.deepEqual(out.kpis, [{ line: 'Line 2', metric: 'oee' }])
+  assert.deepEqual(out.alarm_groups.map((a) => a.alarm_group_id), ['g1'])
+  assert.deepEqual(out.root_causes.map((r) => r.alarm_group_id), ['g1'])
+  assert.deepEqual(out.missing, ['x'])
+  assert.equal(filterByLine(OVERVIEW, ''), OVERVIEW)
+})
 
 test('itemText reads strings, titled objects and ignores junk', () => {
   assert.equal(itemText('  check fan  '), 'check fan')

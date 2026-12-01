@@ -75,6 +75,37 @@ export function groupByLine(rows) {
   return out
 }
 
+const LINE_BLOCKS = ['brief', 'triage', 'kpis', 'alarm_groups', 'root_causes']
+
+/** Distinct, sorted production lines named anywhere in the overview. */
+export function lineOptions(overview) {
+  const set = new Set()
+  for (const key of LINE_BLOCKS) {
+    for (const row of overview?.[key] ?? []) if (row?.line) set.add(row.line)
+  }
+  return [...set].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))
+}
+
+/**
+ * The overview cut down to one production `line` (falsy → untouched). A root cause often has no
+ * `line` of its own, so it inherits the line of the alarm group it belongs to.
+ */
+export function filterByLine(overview, line) {
+  if (!line || !overview) return overview
+  const lineOfGroup = new Map()
+  for (const a of overview.alarm_groups ?? []) {
+    if (a?.alarm_group_id != null && a.line) lineOfGroup.set(a.alarm_group_id, a.line)
+  }
+  const out = { ...overview }
+  for (const key of LINE_BLOCKS) {
+    out[key] = (overview[key] ?? []).filter((row) => {
+      const rowLine = row?.line ?? (key === 'root_causes' ? lineOfGroup.get(row?.alarm_group_id) : null)
+      return rowLine === line
+    })
+  }
+  return out
+}
+
 /** Newest `generated_at` over the overview blocks (ISO string) or null. */
 export function latestGenerated(overview) {
   let best = null

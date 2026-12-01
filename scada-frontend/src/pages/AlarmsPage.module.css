@@ -666,29 +666,7 @@
   border-radius: 999px;
 }
 
-.alm__ack-btn {
-  flex: none;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 78px;
-  padding: 2px var(--space-3);
-  font-size: 11px;
-  font-weight: 500;
-  color: var(--accent);
-  background: transparent;
-  border: 1px solid var(--accent);
-  border-radius: var(--radius-sm);
-  cursor: pointer;
-  transition: background 0.15s, color 0.15s;
-}
-
-.alm__ack-btn:hover:not(:disabled) {
-  background: var(--accent);
-  color: var(--bg-app);
-}
-
-.alm__ack-btn:disabled {
-  opacity: 0.5;
-  cursor: progress;
+.alm__ack-pill--pending {
+  color: var(--warn);
+  background: rgba(245, 158, 11, 0.15);
 }

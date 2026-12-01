@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import Button from '@mui/material/Button'
 import FormControl from '@mui/material/FormControl'
 import Select from '@mui/material/Select'
 import MenuItem from '@mui/material/MenuItem'
-import CircularProgress from '@mui/material/CircularProgress'
-import Snackbar from '@mui/material/Snackbar'
-import Alert from '@mui/material/Alert'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
-import { fetchRecentAlarms, fetchActiveAlarms, acknowledgeAlarm } from '@/api/alarms'
+import { fetchRecentAlarms, fetchActiveAlarms } from '@/api/alarms'
 import { fetchCameraLinkOptions } from '@/api/cameras'
 import { apiErrorMessage } from '@/api/client'
 import { buildDefectLabelsByCode, resolveTagLabel } from '@/utils/defectLabels'
@@ -26,7 +23,8 @@ import styles from './AlarmsPage.module.css'
  * AlarmsPage — alarm log viewer (route: /alarms).
  * Reads public.alarm_logs via /api/alarms/recent and renders a
  * location -> tag_name -> alarms tree mirroring the Events page, plus
- * per-card severity tinting and an inline Acknowledge button.
+ * per-card severity tinting and a read-only acknowledged status pill
+ * (green Ack / orange Unack — acknowledging happens outside this page).
  *
  * Two independent TanStack Query pollers (ported from the Vue version's two
  * setInterval timers):
@@ -37,10 +35,6 @@ import styles from './AlarmsPage.module.css'
  *    the backend setting variables_tag.alarm_no.
  * Both set refetchIntervalInBackground so a backgrounded SCADA wall-display
  * tab keeps polling (Query's default pauses refetchInterval when hidden).
- *
- * Acknowledge is a useMutation; per-row pending state is derived by
- * comparing the mutation's `variables` (the alarm id) against each row,
- * rather than a separate loading array/Set.
  *
  * Date / line / tag filters mirror EventPage exactly — client-side, since
  * neither /alarms/recent nor /alarms/active takes filter params — and apply
@@ -56,15 +50,7 @@ function sevLabel(s) {
   return (s || 'info').toUpperCase()
 }
 
-/** The alarm_logs id to acknowledge. /alarms/recent rows call it `id`;
- * /alarms/active rows call the same column `alarm_id`, because there the row is
- * a tag joined to its triggering log entry and `id` would be ambiguous. */
-function ackId(alarm) {
-  return alarm.id ?? alarm.alarm_id
-}
-
 export default function AlarmsPage() {
-  const queryClient = useQueryClient()
   const [perCard, setPerCard] = useState(10)
   // Three independent open-states, not one. The live grid and the historical
   // stack answer different questions ("what is wrong now" vs "what happened"),
@@ -74,11 +60,6 @@ export default function AlarmsPage() {
   const [expandedActive, setExpandedActive] = useState(null) // family key in the Active grid
   const [expandedFamily, setExpandedFamily] = useState(null) // family key in the log stack
   const [expanded, setExpanded] = useState(null) // tag card in the log stack
-
-  // A rejected acknowledge has to say so. The button sits in the live grid now,
-  // where the 1 Hz poll would otherwise just redraw it and the click would look
-  // like it was ignored.
-  const [ackError, setAckError] = useState('')
 
   // Filters — same shape as EventPage's
   const [filterStartDate, setFilterStartDate] = useState(null) // dayjs | null
@@ -117,20 +98,6 @@ export default function AlarmsPage() {
     () => buildDefectLabelsByCode(camerasQuery.data?.cameras),
     [camerasQuery.data],
   )
-
-  // The row, not the id: alarm ids come from each plant's own sequence, so the
-  // acknowledge has to name which database it means. Both views feed this one
-  // mutation, and they disagree on the field name — /alarms/recent calls the
-  // log row's key `id`, /alarms/active calls the same column `alarm_id`.
-  const ackMutation = useMutation({
-    mutationFn: (alarm) => acknowledgeAlarm(ackId(alarm), alarm.datasource_id),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['alarms', 'recent'] })
-      queryClient.invalidateQueries({ queryKey: ['alarms', 'active'] })
-    },
-    onError: (e) =>
-      setAckError(apiErrorMessage(e, e?.message || 'Could not acknowledge that alarm.')),
-  })
 
   const alarms = recentQuery.data?.alarms ?? []
   const sources = recentQuery.data?.sources ?? []
@@ -409,9 +376,8 @@ export default function AlarmsPage() {
     )
   }
 
-  /** Acknowledge affordance for one alarm row, shared by the live grid and the
-   * historical timeline. Acknowledging never clears an alarm, so an acked row
-   * stays put and swaps the button for a pill rather than disappearing. */
+  /** Acknowledged status for one alarm row, shared by the live grid and the
+   * historical timeline: green "Ack" when acknowledged, orange warning when not. */
   function renderAckControl(al) {
     if (al.acknowledged) {
       return (
@@ -423,25 +389,13 @@ export default function AlarmsPage() {
         </span>
       )
     }
-    // Compared by id *and* source: the same id is a different alarm in another
-    // plant, so matching on id alone would spin every plant's button at once.
-    const pending =
-      ackMutation.isPending &&
-      ackId(ackMutation.variables ?? {}) === ackId(al) &&
-      ackMutation.variables?.datasource_id === al.datasource_id
     return (
-      <button
-        type="button"
-        className={styles['alm__ack-btn']}
-        disabled={pending}
-        aria-label={`Acknowledge ${al.tag_name ?? 'alarm'}`}
-        onClick={() => {
-          setAckError('')
-          ackMutation.mutate(al)
-        }}
+      <span
+        className={`${styles['alm__ack-pill']} ${styles['alm__ack-pill--pending']}`}
+        title="Not acknowledged"
       >
-        {pending ? <CircularProgress size={10} color="inherit" /> : 'Acknowledge'}
-      </button>
+        ⚠ Unack
+      </span>
     )
   }
 
@@ -697,20 +651,6 @@ export default function AlarmsPage() {
           </div>
         </section>
       ))}
-
-      {/* Pinned rather than inline: the same button exists in the live grid at
-          the top and in a tag timeline far below it, so there is no one spot on
-          the page that is near whichever one the operator just clicked. */}
-      <Snackbar
-        open={!!ackError}
-        autoHideDuration={6000}
-        onClose={() => setAckError('')}
-        anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      >
-        <Alert severity="error" onClose={() => setAckError('')} sx={{ width: '100%' }}>
-          {ackError}
-        </Alert>
-      </Snackbar>
     </div>
   )
 }
