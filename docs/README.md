@@ -629,6 +629,153 @@ the environment variable overrides it in production. When HTTPS is enabled, its 
 contain `mmlportal.local` in the Subject Alternative Name and every Radmin client must trust the
 certificate's issuing CA. With `COOKIE_SECURE=true`, authenticated use should go through HTTPS.
 
+#### Public access through a Cloudflare Tunnel
+
+To reach the portal from the internet at `https://mmlportal.eos`, run a Cloudflare Tunnel
+(`cloudflared`) on the IIS server. The tunnel only makes **outbound** connections, so no router
+port-forward or public IP is needed, and Cloudflare terminates HTTPS for the browser.
+
+```text
+Browser → https://mmlportal.eos (Cloudflare) → tunnel → IIS :80 → /api, /ws → FastAPI 127.0.0.1:8088
+                                                                 → /*       → dist/ (SPA)
+```
+
+Prerequisites:
+
+- `mmlportal.eos` must belong to a DNS zone that is **active on your Cloudflare account**
+  (the zone is the `.eos` domain you own; Cloudflare must be its authoritative DNS).
+- The IIS site from §3.7 / §5.4 is already working locally (`http://mmlportal.local/`).
+
+1. **Create the tunnel.** Cloudflare dashboard → Zero Trust → Networks → Tunnels →
+   *Create a tunnel* → *Cloudflared*. Name it `mml-portal` and copy the token.
+2. **Install `cloudflared` as a service** on the IIS server (admin prompt):
+
+   ```powershell
+   cloudflared.exe service install <TUNNEL_TOKEN>
+   ```
+
+3. **Publish the application** (tunnel → *Published application routes* / *Public Hostname*):
+
+   | Field | Value |
+   |---|---|
+   | Hostname | `mmlportal.eos` |
+   | Service | `http://localhost:80` |
+   | Additional settings → HTTP Host Header | `mmlportal.local` |
+
+   The dashboard creates the proxied DNS record `mmlportal.eos` → `<TUNNEL_ID>.cfargotunnel.com`
+   for you. If you create it by hand, make it a **proxied CNAME** to that target.
+
+   The IIS site uses a host-header binding for `mmlportal.local`, so IIS would answer a request for
+   `mmlportal.eos` with 404. Either set the HTTP Host Header override above (no IIS change), or add
+   an extra IIS binding with host name `mmlportal.eos` and drop the override.
+4. **Allow the public origin in `scada-mml-backend\.env`**, then `Restart-Service mml-api`:
+
+   ```dotenv
+   CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://mmlportal.local,https://mmlportal.local,https://mmlportal.eos
+   APP_BASE_URL=https://mmlportal.eos
+   COOKIE_SECURE=true
+   ```
+
+   `COOKIE_SECURE=true` is correct here: the browser talks HTTPS to Cloudflare. `APP_BASE_URL` is
+   used for links in password-reset emails.
+5. **Protect it.** The tunnel makes the login page public. Add a Cloudflare **Access** application
+   for `mmlportal.eos` (Zero Trust → Access → Applications → Self-hosted) with an allow policy for
+   your team (email one-time PIN or SSO), and turn on WAF managed rules plus a rate-limit rule on
+   `/api/auth/*`. Do not also forward ports 80/443 from the router to the IIS server.
+6. **Verify.**
+
+   ```powershell
+   Get-Service cloudflared                      # Running
+   curl.exe -I https://mmlportal.eos/           # 200 (or the Access login redirect)
+   ```
+
+   Then open `https://mmlportal.eos`, sign in, reload the page (must stay signed in), and confirm
+   the Live page receives data (this exercises `/ws`).
+
+The DNS record and the tunnel are independent: a record pointing at a stopped tunnel returns a
+Cloudflare 1033/502 error, not a DNS failure. The Radmin VPN path above keeps working in parallel.
+
+#### Public access without Cloudflare (public IP + port forward)
+
+An alternative to the tunnel: publish IIS directly on a public IP with its own domain name and a
+free Let's Encrypt certificate. Replace `portal.example.com` below with your real hostname.
+
+> **Security:** this puts the portal login page directly on the internet with no Cloudflare
+> Access/WAF in front. Complete the hardening list at the end before opening the ports.
+
+0. **Check the connection supports it.** Compare the WAN IP on the router's status page with what
+   `https://ifconfig.me` reports. If they match and are not private, you have a public IP. If the
+   router shows `100.64.x.x`–`100.127.x.x`, `10.x` or `192.168.x` it is behind carrier-grade NAT
+   and port forwarding cannot work — ask the ISP for a public/static IP, or use a VPN (Radmin VPN
+   above) or a VPS reverse proxy instead.
+1. **Fix the server's LAN address.** Add a DHCP reservation in the router for the IIS server
+   (e.g. `192.168.10.10`) so the port forward cannot end up pointing at another machine.
+2. **Create the domain and DNS record.** At your registrar add an A record
+   `portal` → the public IP. With a dynamic IP, use a DDNS name (DuckDNS, No-IP, …) and run its
+   updater as a Scheduled Task on the server, or enable DDNS in the router. Check with
+   `nslookup portal.example.com`.
+3. **Router port forward** to the IIS server's LAN IP:
+
+   | External | Internal | Protocol |
+   |---|---|---|
+   | 80 | 80 | TCP |
+   | 443 | 443 | TCP |
+
+   Do **not** forward 8088, 5432 (PostgreSQL) or 3389 (RDP). Port 80 is required for certificate
+   issuance and renewal.
+4. **Windows Firewall.** Allow inbound TCP 80/443 for the adapter/profile the LAN uses (the IIS
+   role normally adds these):
+
+   ```powershell
+   Get-NetFirewallRule -DisplayGroup "World Wide Web Services*" | Select DisplayName,Enabled
+   ```
+
+5. **IIS binding.** IIS Manager → site → Bindings → add `http`, port 80, host name
+   `portal.example.com`. Keep the existing `mmlportal.local` bindings for LAN/Radmin users.
+6. **Certificate with win-acme.** Download win-acme (`wacs.exe`), run it as administrator, choose
+   **N** (create certificate, default settings) and select the binding for `portal.example.com`.
+   It validates over HTTP-01 on port 80, creates the `https` binding on 443, and registers a daily
+   renewal task. The challenge file is a real file under `dist`, so the SPA fallback rule in
+   `web.config` already lets it through.
+7. **Backend settings** in `scada-mml-backend\.env`, then `Restart-Service mml-api`:
+
+   ```dotenv
+   CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://mmlportal.local,https://mmlportal.local,https://portal.example.com
+   APP_BASE_URL=https://portal.example.com
+   COOKIE_SECURE=true
+   ```
+
+8. **Optional: redirect HTTP to HTTPS.** Add this rule above the proxy rules in `web.config`; it
+   exempts `/.well-known/` so certificate renewals keep working:
+
+   ```xml
+   <rule name="HTTPS redirect" stopProcessing="true">
+     <match url="(.*)" />
+     <conditions>
+       <add input="{HTTPS}" pattern="off" />
+       <add input="{HTTP_HOST}" pattern="^portal\.example\.com$" />
+       <add input="{REQUEST_URI}" pattern="^/\.well-known/" negate="true" />
+     </conditions>
+     <action type="Redirect" url="https://{HTTP_HOST}/{R:1}" redirectType="Permanent" />
+   </rule>
+   ```
+
+9. **Test from outside.** Use mobile data, not the plant Wi-Fi. Open `https://portal.example.com`,
+   sign in, reload (must stay signed in) and open the Live page. Many routers cannot reach their own
+   public IP from inside the LAN (no NAT loopback): LAN PCs keep using `mmlportal.local`, or get a
+   hosts entry `192.168.10.10 portal.example.com`.
+
+Hardening checklist:
+
+- Change every seeded/mock user password and the default `postgres` password; use strong admin
+  passwords.
+- If clients have known public IPs, allow only those (router firewall or IIS → *IP Address and
+  Domain Restrictions*).
+- Enable IIS *Dynamic IP Restrictions* to throttle repeated failed requests.
+- Keep Windows and IIS patched; review `C:\inetpub\logs\LogFiles` regularly.
+- Expose nothing else: `mml-api` stays bound to `127.0.0.1:8088`; PostgreSQL and RDP stay off the
+  internet.
+
 Uninstalling (Control Panel → Programs, or `installer\scripts\uninstall.ps1` directly) stops and
 removes the NSSM service and IIS site, but deliberately leaves PostgreSQL, `.env`, and `logs\` in
 place — same data-safety stance as `scada-mml-backend\uninstall.ps1`.
@@ -656,6 +803,8 @@ place — same data-safety stance as `scada-mml-backend\uninstall.ps1`.
 | **Reset link says "Invalid or expired"** | Reset tokens are **single-use** and expire after `RESET_EXPIRE_MIN` minutes. Request a fresh one. (The reset endpoints intentionally return **400**, not 401, so the public reset page shows the real message instead of being bounced to `/login` by the axios interceptor.) |
 | **Login OK in dev, then "Not authenticated" after page reload in prod** | `COOKIE_SECURE=true` requires HTTPS for the refresh-cookie to be sent. Either switch the IIS binding to HTTPS or set `COOKIE_SECURE=false` (dev only). |
 | **CORS error in the browser console (prod)** | Add your prod origin to `CORS_ORIGINS` in `.env` and restart. Wildcards aren't allowed because `allow_credentials=True`. |
+| **`https://mmlportal.eos` returns IIS 404** | The Host header reaching IIS doesn't match any binding. In the tunnel's published application, set *HTTP Host Header* to `mmlportal.local`, or add an IIS binding for `mmlportal.eos`. See §5.4 *Public access through a Cloudflare Tunnel*. |
+| **`https://mmlportal.eos` shows Cloudflare 1033 / 502** | The tunnel is down or can't reach IIS. `Get-Service cloudflared`; confirm `http://localhost:80` answers on the IIS server (`curl.exe -I -H "Host: mmlportal.local" http://localhost/`). |
 | **`/accounts` page redirects to `/`** | The current user isn't `role='admin'`. Sign in as `admin`, or promote a user via `UPDATE users SET role='admin' WHERE username='you'`. |
 | **New numeric column on `public.variables_tag` doesn't show up in the panel editor** | Fields are introspected once per process and cached. `Restart-Service mml-api` to re-discover. |
 | **`Failed to fetch dynamically imported module …Page.jsx` in dev** | Two Vite servers are fighting over port 5173. Kill stray `node` processes (`Get-CimInstance Win32_Process -Filter "Name='node.exe'" \| Where CommandLine -like '*vite*' \| Stop-Process -Force`). |
