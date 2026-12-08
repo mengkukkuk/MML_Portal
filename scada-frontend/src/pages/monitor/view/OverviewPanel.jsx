@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined'
 import ExpandLessOutlined from '@mui/icons-material/ExpandLessOutlined'
 import ExpandMoreOutlined from '@mui/icons-material/ExpandMoreOutlined'
+import { useTranslation } from '../../../i18n'
 import MimicSwitcher from '../MimicSwitcher'
 import { statusLabelOf } from '../monitorStatus'
 import { dotClassFor } from './statusDot'
@@ -57,6 +58,7 @@ function useOverviewOpen() {
 export default function OverviewPanel({
   drawings, status, subtitle, showEdit, onEdit, showArchive, kpiStrip, tools,
 }) {
+  const t = useTranslation()
   const [overviewOpen, toggleOverview] = useOverviewOpen()
   const {
     layouts, activeSlug, activeName, canManage, switchDisabled, onSelect,
@@ -95,10 +97,11 @@ export default function OverviewPanel({
             <Link
               to="/monitor/previous-images"
               className={styles.ctl}
-              title="View previous images - ดูรูปภาพย้อนหลัง"
-              aria-label="View previous images - ดูรูปภาพย้อนหลัง"
+              title={t('View previous images')}
+              aria-label={t('View previous images')}
             >
               <HistoryOutlined fontSize="small" />
+              {t('View previous images')}
             </Link>
           )}
 

@@ -1,4 +1,6 @@
 /** English source text → Thai interface text. Keep identifiers and user data out of this map. */
+import {useTranslation} from "@/i18n/index.js";
+
 export const messages = {
   'Language': 'ภาษา',
   'Interface language': 'ภาษาของหน้าจอ',
@@ -456,6 +458,7 @@ export const messages = {
   'Updated {time}': 'อัปเดต {time}',
   // Monitor — title block and the attention list.
   'Monitoring': 'มอนิเตอร์',
+  'View previous images': 'ดูรูปภาพย้อนหลัง',
   'Notification': 'การแจ้งเตือน',
   'Attention view': 'มุมมองการแจ้งเตือน',
   'Collapse attention view': 'ยุบมุมมองการแจ้งเตือน',
