@@ -170,8 +170,16 @@ export default function MonitorPage() {
   // One element, placed once: in the full-screen banner when full screen, in
   // the overview bar otherwise. Never two copies in the tree, and never over
   // the sheet. Viewing only — the editor has its own command bar.
+  const cadence = {
+    intervalMs: data.liveMs,
+    onInterval: data.setLiveMs,
+    fastOpen: data.fastOpen,
+    onFastOpen: data.setFastOpen,
+  }
   const viewToolbar = (
     <ViewToolbar
+      variant={fullscreen ? 'banner' : 'menu'}
+      cadence={cadence}
       fullscreen={fullscreen}
       onToggleFullscreen={toggleFullscreen}
       productionLogOpen={ui.productionLogOpen}
@@ -199,12 +207,6 @@ export default function MonitorPage() {
         }}
         status={data.plantStatus}
         subtitle={data.subtitle}
-        cadence={{
-          intervalMs: data.liveMs,
-          onInterval: data.setLiveMs,
-          fastOpen: data.fastOpen,
-          onFastOpen: data.setFastOpen,
-        }}
         showEdit={canEdit && !!layout && !lock && !editMode}
         onEdit={lifecycle.startEditing}
         // Leaving mid-edit would strand an unsaved draft, so the archive link waits.

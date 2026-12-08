@@ -6,6 +6,7 @@ import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
 import TextField from '@mui/material/TextField'
+import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
 import Alert from '@mui/material/Alert'
 import { fetchMimicLayout, saveMimicLayout, deleteMimicLayout } from '@/api/mimic'
 import { apiErrorMessage } from '@/api/client'
@@ -148,7 +149,16 @@ export default function MimicSwitcher({
       )}
 
       {canManage && (
-        <Button size="small" disabled={disabled} onClick={openManage}>Manage</Button>
+        <button
+          type="button"
+          className={styles.manage}
+          disabled={disabled}
+          onClick={openManage}
+          title="Manage mimics"
+          aria-label="Manage mimics"
+        >
+          <SettingsOutlined fontSize="small" />
+        </button>
       )}
 
       <Dialog open={manageOpen} onClose={() => setManageOpen(false)} fullWidth maxWidth="xs">

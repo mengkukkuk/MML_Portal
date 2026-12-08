@@ -1,12 +1,10 @@
 import { useCallback, useState } from 'react'
 import { Link } from 'react-router-dom'
-import Button from '@mui/material/Button'
 import HistoryOutlined from '@mui/icons-material/HistoryOutlined'
 import ExpandLessOutlined from '@mui/icons-material/ExpandLessOutlined'
 import ExpandMoreOutlined from '@mui/icons-material/ExpandMoreOutlined'
 import MimicSwitcher from '../MimicSwitcher'
 import { statusLabelOf } from '../monitorStatus'
-import CadenceControl from './CadenceControl'
 import { dotClassFor } from './statusDot'
 import styles from '../MonitorPage.module.css'
 
@@ -42,8 +40,7 @@ function useOverviewOpen() {
 }
 
 /**
- * The overview: which drawing this is, whether it is running, how often
- * it polls, and the headline numbers — one panel rather than three
+ * The overview: which drawing this is, whether it is running, and the headline numbers — one panel rather than three
  * loose rows, and foldable, because on a mimic the drawing is the point
  * and everything above it is competing with the thing you came to see.
  *
@@ -53,12 +50,12 @@ function useOverviewOpen() {
  * layout stays because hiding the primary action behind a disclosure is
  * how an admin concludes the page is broken. So do the view controls
  * (`tools` — zoom, hand, fit, full screen): they act on the drawing, not on
- * this panel, and used to float over the drawing itself. The cadence, the
- * connected count and the KPI strip fold away — settings and detail, all of
- * them still one click from view.
+ * this panel, and used to float over the drawing itself. The connected count
+ * and the KPI strip fold away. The poll rate lives in the View popover, so it
+ * is one click away folded or not.
  */
 export default function OverviewPanel({
-  drawings, status, subtitle, cadence, showEdit, onEdit, showArchive, kpiStrip, tools,
+  drawings, status, subtitle, showEdit, onEdit, showArchive, kpiStrip, tools,
 }) {
   const [overviewOpen, toggleOverview] = useOverviewOpen()
   const {
@@ -82,40 +79,33 @@ export default function OverviewPanel({
             disabled={switchDisabled}
             onSelect={onSelect}
           />
-          {overviewOpen && <p className={styles.sub}>{subtitle}</p>}
-        </div>
 
-        <span className={styles.plantState}>
-          <span className={`${styles.dot} ${dotClassFor(status)}`} />
-          {statusLabelOf(status)}
-        </span>
+          <span className={styles.plantState}>
+            <span className={`${styles.dot} ${dotClassFor(status)}`} />
+            {statusLabelOf(status)}
+          </span>
+
+          {overviewOpen && subtitle && <p className={styles.sub} title={subtitle}>{subtitle}</p>}
+        </div>
 
         <div className={styles.actions}>
           {tools}
-          {overviewOpen && <CadenceControl {...cadence} />}
 
           {showArchive && (
-            <Button
-              component={Link}
+            <Link
               to="/monitor/previous-images"
-              variant="outlined"
-              color="inherit"
-              startIcon={<HistoryOutlined fontSize="small" />}
+              className={styles.ctl}
               title="View previous images - ดูรูปภาพย้อนหลัง"
               aria-label="View previous images - ดูรูปภาพย้อนหลัง"
             >
-              ดูรูปภาพย้อนหลัง
-            </Button>
+              <HistoryOutlined fontSize="small" />
+            </Link>
           )}
 
           {showEdit && (
-            <Button
-              variant="outlined"
-              color="inherit"
-              onClick={onEdit}
-            >
+            <button type="button" className={`${styles.ctl} ${styles.ctlText}`} onClick={onEdit}>
               Edit layout
-            </Button>
+            </button>
           )}
 
           <button

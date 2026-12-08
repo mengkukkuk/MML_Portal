@@ -4,6 +4,9 @@
  * scrolls — an operator should never have to hunt for a symbol below the fold.
  */
 .page {
+  /* One height for every control in the overview bar, so the row reads as a
+   * single rail instead of three heights of button. */
+  --ctl-h: 28px;
   display: flex;
   flex-direction: column;
   gap: var(--space-3);
@@ -34,24 +37,19 @@
 .bar {
   display: flex;
   align-items: center;
-  gap: var(--space-4);
+  gap: var(--space-3) var(--space-4);
+  /* Wraps only when the controls cannot share a line with the title: they then
+     take a row of their own instead of squeezing it. */
   flex-wrap: wrap;
-  padding: var(--space-3) var(--space-4);
-}
-
-/* Folded, the row carries one line of text and should read as a title bar
-   rather than a panel with its contents missing. */
-.overviewClosed .bar {
-  padding-top: var(--space-2);
-  padding-bottom: var(--space-2);
+  padding: var(--space-2) var(--space-3);
 }
 
 .overviewToggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: var(--ctl-h);
+  height: var(--ctl-h);
   padding: 0;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -82,8 +80,9 @@
 
 .titleWrap {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: center;
+  gap: var(--space-3);
+  flex: 1 1 320px;
   min-width: 0;
 }
 
@@ -92,7 +91,12 @@
  * you are on. */
 
 .sub {
+  flex: 1 1 0;
+  min-width: 0;
   margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 12px;
   color: var(--fg-muted);
 }
@@ -100,11 +104,12 @@
 .plantState {
   display: inline-flex;
   align-items: center;
+  flex: 0 0 auto;
   gap: var(--space-2);
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 600;
-  letter-spacing: 0.18em;
+  letter-spacing: 0.16em;
   text-transform: uppercase;
   color: var(--fg-muted);
 }
@@ -125,6 +130,43 @@
   gap: var(--space-2);
   margin-left: auto;
   flex-shrink: 0;
+}
+
+/* The bar's own buttons — the archive link and Edit layout. Plain elements, not
+ * MUI buttons: an outlined MUI button is 46px tall and fighting its specificity
+ * to get to 28 is more code than the button. */
+.ctl {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  box-sizing: border-box;
+  height: var(--ctl-h);
+  min-width: var(--ctl-h);
+  padding: 0 6px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-muted);
+  font: 600 12px var(--font-sans);
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.ctl:hover {
+  background: var(--bg-elev);
+  color: var(--fg);
+}
+
+.ctl:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.ctlText {
+  padding: 0 12px;
+  color: var(--fg);
 }
 
 /* --- cadence selector ---------------------------------------------------
@@ -160,7 +202,8 @@
   color: var(--fg-muted);
   font-family: var(--font-sans);
   font-size: 12px;
-  padding: 5px 10px;
+  height: calc(var(--ctl-h) - 2px);
+  padding: 0 10px;
   cursor: pointer;
 }
 
@@ -210,7 +253,8 @@
   font-family: var(--font-sans);
   font-size: 12px;
   line-height: 1;
-  padding: 5px 7px;
+  height: calc(var(--ctl-h) - 2px);
+  padding: 0 7px;
   cursor: pointer;
 }
 
@@ -411,6 +455,8 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 2px;
+  box-sizing: border-box;
+  height: var(--ctl-h);
   padding: 1px;
   border: 1px solid var(--border);
   border-radius: var(--radius-sm);
@@ -432,8 +478,9 @@
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  min-height: 26px;
+  height: calc(var(--ctl-h) - 4px);
   padding: 0 7px;
+  font: 12px var(--font-sans);
   border: 1px solid transparent;
   border-radius: var(--radius-sm);
   background: transparent;
@@ -500,6 +547,116 @@
 .viewLogLabel {
   font: 600 10px var(--font-sans);
   letter-spacing: 0.08em;
+}
+
+/* --- the View chip -------------------------------------------------------
+ * Hand, zoom, fit and the poll rate behind one control. Its face is a readout:
+ * the zoom and the rate are the two numbers an operator checks, so they stay
+ * visible with the popover shut. It lights when the hand tool is armed and goes
+ * amber when a sub-second rate is running — the state that should never be
+ * left on by accident. */
+.viewChip {
+  appearance: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: calc(var(--ctl-h) - 4px);
+  padding: 0 4px 0 7px;
+  border: 1px solid transparent;
+  border-left-color: var(--border-soft);
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--fg-muted);
+  font: 600 11px var(--font-display);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.viewChip:hover {
+  color: var(--fg);
+  background: var(--bg-elev);
+}
+
+.viewChip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.viewChipReadout {
+  font: 500 12px var(--font-sans);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--fg);
+}
+
+.viewChipCaret { opacity: 0.6; }
+
+.viewChipPan {
+  color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.viewChipFast {
+  color: var(--warn);
+  border-color: color-mix(in srgb, var(--warn) 55%, transparent);
+}
+
+.viewChipFast .viewChipReadout { color: var(--warn); }
+
+/* The popover. The sheet underneath keeps working while it is open — hand and
+ * zoom are meant to be tried against the drawing. */
+.viewPop {
+  min-width: 260px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--bg-panel);
+  box-shadow: var(--shadow-2);
+}
+
+.viewPopRow {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 36px;
+}
+
+.viewPopRow + .viewPopRow { border-top: 1px solid var(--border-soft); }
+
+.viewPopLabel {
+  font: 600 10px var(--font-display);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--fg-dim);
+}
+
+.viewPopCtl {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+/* The cover's note sits in the flow here: the popover is the one place it can
+ * grow without shoving the page header. */
+.viewPop .cadenceNote {
+  position: static;
+  width: auto;
+  max-width: 34ch;
+  margin-top: var(--space-2);
+}
+
+.viewPop .cadenceWrap {
+  flex-direction: column;
+  align-items: flex-start;
+}
+
+/* Narrow bars: the chip keeps its icon and readout, drops its word. */
+@media (max-width: 720px) {
+  .viewChipLabel,
+  .sub { display: none; }
 }
 
 /* The rail's own column: in view mode it takes an even 50/50 split with the
