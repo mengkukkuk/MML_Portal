@@ -188,7 +188,7 @@ C:\dev\
 │   │   │                           live/ (LivePage, PanelEditorDialog, DashboardSwitcher, BoardPager, BlockPalette, KpiInspector, etc.),
 │   │   │                           monitor/ (MonitorPage, MimicCanvas, CameraRail/CameraLightbox, view/ + hooks/, etc.),
 │   │   │                           reports/ (ReportPage, ReportBuilderPage)
-│   │   ├── components\           # AppSidebar (+ SidebarAccount/Heading), ConnectionPill,
+│   │   ├── components\           # AppSidebar (+ SidebarAccount/Heading),
 │   │   │                           charts/EChart.jsx (echarts-for-react wrapper),
 │   │   │                           live/LivePanel.jsx, KpiPanel.jsx + blocks/ (management blocks), MoveToPage,
 │   │   │                           options/*.js, usePanelPolling.js, usePanelSeries.js, useKpiSummary.js,
@@ -1275,7 +1275,7 @@ The drawing layout and symbol definitions are stored in Postgres (`mimic_layouts
 
 - `NodeInspector` shows a node's metadata and binding. Admins use `SymbolBindingDialog` to bind
   the node to a tag/table/column.
-- `EdgeInspector` shows edge properties (wire type, colour, label); `WirePicker` lets admins choose
+- `EdgeInspector` shows edge properties (wire type, colour, label); admins choose
   pen style (solid, dashed, dotted) and colour.
 
 ### Reports internals

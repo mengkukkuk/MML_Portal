@@ -1,9 +1,8 @@
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchSchemaColumns } from '@/api/schema'
-import { fetchCameraLinkOptions } from '@/api/cameras'
 import { fetchTagLocations } from '@/api/tags'
-import { buildDefectLabelsByCode } from '@/utils/defectLabels'
+import { useCameraLabels } from '@/utils/useCameraLabels'
 import { columnsAt, groupReadings, locationsFor } from './readingGroups'
 
 const NO_ROWS = []
@@ -27,16 +26,7 @@ export function useTrendColumns(table, sourceId, location = '') {
   // A `defect_n` column only gets a human label when its group key matches a
   // camera's code here — an unconfigured or errored source just yields no map,
   // and every reading keeps its raw name exactly as before.
-  const camerasQuery = useQuery({
-    queryKey: ['camera-link-options'],
-    queryFn: fetchCameraLinkOptions,
-    staleTime: 60_000,
-    retry: false,
-  })
-  const labelsByCode = useMemo(
-    () => buildDefectLabelsByCode(camerasQuery.data?.cameras),
-    [camerasQuery.data],
-  )
+  const { labelsByCode } = useCameraLabels()
   const tagLocationsQuery = useQuery({
     queryKey: ['trend', 'tag-locations', sourceId ?? 'app'],
     queryFn: () => fetchTagLocations(sourceId ?? undefined),

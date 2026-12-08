@@ -1,9 +1,25 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  blankKpi, clampKpiWidth, KPI_LIMIT, KPI_MAX_WIDTH, KPI_MIN_WIDTH, kpiIsBound, kpiPollNodes,
-  newKpiId, normalizeKpis, readKpis, withKpiWidth,
+  blankKpi, clampKpiWidth, KPI_LIMIT, KPI_MAX_WIDTH, KPI_MIN_WIDTH, KPI_ROW_SIZE, kpiIsBound,
+  kpiPollNodes, kpiRows, newKpiId, normalizeKpis, readKpis, withKpiWidth,
 } from './kpiBoxes.js'
+
+
+test('the strip holds twelve boxes, two rows of six', () => {
+  assert.equal(KPI_LIMIT, 12)
+  assert.equal(KPI_ROW_SIZE, 6)
+})
+
+
+test('boxes split into rows of six, keeping their order', () => {
+  const sizes = (n) => kpiRows(Array.from({ length: n }, (_, i) => i)).map((row) => row.length)
+  assert.deepEqual(sizes(0), [])
+  assert.deepEqual(sizes(6), [6])
+  assert.deepEqual(sizes(7), [6, 1])
+  assert.deepEqual(sizes(12), [6, 6])
+  assert.deepEqual(kpiRows([1, 2, 3, 4, 5, 6, 7])[1], [7])
+})
 
 
 const bound = (id, valueCol = 'good_count') => ({

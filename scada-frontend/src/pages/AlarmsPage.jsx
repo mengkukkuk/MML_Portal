@@ -9,9 +9,9 @@ import { LocalizationProvider } from '@mui/x-date-pickers/LocalizationProvider'
 import { AdapterDayjs } from '@mui/x-date-pickers/AdapterDayjs'
 import { DatePicker } from '@mui/x-date-pickers/DatePicker'
 import { fetchRecentAlarms, fetchActiveAlarms } from '@/api/alarms'
-import { fetchCameraLinkOptions } from '@/api/cameras'
 import { apiErrorMessage } from '@/api/client'
-import { buildDefectLabelsByCode, resolveTagLabel } from '@/utils/defectLabels'
+import { resolveTagLabel } from '@/utils/defectLabels'
+import { useCameraLabels } from '@/utils/useCameraLabels'
 import { buildFamilies, sevRank } from '@/utils/alarmFamilies'
 import { fmtStamp, fmtTime } from '@/utils/datetime'
 import { useDatasourceSelectionStore } from '@/stores/datasourceSelection'
@@ -88,16 +88,7 @@ export default function AlarmsPage() {
   // Same query key the Monitor camera rail, Reports and Events use, so this
   // shares one cache entry with them. An unconfigured or errored camera
   // source just yields an empty map, and every tag keeps its raw defect_n name.
-  const camerasQuery = useQuery({
-    queryKey: ['camera-link-options'],
-    queryFn: fetchCameraLinkOptions,
-    staleTime: 60_000,
-    retry: false,
-  })
-  const labelsByCode = useMemo(
-    () => buildDefectLabelsByCode(camerasQuery.data?.cameras),
-    [camerasQuery.data],
-  )
+  const { labelsByCode } = useCameraLabels()
 
   const alarms = recentQuery.data?.alarms ?? []
   const sources = recentQuery.data?.sources ?? []

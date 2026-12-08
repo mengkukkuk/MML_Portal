@@ -158,14 +158,14 @@ Password hash format: `scrypt$<salt_hex>$<digest_hex>` (no third-party wheel nee
   `ResetPasswordPage`, `SettingsPage`, `AccountsPage` (admin-only; Users / Access toggle, views in `pages/accounts/`), `ActivateLicensePage` (rendered by `App.jsx` instead of the shell while the license is `missing`/`blocked`), `NotFoundPage`; plus subdirs:
   - `pages/ap/` — **`APPage`** (`/ap`, A&P analysis/prediction prototype; data is fixtures in `apFixtures.js`, not the API)
   - `pages/live/` — **`LivePage`** (admin-managed live grid), `DashboardSwitcher`, `BoardPager` (multi-page boards, `boardPages.js`), `PanelEditorDialog`, `ParamFields`, `panelPayload.js`, plus the management-block editor: `BlockPalette`, `KpiInspector`, `BlockColumns`, `kpiColumns.js`, `kpiPayload.js`
-  - `pages/monitor/` — **`MonitorPage`** (interactive SCADA mimic), `MimicCanvas`, `MimicSwitcher`, `DetailRail`, `NodeInspector`, `EdgeInspector`, `SymbolPalette`, `SymbolBindingDialog`, `CustomSymbolDialog`, `WirePicker`, `CameraRail`/`CameraLightbox` (NG/OK film strip, zoom/pan/pinch), `KpiStrip`/`KpiBindingDialog`, `ProductionLogDrawer`, `defaultLayout.js`, `layoutDoc.js`; the page is split into `view/` (`MimicViewer`, `MimicEditor`, `OverviewPanel`, `AttentionStrip`, …) and `hooks/` (`useMimicDocument`, `useLayoutEdits`, `useEditLifecycle`, …), with pure helpers (`layoutOps.js`, `editorSession.js`, `monitorStatus.js`, …) unit-tested
+  - `pages/monitor/` — **`MonitorPage`** (interactive SCADA mimic), `MimicCanvas`, `MimicSwitcher`, `DetailRail`, `NodeInspector`, `EdgeInspector`, `SymbolPalette`, `SymbolBindingDialog`, `CustomSymbolDialog`, `CameraRail`/`CameraLightbox` (NG/OK film strip, zoom/pan/pinch), `KpiStrip`/`KpiBindingDialog`, `ProductionLogDrawer`, `defaultLayout.js`, `layoutDoc.js`; the page is split into `view/` (`MimicViewer`, `MimicEditor`, `OverviewPanel`, `AttentionStrip`, …) and `hooks/` (`useMimicDocument`, `useLayoutEdits`, `useEditLifecycle`, …), with pure helpers (`layoutOps.js`, `editorSession.js`, `monitorStatus.js`, …) unit-tested
   - `pages/reports/` — **`ReportPage`** (viewer), `ReportBuilderPage` (admin-only template editor); the signal trend lives in `components/report/` (`TrendRail`, `TrendToolbar`, `useTrendViewport`)
   - All guarded by `RequireAuth` element wrapper in `src/router/routes.jsx` (react-router-dom v7 `createBrowserRouter`)
 - `src/stores/` — Zustand stores: `auth`, `connection`, `license`, `settings` (per-browser prefs, e.g. default poll interval), `datasourceSelection` (mirror of the server-owned header selection; its `selectionKey` goes into query keys so a plant switch reseeds series)
 - `src/api/` — thin Axios wrappers per domain (`auth`, `users`, `devices`, `alarms`, `readings`, `tags`,
   `panels`, `dashboards`, `datasources`, `schema`, `events`, `mimic`, `mimicAssets`, `reports`, `cameras`, `license`, `health`, `access`, `kpi`, `alerts`; `latestBatcher.js` coalesces per-binding latest reads within a 10 ms window into one `POST /schema/latest/batch`)
 - `src/components/` — shared UI: `AppSidebar` (the old `AppHeader` is folded into it, with `SidebarAccount` / `SidebarHeading`),
-  `ConnectionPill`, `ConnectionAlarm`, `DbStatusBanner`, `LicenseStatusBanner`, plus subdirs:
+  `ConnectionAlarm`, `DbStatusBanner`, `LicenseStatusBanner`, plus subdirs:
   - `components/live/` — **`LivePanel`** (Grafana-style single-tile renderer), **`KpiPanel`** + `blocks/` (management blocks: LossMeter, AndonBoard, LossWaterfall, KpiStrip, PlanPace, HourlyRate, SensorStrip, ResponseBoard, KpiTrend, DefectPareto), `KpiExplain`, `MoveToPage`, `usePanelPolling.js`, `usePanelSeries.js`, `useKpiSummary.js`, `seriesModel.js`, `options/*.js` (one ECharts option builder per viz type)
   - `components/charts/` — `EChart.jsx` (echarts wrapper)
   - `components/mimic/` — symbol rendering: `symbols/` with per-device-type React components (Ats.jsx, Crah.jsx, Generator.jsx, Ups.jsx, Pdu.jsx, Rack.jsx, IpCamera.jsx, Lighting.jsx, ColdAisle.jsx, PcBased.jsx, CustomSymbol.jsx); plus `dynamics.js`, `wireTypes.jsx`, helpers (`deriveTag.js`, `useAssetUrl.js`, `useMimicPlant.js`, `useMockPlant.js`, `usePlantData.js`, `useValueTransition.js`, `tagStatus.js`, `mockPlant.js`), `InstrumentBubble.jsx`
@@ -210,7 +210,7 @@ e.g. `a/10`.
 symbols and wires bound to live tags. The full layout (`mimic_layouts` table) persists server-side
 via `mimic.py` endpoints, fetched at page load. Each symbol node binds to a tag via `NodeInspector.jsx`
 and `SymbolBindingDialog.jsx` (resolved to column paths by `deriveTag.js`). Edges (wires) connect
-nodes and are inspected/bound via `EdgeInspector.jsx` and `WirePicker.jsx` — wire styling is defined
+nodes and are inspected/bound via `EdgeInspector.jsx` — wire styling is defined
 in `wireTypes.jsx`. Custom symbols can be uploaded as SVG/PNG via `CustomSymbolDialog.jsx` —
 assets are stored server-side and retrieved via `mimicAssets.js` API and `useAssetUrl.js` hook.
 

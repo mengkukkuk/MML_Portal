@@ -28,3 +28,12 @@ Thumbs.db
 
 # Skills: .claude/skills is the tracked source of truth; .agents/skills is installer-managed
 .agents/skills/
+
+# Generated docs (archify output; regenerate from the *.json sources) and their visual-check artefacts
+docs/frontend-workflow.html
+docs/workflow-th.html
+docs/mml-runtime-architecture.html
+*.visual-check.*
+
+# Runtime state written by the backend
+scada-mml-backend/logs/

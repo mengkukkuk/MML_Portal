@@ -26,6 +26,14 @@
   max-width: 760px;
 }
 
+/* Two rows of six do not fit that slot: the strip drops to a line of its own
+   under the title and the status. */
+.stripInBannerWide {
+  order: 1;
+  flex-basis: 100%;
+  max-width: none;
+}
+
 /* One slot in the row. Auto (the default) takes an equal share of what the row
  * has left, never less than 170px — what `repeat(auto-fit, minmax(170px, 1fr))`
  * used to do. A sized cell is exactly --kpi-w wide, set from the box's stored
@@ -49,12 +57,36 @@
   user-select: none;
 }
 
-/* Takes the leftover room when every box is pinned, in the panel colour so the
- * hairline-coloured strip background does not show through as a block. */
+/* Takes the room no box grows into (a row of pinned boxes, or a short second
+ * row), in the panel colour so the hairline-coloured strip background does not
+ * show through as a block. */
 .fill {
   flex: 1 1 0;
   min-width: 0;
   background: var(--bg-panel);
+}
+
+/* Ends a row of six. It takes no height, so the 1px gap on either side of it
+ * rules the two rows apart a little more firmly than the boxes within one. */
+.rowBreak {
+  flex-basis: 100%;
+  height: 0;
+}
+
+/* A box on a short second row: one column of the six above (five 1px gaps),
+ * never narrower than an automatic box is allowed to be elsewhere. */
+.capped {
+  max-width: max(170px, calc((100% - 5px) / 6));
+}
+
+/* Where the `+` was, once there is no room for another. */
+.full {
+  flex-basis: 100%;
+  margin: 0;
+  padding: var(--space-2) var(--space-4);
+  background: var(--bg-panel);
+  color: var(--fg-muted);
+  font-size: 12px;
 }
 
 .box {

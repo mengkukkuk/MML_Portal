@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 
 /**
- * connection — connectivity indicator shown in the header ConnectionPill,
+ * connection — connectivity indicator for the header,
  * plus the database state behind it.
  *
  * Two facts are tracked separately because they fail independently and an

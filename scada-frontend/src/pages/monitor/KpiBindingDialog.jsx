@@ -1,20 +1,13 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
 import Button from '@mui/material/Button'
 import { apiErrorMessage } from '@/api/client'
-import { fetchDatasources } from '@/api/datasources'
-import { fetchCameraLinkOptions } from '@/api/cameras'
 import { groupColumns, pickableColumns } from '@/utils/columnKinds'
-import {
-  fetchSchemaTables, fetchSchemaColumns, fetchSchemaValues, fetchSchemaLatest,
-  fromPrimarySource,
-} from '@/api/schema'
-import { useDatasourceSelectionStore } from '@/stores/datasourceSelection'
-import { buildDefectLabelsByCode, resolveTagLabel } from '@/utils/defectLabels'
+import { useCameraLabels } from '@/utils/useCameraLabels'
+import { useBindingCatalogue, useBindingPreview } from './useBindingCatalogue'
 import { compileExpr, applyExpr } from '@/utils/mathExpr'
 import { UNIT_GROUPS } from '@/utils/units'
 import { fmtStamp } from '@/utils/datetime'
@@ -110,51 +103,10 @@ export default function KpiBindingDialog({
 
   useEffect(() => { if (open) setForm(fromKpi(kpi)) }, [kpi, open])
 
-  const dsId = form.datasourceId === '' ? undefined : Number(form.datasourceId)
-  const selectionKey = useDatasourceSelectionStore((s) => s.selectionKey)
-
-  // Left empty, the connection means "whatever the header points at", which the
-  // server resolves to the first selected source. That has to be in the cache
-  // key or switching plants would keep offering the previous plant's tables.
-  const catalogueKey = dsId ?? `header:${selectionKey}`
-
-  const datasourcesQuery = useQuery({
-    queryKey: ['datasources'], queryFn: fetchDatasources, enabled: open,
-  })
-  const tablesQuery = useQuery({
-    queryKey: ['schema-tables', catalogueKey],
-    queryFn: () => fetchSchemaTables(dsId),
-    enabled: open,
-  })
-  const columnsQuery = useQuery({
-    queryKey: ['schema-columns', catalogueKey, form.table],
-    queryFn: () => fetchSchemaColumns(form.table, dsId),
-    enabled: open && !!form.table,
-  })
-  const valuesQuery = useQuery({
-    queryKey: ['schema-values', catalogueKey, form.table, form.filterCol],
-    queryFn: () => fetchSchemaValues(form.table, form.filterCol, 500, dsId),
-    enabled: open && !!form.table && !!form.filterCol,
-  })
-
-  // The same query key Reports, Events, Alarms and SymbolBindingDialog use, so
-  // this shares their cache entry. An unconfigured camera source yields an
-  // empty map and every column keeps its raw name.
-  const camerasQuery = useQuery({
-    queryKey: ['camera-link-options'],
-    queryFn: fetchCameraLinkOptions,
-    enabled: open,
-    staleTime: 60_000,
-    retry: false,
-  })
-  const labelsByCode = useMemo(
-    () => buildDefectLabelsByCode(camerasQuery.data?.cameras),
-    [camerasQuery.data],
-  )
-  const labelFor = useCallback(
-    (name) => resolveTagLabel(name, null, labelsByCode),
-    [labelsByCode],
-  )
+  const {
+    dsId, selectionKey, datasourcesQuery, tablesQuery, columnsQuery, valuesQuery,
+  } = useBindingCatalogue({ open, form })
+  const { labelFor } = useCameraLabels({ enabled: open })
 
   const cols = columnsQuery.data
   const tables = tablesQuery.data || []
@@ -197,26 +149,8 @@ export default function KpiBindingDialog({
   const valid = !!form.table && !!form.valueCol && !exprError && !filterMissing && !tsMissing
 
   // --- live preview --------------------------------------------------------
-  // Passes the picked connection through rather than the header's primary: the
-  // saved binding reads from that source at runtime, so previewing a different
-  // plant's number here would make this preview a lie.
-  const previewArgs = valid ? {
-    table: form.table,
-    valueCol: form.valueCol,
-    tsCol: form.tsCol || undefined,
-    filterCol: form.filterCol || undefined,
-    filterVal: form.filterVal || undefined,
-    datasourceId: dsId,
-  } : null
-
-  const previewQuery = useQuery({
-    queryKey: ['kpi-binding-preview', variant, selectionKey, previewArgs],
-    queryFn: async () => {
-      const res = await fetchSchemaLatest(previewArgs)
-      return fromPrimarySource(res.readings, res.sources)
-    },
-    enabled: open && !!previewArgs,
-    retry: false,
+  const previewQuery = useBindingPreview({
+    open, form, dsId, selectionKey, valid, previewKey: ['kpi-binding-preview', variant],
   })
 
   // What the box will actually print, run through the same expression and
@@ -469,7 +403,7 @@ export default function KpiBindingDialog({
               </span>
               <span className={styles.previewValue}>
                 {previewQuery.isError ? '—'
-                  : previewQuery.isPending && previewArgs ? '…'
+                  : previewQuery.isPending && valid ? '…'
                     : previewText ?? '—'}
                 {!isNotice && form.unit && previewText != null && <i>{form.unit}</i>}
               </span>
@@ -477,7 +411,7 @@ export default function KpiBindingDialog({
                 <span className={styles.previewNote}>{fmtStamp(previewQuery.data?.ts)}</span>
               )}
               <span className={styles.previewNote}>
-                {!previewArgs ? (isNotice
+                {!valid ? (isNotice
                   ? 'Pick a table, a message column and its timestamp to read one.'
                   : 'Pick a table and a value column to read one.')
                   : previewQuery.isError

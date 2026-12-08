@@ -249,7 +249,8 @@ CREATE TABLE camera_count_speed (
     batch_id BIGINT default 0,
     count_spd1 INT[] default array[0, 0, 0, 0, 0, 0, 0]::INT[] check ( array_length(count_spd1, 1) = 7 ),
     count_total int generated always as ( count_spd1[1] ),
-    count_plc int default 0
+    count_plc int default 0,
+    count_spd_plc INT[] default array[0, 0, 0, 0, 0, 0, 0]::INT[] check ( array_length(count_spd1, 1) = 7 )
 
 );
 

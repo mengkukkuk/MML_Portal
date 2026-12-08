@@ -91,7 +91,7 @@ C:\dev\
     │   │  ├── reports/ReportPage, ReportBuilderPage
     │   │  └── NotFoundPage
     │   ├── components\             ← shared UI:
-    │   │  ├── AppSidebar, ConnectionPill
+    │   │  ├── AppSidebar
     │   │  ├── charts/EChart (generic ECharts wrapper)
     │   │  ├── live/LivePanel + options/ (viz-type builders) + polling hooks,
     │   │  │   KpiPanel + blocks/ (management blocks: loss meter, andon, waterfall, …)

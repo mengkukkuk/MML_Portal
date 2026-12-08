@@ -337,6 +337,10 @@
   border-bottom: 1px solid var(--border-soft);
 }
 
+.fsHeadWide {
+  flex-wrap: wrap;
+}
+
 /* The status pill claims the right edge with `margin-left: auto`. Giving the
  * toolbar the same push puts both on the right with the title alone on the
  * left, rather than leaving the controls stranded mid-bar. */

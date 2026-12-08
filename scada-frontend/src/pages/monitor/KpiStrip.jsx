@@ -2,7 +2,7 @@ import { useRef, useState } from 'react'
 import AddOutlined from '@mui/icons-material/AddOutlined'
 import { formatValue } from '@/components/mimic/tagStatus'
 import {
-  KPI_LIMIT, KPI_MAX_WIDTH, KPI_MIN_WIDTH, clampKpiWidth, kpiIsBound,
+  KPI_LIMIT, KPI_MAX_WIDTH, KPI_MIN_WIDTH, KPI_ROW_SIZE, clampKpiWidth, kpiIsBound, kpiRows,
 } from './kpiBoxes'
 import styles from './KpiStrip.module.css'
 
@@ -16,9 +16,16 @@ import styles from './KpiStrip.module.css'
  * a number up.
  *
  * In edit mode the same row becomes the editor. A box is configured by clicking
- * the box, not by hunting for it in a dialog listing six anonymous slots, and
- * the `+` is always present so a strip with nothing in it still has something
- * to click.
+ * the box, not by hunting for it in a dialog listing anonymous slots, and
+ * the `+` is present until the strip is full, so a strip with nothing in it
+ * still has something to click. A full strip says so in the same place: a `+`
+ * that simply vanishes reads as a broken page.
+ *
+ * ## Rows
+ *
+ * Six to a row. The rows are made by break elements in one flat list of
+ * siblings rather than by a wrapper per row, so a box reordered across the
+ * boundary stays the same element instead of being rebuilt in the other row.
  *
  * ## Widths
  *
@@ -131,7 +138,7 @@ export default function KpiStrip({
     onResize?.(kpi.id, current + (event.key === 'ArrowRight' ? step : -step))
   }
 
-  const body = kpis.map((kpi, index) => {
+  const renderCell = (kpi, index, capped) => {
     const tag = tags[kpi.id]
     const bound = kpiIsBound(kpi)
     const unit = kpi.binding?.unit || ''
@@ -171,6 +178,7 @@ export default function KpiStrip({
     const cellClasses = [
       styles.cell,
       width ? styles.cellSized : '',
+      !width && capped ? styles.capped : '',
       resizing?.id === kpi.id ? styles.cellResizing : '',
     ].filter(Boolean).join(' ')
     const cellStyle = width ? { '--kpi-w': `${width}px` } : undefined
@@ -229,28 +237,58 @@ export default function KpiStrip({
         />
       </div>
     )
+  }
+
+  const full = kpis.length >= KPI_LIMIT
+  const addVisible = editing && !full
+  const rows = kpiRows(kpis)
+  // The `+` sits after the last box, or opens a row of its own once that one is
+  // full (and when there are no boxes at all).
+  if (addVisible && (rows.at(-1)?.length ?? KPI_ROW_SIZE) === KPI_ROW_SIZE) rows.push([])
+  const twoRows = kpis.length > KPI_ROW_SIZE
+
+  // flatMap, not nested lists: every box has to be a sibling of every other.
+  const body = rows.flatMap((row, r) => {
+    const hasAdd = addVisible && r === rows.length - 1
+    // A short second row holds its boxes to a sixth each, in line with the row
+    // above, instead of letting two figures stretch across the whole screen.
+    const short = r > 0 && twoRows && row.length + (hasAdd ? 1 : 0) < KPI_ROW_SIZE
+    // Whatever no box will grow into needs a filler in the panel colour, or the
+    // hairline colour behind it shows as a coloured block.
+    const needsFiller = short || (!hasAdd && row.every((kpi) => kpi.width))
+
+    return [
+      r > 0 && <span key={`break-${r}`} className={styles.rowBreak} aria-hidden="true" />,
+      ...row.map((kpi, i) => renderCell(kpi, r * KPI_ROW_SIZE + i, short)),
+      hasAdd && (
+        <button
+          key="add"
+          type="button"
+          className={`${styles.add} ${short ? styles.capped : ''}`}
+          onClick={onAdd}
+        >
+          <AddOutlined fontSize="small" />
+          <span>Add number · {kpis.length}/{KPI_LIMIT}</span>
+        </button>
+      ),
+      needsFiller && <span key={`fill-${r}`} className={styles.fill} aria-hidden="true" />,
+    ]
   })
 
-  // With every box pinned there is no "auto" box left to absorb the rest of the
-  // row, which would show the hairline colour as a coloured block. A filler in
-  // the panel colour takes that space instead. (In edit mode the `+` slot does
-  // the same job, so it is only needed when that is not on screen.)
-  const addVisible = editing && kpis.length < KPI_LIMIT
-  const needsFiller = kpis.length > 0 && kpis.every((kpi) => kpi.width) && !addVisible
+  const classes = [
+    styles.strip,
+    inBanner ? styles.stripInBanner : '',
+    inBanner && twoRows ? styles.stripInBannerWide : '',
+  ].filter(Boolean).join(' ')
 
   return (
-    <section
-      className={`${styles.strip} ${inBanner ? styles.stripInBanner : ''}`}
-      aria-label="ตัวเลขหัวจอ / Headline numbers"
-    >
+    <section className={classes} aria-label="ตัวเลขหัวจอ / Headline numbers">
       {body}
-      {addVisible && (
-        <button type="button" className={styles.add} onClick={onAdd}>
-          <AddOutlined fontSize="small" />
-          <span>Add number</span>
-        </button>
+      {editing && full && (
+        <p className={styles.full}>
+          {KPI_LIMIT} of {KPI_LIMIT} numbers. Remove one to add another.
+        </p>
       )}
-      {needsFiller && <span className={styles.fill} aria-hidden="true" />}
     </section>
   )
 }

@@ -39,13 +39,13 @@ import CandlestickChartOutlinedIcon from '@mui/icons-material/CandlestickChartOu
 import {
   fetchSchemaTables, fetchSchemaColumns, fetchSchemaValues, fetchSchemaLatest,
 } from '@/api/schema'
-import { fetchCameraLinkOptions } from '@/api/cameras'
 import { createPanel, updatePanel } from '@/api/panels'
 import { apiErrorMessage } from '@/api/client'
 import { colorAt } from '@/utils/seriesPalette'
 import { COMPARATOR_OPS, levelOf } from '@/utils/alertConditions'
 import { UNIT_GROUPS } from '@/utils/units'
-import { buildDefectLabelsByCode, resolveTagLabel } from '@/utils/defectLabels'
+import { resolveTagLabel } from '@/utils/defectLabels'
+import { useCameraLabels } from '@/utils/useCameraLabels'
 import {
   DEFAULT_BOOL_LABELS, badgeFor, familyGroups, filterGroups, groupColumns, pickableColumns,
 } from '@/utils/columnKinds'
@@ -227,16 +227,7 @@ export default function PanelEditorDialog({
   // Same query key Reports, Events, Alarms and the Monitor camera rail use, so
   // this shares one cache entry with them. An unconfigured or errored camera
   // source just yields an empty map, and every column/tag keeps its raw name.
-  const camerasQuery = useQuery({
-    queryKey: ['camera-link-options'],
-    queryFn: fetchCameraLinkOptions,
-    staleTime: 60_000,
-    retry: false,
-  })
-  const labelsByCode = useMemo(
-    () => buildDefectLabelsByCode(camerasQuery.data?.cameras),
-    [camerasQuery.data],
-  )
+  const { labelsByCode } = useCameraLabels()
   // A saved display name always wins over the defect-code label — both are
   // "call this raw name something else", but a name someone typed on this
   // exact panel is more specific than one inferred from a camera's defect

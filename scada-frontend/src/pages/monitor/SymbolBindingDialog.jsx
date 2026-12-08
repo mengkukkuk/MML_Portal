@@ -1,25 +1,21 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useState } from 'react'
 import Dialog from '@mui/material/Dialog'
 import DialogTitle from '@mui/material/DialogTitle'
 import DialogContent from '@mui/material/DialogContent'
 import DialogActions from '@mui/material/DialogActions'
 import Button from '@mui/material/Button'
 import Alert from '@mui/material/Alert'
-import { fetchDatasources } from '@/api/datasources'
 import { apiErrorMessage } from '@/api/client'
-import { fetchCameraLinkOptions } from '@/api/cameras'
 import { badgeFor, familyGroups, groupColumns, pickableColumns } from '@/utils/columnKinds'
 import { groupByFamily } from '@/utils/nameFamilies'
-import { fetchSchemaTables, fetchSchemaColumns, fetchSchemaValues, fetchSchemaLatest, fromPrimarySource } from '@/api/schema'
-import { useDatasourceSelectionStore } from '@/stores/datasourceSelection'
+import { useBindingCatalogue, useBindingPreview } from './useBindingCatalogue'
 import { symbolDef } from '@/components/mimic/symbols'
 import { rendererFor } from '@/components/mimic/symbols/SkinnedSymbol'
 import InstrumentBubble from '@/components/mimic/InstrumentBubble'
 import { bubbleShape } from '@/components/mimic/bubbleShape'
 import { deriveTag } from '@/components/mimic/deriveTag'
 import { compileExpr } from '@/utils/mathExpr'
-import { buildDefectLabelsByCode, resolveTagLabel } from '@/utils/defectLabels'
+import { useCameraLabels } from '@/utils/useCameraLabels'
 import { UNIT_GROUPS } from '@/utils/units'
 import styles from './SymbolBindingDialog.module.css'
 
@@ -250,51 +246,10 @@ export default function SymbolBindingDialog({ open, node, container, onClose, on
   // only ever draw '––'.
   const allowsText = !!def?.text
 
-  const dsId = form.datasourceId === '' ? undefined : Number(form.datasourceId)
-  const selectionKey = useDatasourceSelectionStore((s) => s.selectionKey)
-
-  // Leaving the connection picker empty means "whatever the header points at",
-  // which the server resolves to the first selected source. The cache key has to
-  // say so, or switching plants would keep offering the previous plant's tables.
-  const catalogueKey = dsId ?? `header:${selectionKey}`
-
-  const datasourcesQuery = useQuery({
-    queryKey: ['datasources'], queryFn: fetchDatasources, enabled: open,
-  })
-  const tablesQuery = useQuery({
-    queryKey: ['schema-tables', catalogueKey],
-    queryFn: () => fetchSchemaTables(dsId),
-    enabled: open,
-  })
-  const columnsQuery = useQuery({
-    queryKey: ['schema-columns', catalogueKey, form.table],
-    queryFn: () => fetchSchemaColumns(form.table, dsId),
-    enabled: open && !!form.table,
-  })
-  const valuesQuery = useQuery({
-    queryKey: ['schema-values', catalogueKey, form.table, form.filterCol],
-    queryFn: () => fetchSchemaValues(form.table, form.filterCol, 500, dsId),
-    enabled: open && !!form.table && !!form.filterCol,
-  })
-
-  // Same query key Reports, Events, Alarms and the Live panel editor use, so
-  // this shares one cache entry with them. An unconfigured or errored camera
-  // source just yields an empty map, and every column/device keeps its raw name.
-  const camerasQuery = useQuery({
-    queryKey: ['camera-link-options'],
-    queryFn: fetchCameraLinkOptions,
-    enabled: open,
-    staleTime: 60_000,
-    retry: false,
-  })
-  const labelsByCode = useMemo(
-    () => buildDefectLabelsByCode(camerasQuery.data?.cameras),
-    [camerasQuery.data],
-  )
-  const labelFor = useCallback(
-    (name) => resolveTagLabel(name, null, labelsByCode),
-    [labelsByCode],
-  )
+  const {
+    dsId, selectionKey, datasourcesQuery, tablesQuery, columnsQuery, valuesQuery,
+  } = useBindingCatalogue({ open, form })
+  const { labelFor } = useCameraLabels({ enabled: open })
 
   const cols = columnsQuery.data
   const tables = tablesQuery.data || []
@@ -384,28 +339,8 @@ export default function SymbolBindingDialog({ open, node, container, onClose, on
   const canSave = valid || unbound
 
   // --- live preview ---------------------------------------------------------
-  // The connection picker above now decides more than the catalogue: it's the
-  // same `datasourceId` the binding saves as `datasource_id` and the drawing
-  // reads from at runtime, so the preview has to pass it through — showing the
-  // header's primary source here while the symbol reads from something else
-  // once saved would make this preview a lie.
-  const previewArgs = valid ? {
-    table: form.table,
-    valueCol: form.valueCol,
-    tsCol: form.tsCol || undefined,
-    filterCol: form.filterCol || undefined,
-    filterVal: form.filterVal || undefined,
-    datasourceId: dsId,
-  } : null
-
-  const previewQuery = useQuery({
-    queryKey: ['binding-preview', selectionKey, previewArgs],
-    queryFn: async () => {
-      const res = await fetchSchemaLatest(previewArgs)
-      return fromPrimarySource(res.readings, res.sources)
-    },
-    enabled: open && !!previewArgs,
-    retry: false,
+  const previewQuery = useBindingPreview({
+    open, form, dsId, selectionKey, valid, previewKey: ['binding-preview'],
   })
 
   const previewNode = useMemo(() => (node ? {
@@ -827,7 +762,7 @@ export default function SymbolBindingDialog({ open, node, container, onClose, on
               <dt>Reading</dt>
               <dd className={styles.mono}>
                 {previewQuery.isError ? 'connection error'
-                  : previewQuery.isPending && previewArgs ? 'reading…'
+                  : previewQuery.isPending && valid ? 'reading…'
                     : previewQuery.data?.value != null ? String(previewQuery.data.value) : '—'}
               </dd>
               <dt>Shown as</dt>

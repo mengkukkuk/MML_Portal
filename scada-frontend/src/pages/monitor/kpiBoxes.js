@@ -23,12 +23,22 @@
  */
 
 /**
- * Six boxes, and the cap is about reading rather than storage.
+ * Twelve boxes in rows of six, and both numbers are about reading rather than
+ * storage.
  *
- * The strip's whole value is being legible from across a control room. A
- * seventh box does not add a seventh number so much as shrink the other six.
+ * The strip's whole value is being legible from across a control room. Rows of
+ * six keep a seventh figure from shrinking the others; two rows is as much
+ * height as the strip may take from the drawing beneath it.
  */
-export const KPI_LIMIT = 6
+export const KPI_LIMIT = 12
+export const KPI_ROW_SIZE = 6
+
+/** The boxes as the rows they are drawn in, order kept. */
+export function kpiRows(kpis, size = KPI_ROW_SIZE) {
+  const rows = []
+  for (let at = 0; at < kpis.length; at += size) rows.push(kpis.slice(at, at + size))
+  return rows
+}
 
 /**
  * How wide a box may be made, in CSS px.

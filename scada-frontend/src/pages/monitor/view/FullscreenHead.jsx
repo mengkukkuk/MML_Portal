@@ -1,4 +1,5 @@
 import KpiStrip from '../KpiStrip'
+import { KPI_ROW_SIZE } from '../kpiBoxes'
 import { statusLabelOf } from '../monitorStatus'
 import { dotClassFor } from './statusDot'
 import styles from '../MonitorPage.module.css'
@@ -21,7 +22,11 @@ export default function FullscreenHead({
 }) {
   if (!fullscreen) return null
   return (
-    <header className={styles.fsHead}>
+    // More than one row of figures: the banner wraps so the strip can have a
+    // line of its own.
+    <header
+      className={`${styles.fsHead} ${kpis.length > KPI_ROW_SIZE ? styles.fsHeadWide : ''}`}
+    >
       <div className={styles.fsTitle}>
         <span className={styles.fsEyebrow}>Process mimic</span>
         <h2 className={styles.fsName}>{name}</h2>
