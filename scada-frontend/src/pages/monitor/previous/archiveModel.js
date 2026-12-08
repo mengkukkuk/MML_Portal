@@ -79,3 +79,37 @@ export function thumbKey(code, scope, id) {
 export function scopeKey(code, scope) {
   return `${code}|${scope.date}|${scope.verdict}|${scope.verdict === 'ng' ? scope.slot : ''}`
 }
+
+/**
+ * The location tag of a camera folder: the trailing `-NN` of `CAM001-13` is `13`.
+ * Folders without one (`Utility`-style names, `CAM-BIG`) have no location.
+ */
+export function locationOf(code) {
+  const m = /-(\d+)$/.exec(code ?? '')
+  return m ? m[1] : ''
+}
+
+/** Value used in the URL and the select for cameras that carry no location tag. */
+export const NO_LOCATION = 'other'
+
+/**
+ * Cameras grouped by location tag: `[{ loc, cameras }]`, tags in numeric order,
+ * the untagged group last (`loc` is `NO_LOCATION`). Camera order within a group
+ * is the order given.
+ */
+export function groupByLocation(cameras) {
+  const byLoc = new Map()
+  for (const cam of cameras ?? []) {
+    const loc = locationOf(cam.code) || NO_LOCATION
+    if (!byLoc.has(loc)) byLoc.set(loc, [])
+    byLoc.get(loc).push(cam)
+  }
+  const tagged = [...byLoc.keys()].filter((k) => k !== NO_LOCATION).sort((a, b) => Number(a) - Number(b))
+  const order = byLoc.has(NO_LOCATION) ? [...tagged, NO_LOCATION] : tagged
+  return order.map((loc) => ({ loc, cameras: byLoc.get(loc) }))
+}
+
+/** The location to show: the wanted one if a camera has it, otherwise `'all'`. */
+export function pickLocation(groups, wanted) {
+  return groups?.some((g) => g.loc === wanted) ? wanted : 'all'
+}

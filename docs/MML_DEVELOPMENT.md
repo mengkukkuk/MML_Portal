@@ -966,7 +966,9 @@ under the root that hold an `NG` or `OK` child (so a `Utility` folder is skipped
 folders that actually exist (`YYYY-MM-DD` or `YYYYMMDD`; gaps are simply absent). Endpoints under
 `/api/cameras/archive`: `GET ''`, `GET /{code}/dates`, `GET /{code}/{date}/summary`,
 `GET /{code}/{date}/frames?verdict=&slot=&offset=&limit=` (page ≤ 120), `GET …/frames/id/{fid}/thumb|image`,
-and `POST /thumbs`. Crowded days are handled by a per-folder index scanned once and cached (single-flight,
+and `POST /thumbs`. The page groups cameras by the location tag at the end of the folder name
+(`CAM001-13` → location `13`; names without a `-NN` suffix fall under "Other") and offers a location
+filter (`?loc=`). Crowded days are handled by a per-folder index scanned once and cached (single-flight,
 TTL 5 min past days / 5 s today, LRU bounded by total entries), offset paging over it, O(log n) id lookup,
 and batched previews (≤ 24 ids per request; ids the server cannot preview come back in `missing`). The
 client (`pages/monitor/previous/`) pages with `useInfiniteQuery`, fetches a tile's preview only when it is

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  base64ToBlob, chunk, flattenPages, pickDate, pickSlot, pickVerdict, progressLabel, scopeKey, thumbKey,
+  base64ToBlob, chunk, flattenPages, groupByLocation, locationOf, pickDate, pickLocation, pickSlot, pickVerdict,
+  progressLabel, scopeKey, thumbKey,
 } from './archiveModel.js'
 import { archiveFramePath, archiveSlotKey, parseArchiveSlot } from '../../../api/archiveScope.js'
 
@@ -85,4 +86,31 @@ test('archiveFramePath addresses frames by id with the scope in the query', () =
     archiveFramePath('CAM 1', { date: '2026-10-30', verdict: 'ok', slot: null }, 'abc-00000001', { thumb: true }),
     '/cameras/archive/CAM%201/2026-10-30/frames/id/abc-00000001/thumb?w=240&verdict=ok',
   )
+})
+
+test('locationOf reads the trailing -NN tag and nothing else', () => {
+  assert.equal(locationOf('CAM001-13'), '13')
+  assert.equal(locationOf('CAM006-7'), '7')
+  assert.equal(locationOf('CAM-BIG'), '')
+  assert.equal(locationOf('Utility'), '')
+  assert.equal(locationOf('CAM001-13-old'), '') // the tag must be the very end
+  assert.equal(locationOf(undefined), '')
+})
+
+test('groupByLocation orders tags numerically and puts untagged last', () => {
+  const cams = ['CAM002-13', 'CAM001-14', 'CAM001-13', 'CAM-BIG', 'CAM001-2'].map((code) => ({ code }))
+  const groups = groupByLocation(cams)
+  assert.deepEqual(groups.map((g) => g.loc), ['2', '13', '14', 'other'])
+  assert.deepEqual(groups[1].cameras.map((c) => c.code), ['CAM002-13', 'CAM001-13']) // given order kept
+  assert.deepEqual(groupByLocation([{ code: 'Utility' }]).map((g) => g.loc), ['other'])
+  assert.deepEqual(groupByLocation(undefined), [])
+})
+
+test('pickLocation keeps a tag that exists and falls back to all', () => {
+  const groups = groupByLocation([{ code: 'CAM001-13' }, { code: 'X' }])
+  assert.equal(pickLocation(groups, '13'), '13')
+  assert.equal(pickLocation(groups, 'other'), 'other')
+  assert.equal(pickLocation(groups, '99'), 'all')
+  assert.equal(pickLocation(groups, null), 'all')
+  assert.equal(pickLocation([], '13'), 'all')
 })

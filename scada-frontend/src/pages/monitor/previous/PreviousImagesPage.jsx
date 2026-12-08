@@ -5,27 +5,13 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack'
 import {
   fetchArchiveCameras, fetchArchiveDates, fetchArchiveSummary,
 } from '@/api/cameraArchive'
+import { useTranslation } from '@/i18n'
 import { useCameraLabels } from '@/utils/useCameraLabels'
 import ArchiveGrid from './ArchiveGrid'
-import { pickDate, pickSlot, pickVerdict } from './archiveModel'
+import {
+  NO_LOCATION, groupByLocation, pickDate, pickLocation, pickSlot, pickVerdict,
+} from './archiveModel'
 import styles from './PreviousImagesPage.module.css'
-
-const T = {
-  title: 'View previous images - ดูรูปภาพย้อนหลัง',
-  back: 'กลับหน้า Monitor',
-  cameras: 'กล้อง',
-  dates: 'วันที่',
-  verdict: 'ผลตรวจ',
-  slots: 'ชนิดของเสีย',
-  ng: 'NG (ของเสีย)',
-  ok: 'OK (ผ่าน)',
-  loading: 'กำลังโหลด…',
-  noCameras: 'ไม่พบโฟลเดอร์กล้องในที่เก็บภาพ',
-  noDates: 'กล้องนี้ยังไม่มีภาพย้อนหลัง',
-  noSlots: 'วันนี้ไม่มีภาพของเสียในหมวดนี้',
-  listError: 'โหลดข้อมูลไม่สำเร็จ',
-  defect: (n) => `defect_${n}`,
-}
 
 // Folder listings only change when the vision system writes a new day.
 const LIST_STALE_MS = 60_000
@@ -43,6 +29,7 @@ function dayLabel(iso) {
  * in the URL (cam, date, v, slot) so a view can be bookmarked or shared.
  */
 export default function PreviousImagesPage() {
+  const tr = useTranslation()
   const [params, setParams] = useSearchParams()
   const rootRef = useRef(null)
   const { camerasQuery } = useCameraLabels()
@@ -62,9 +49,16 @@ export default function PreviousImagesPage() {
     queryFn: fetchArchiveCameras,
     staleTime: LIST_STALE_MS,
   })
-  const cameras = camerasQ.data ?? []
+  const allCameras = camerasQ.data ?? []
+
+  // Location = the trailing -NN of the folder name (CAM001-13 -> 13). The filter
+  // narrows the camera row; the selected camera always belongs to it.
+  const groups = useMemo(() => groupByLocation(allCameras), [allCameras])
+  const loc = pickLocation(groups, params.get('loc'))
+  const cameras = (loc === 'all' ? groups : groups.filter((g) => g.loc === loc)).flatMap((g) => g.cameras)
   const wantedCam = params.get('cam')
   const code = cameras.some((c) => c.code === wantedCam) ? wantedCam : cameras[0]?.code ?? null
+  const locationName = (tag) => (tag === NO_LOCATION ? tr('No location tag') : tr('Location {tag}', { tag }))
 
   // Registry names are optional decoration: the folder code is the identity.
   const nameByCode = useMemo(() => {
@@ -102,18 +96,18 @@ export default function PreviousImagesPage() {
   const scope = date && (verdict === 'ok' || slot != null) ? { date, verdict, slot } : null
   const camLabel = nameByCode.get(code) ? `${code} · ${nameByCode.get(code)}` : code
   const gridLabel = scope
-    ? `${camLabel} · ${dayLabel(date)} · ${verdict === 'ng' ? T.defect(slot) : 'OK'}`
+    ? `${camLabel} · ${dayLabel(date)} · ${verdict === 'ng' ? `defect_${slot}` : 'OK'}`
     : ''
 
   let body
-  if (camerasQ.isPending) body = <p className={styles.quiet}>{T.loading}</p>
-  else if (camerasQ.isError) body = <p className={styles.quiet} role="alert">{T.listError}</p>
-  else if (!cameras.length) body = <p className={styles.quiet}>{T.noCameras}</p>
-  else if (datesQ.isPending) body = <p className={styles.quiet}>{T.loading}</p>
-  else if (datesQ.isError) body = <p className={styles.quiet} role="alert">{T.listError}</p>
-  else if (!dates.length) body = <p className={styles.quiet}>{T.noDates}</p>
-  else if (verdict === 'ng' && summaryQ.isSuccess && !slots.length) body = <p className={styles.quiet}>{T.noSlots}</p>
-  else if (!scope) body = <p className={styles.quiet}>{T.loading}</p>
+  if (camerasQ.isPending) body = <p className={styles.quiet}>{tr('Loading…')}</p>
+  else if (camerasQ.isError) body = <p className={styles.quiet} role="alert">{tr('Could not load the data')}</p>
+  else if (!cameras.length) body = <p className={styles.quiet}>{tr('No camera folders found in the image store')}</p>
+  else if (datesQ.isPending) body = <p className={styles.quiet}>{tr('Loading…')}</p>
+  else if (datesQ.isError) body = <p className={styles.quiet} role="alert">{tr('Could not load the data')}</p>
+  else if (!dates.length) body = <p className={styles.quiet}>{tr('No previous images for this camera yet')}</p>
+  else if (verdict === 'ng' && summaryQ.isSuccess && !slots.length) body = <p className={styles.quiet}>{tr('No defect images in this category on this day')}</p>
+  else if (!scope) body = <p className={styles.quiet}>{tr('Loading…')}</p>
   else {
     body = <ArchiveGrid code={code} scope={scope} label={gridLabel} />
   }
@@ -121,29 +115,58 @@ export default function PreviousImagesPage() {
   return (
     <div className={styles.page} ref={rootRef}>
       <header className={styles.head}>
-        <Link to="/monitor" className={styles.back} title={T.back} aria-label={T.back}>
+        <Link to="/monitor" className={styles.back} title={tr('Back to Monitor')} aria-label={tr('Back to Monitor')}>
           <ArrowBackIcon fontSize="small" />
         </Link>
-        <h1 className={styles.title}>{T.title}</h1>
+        <h1 className={styles.title}>View previous images - ดูรูปภาพย้อนหลัง</h1>
       </header>
 
       <section className={styles.filters} aria-label="filters">
+        {groups.length > 0 && (
+          <div className={styles.row}>
+            <label className={styles.rowLabel} htmlFor="archive-location">{tr('Location')}</label>
+            <select
+              id="archive-location"
+              className={styles.select}
+              value={loc}
+              onChange={(e) => patch({
+                loc: e.target.value === 'all' ? null : e.target.value, cam: null, date: null, v: null, slot: null,
+              })}
+            >
+              <option value="all">{tr('All locations')}</option>
+              {groups.map((g) => (
+                <option key={g.loc} value={g.loc}>{`${locationName(g.loc)} (${g.cameras.length})`}</option>
+              ))}
+            </select>
+          </div>
+        )}
+
         {cameras.length > 0 && (
           <div className={styles.row}>
-            <span className={styles.rowLabel}>{T.cameras}</span>
-            <div className={styles.chips} role="tablist" aria-label={T.cameras}>
-              {cameras.map((c) => (
-                <button
-                  key={c.code}
-                  type="button"
-                  role="tab"
-                  aria-selected={c.code === code}
-                  className={`${styles.chip} ${c.code === code ? styles.chipOn : ''}`}
-                  title={nameByCode.get(c.code) ?? c.code}
-                  onClick={() => patch({ cam: c.code, date: null, v: null, slot: null })}
-                >
-                  {c.code}
-                </button>
+            <span className={styles.rowLabel}>{tr('Camera')}</span>
+            {/* Grouped under a heading per location only while several locations are on show. */}
+            <div className={styles.groups} role="tablist" aria-label={tr('Camera')}>
+              {(loc === 'all' ? groups : [{ loc, cameras }]).map((g) => (
+                <div key={g.loc} className={styles.group}>
+                  {loc === 'all' && groups.length > 1 && (
+                    <span className={styles.groupLabel}>{locationName(g.loc)}</span>
+                  )}
+                  <div className={styles.chips}>
+                    {g.cameras.map((c) => (
+                      <button
+                        key={c.code}
+                        type="button"
+                        role="tab"
+                        aria-selected={c.code === code}
+                        className={`${styles.chip} ${c.code === code ? styles.chipOn : ''}`}
+                        title={nameByCode.get(c.code) ?? c.code}
+                        onClick={() => patch({ cam: c.code, date: null, v: null, slot: null })}
+                      >
+                        {c.code}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               ))}
             </div>
           </div>
@@ -151,7 +174,7 @@ export default function PreviousImagesPage() {
 
         {dates.length > 0 && (
           <div className={styles.row}>
-            <label className={styles.rowLabel} htmlFor="archive-date">{T.dates}</label>
+            <label className={styles.rowLabel} htmlFor="archive-date">{tr('Date')}</label>
             <select
               id="archive-date"
               className={styles.select}
@@ -166,15 +189,15 @@ export default function PreviousImagesPage() {
                 </option>
               ))}
             </select>
-            <span className={styles.hint}>{`${dates.length} วัน`}</span>
+            <span className={styles.hint}>{tr('{count} days', { count: dates.length })}</span>
           </div>
         )}
 
         {dateInfo && (
           <div className={styles.row}>
-            <span className={styles.rowLabel}>{T.verdict}</span>
+            <span className={styles.rowLabel}>{tr('Result')}</span>
             <div className={styles.chips}>
-              {[['ng', T.ng, dateInfo.has_ng], ['ok', T.ok, dateInfo.has_ok]].map(([v, text, has]) => (
+              {[['ng', tr('NG (defect)'), dateInfo.has_ng], ['ok', tr('OK (passed)'), dateInfo.has_ok]].map(([v, text, has]) => (
                 <button
                   key={v}
                   type="button"
@@ -197,7 +220,7 @@ export default function PreviousImagesPage() {
 
         {verdict === 'ng' && slots.length > 0 && (
           <div className={styles.row}>
-            <span className={styles.rowLabel}>{T.slots}</span>
+            <span className={styles.rowLabel}>{tr('Defect type')}</span>
             <div className={styles.chips}>
               {slots.map((s) => (
                 <button
@@ -207,7 +230,7 @@ export default function PreviousImagesPage() {
                   className={`${styles.chip} ${slot === s.slot ? styles.chipOn : ''}`}
                   onClick={() => patch({ slot: s.slot })}
                 >
-                  {T.defect(s.slot)}
+                  {`defect_${s.slot}`}
                   <b className={styles.count}>{s.count.toLocaleString('en-US')}</b>
                 </button>
               ))}

@@ -5,22 +5,12 @@ import { useInfiniteQuery } from '@tanstack/react-query'
 import ZoomInIcon from '@mui/icons-material/ZoomIn'
 import { archiveSlotKey } from '@/api/archiveScope'
 import { fetchArchiveFrames } from '@/api/cameraArchive'
+import { useTranslation } from '@/i18n'
 import CameraLightbox from '../CameraLightbox'
 import { clockTime } from '../CameraRail'
 import { flattenPages, progressLabel } from './archiveModel'
 import useArchiveThumb from './useArchiveThumbs'
 import styles from './PreviousImagesPage.module.css'
-
-const T = {
-  loading: 'กำลังโหลด…',
-  empty: 'ไม่มีภาพในหมวดนี้',
-  error: 'โหลดรายการภาพไม่สำเร็จ',
-  loadingMore: 'กำลังโหลดภาพเพิ่ม…',
-  loadMore: 'โหลดภาพเพิ่ม',
-  view: 'ดูขนาดจริง',
-  count: 'ภาพ',
-  endOfDay: 'ครบทุกภาพของวันนี้แล้ว',
-}
 
 /**
  * One shared IntersectionObserver for every tile. A busy day puts thousands of
@@ -81,6 +71,7 @@ function useNear() {
 }
 
 function Tile({ code, scope, frame, tone, onOpen }) {
+  const tr = useTranslation()
   const [ref, near] = useNear()
   const url = useArchiveThumb(code, scope, frame.id, near)
 
@@ -91,7 +82,7 @@ function Tile({ code, scope, frame, tone, onOpen }) {
         className={`${styles.tileImg} ${tone === 'ok' ? styles.tileImgOk : ''}`}
         role={url ? 'button' : undefined}
         tabIndex={url ? 0 : undefined}
-        aria-label={url ? T.view : undefined}
+        aria-label={url ? tr('View full size') : undefined}
         onClick={url ? onOpen : undefined}
         onKeyDown={url ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onOpen() } } : undefined}
       >
@@ -115,6 +106,7 @@ function Tile({ code, scope, frame, tone, onOpen }) {
  * viewport, and their previews are fetched in batches (see useArchiveThumbs).
  */
 export default function ArchiveGrid({ code, scope, label }) {
+  const tr = useTranslation()
   const [lightboxIndex, setLightboxIndex] = useState(null)
   const sentinelRef = useRef(null)
 
@@ -157,16 +149,16 @@ export default function ArchiveGrid({ code, scope, label }) {
     if (lightboxIndex != null && lightboxIndex >= frames.length - 3) more()
   }, [lightboxIndex, frames.length, more])
 
-  if (isPending) return <p className={styles.quiet}>{T.loading}</p>
-  if (isError) return <p className={styles.quiet} role="alert">{T.error}</p>
-  if (!frames.length) return <p className={styles.quiet}>{T.empty}</p>
+  if (isPending) return <p className={styles.quiet}>{tr('Loading…')}</p>
+  if (isError) return <p className={styles.quiet} role="alert">{tr('Could not load the image list')}</p>
+  if (!frames.length) return <p className={styles.quiet}>{tr('No images in this category')}</p>
 
   return (
     <div className={styles.gridWrap}>
       <p className={styles.progress} aria-live="polite">
         {progressLabel(frames.length, total)}
         {' '}
-        {T.count}
+        {tr('images')}
       </p>
       <div className={styles.grid}>
         {frames.map((f, i) => (
@@ -183,10 +175,10 @@ export default function ArchiveGrid({ code, scope, label }) {
       <div ref={sentinelRef} className={styles.sentinel}>
         {hasNextPage ? (
           <button type="button" className={styles.moreBtn} onClick={more} disabled={isFetchingNextPage}>
-            {isFetchingNextPage ? T.loadingMore : T.loadMore}
+            {isFetchingNextPage ? tr('Loading more images…') : tr('Load more images')}
           </button>
         ) : (
-          <span className={styles.quiet}>{T.endOfDay}</span>
+          <span className={styles.quiet}>{tr('All images for this day are loaded')}</span>
         )}
       </div>
 
