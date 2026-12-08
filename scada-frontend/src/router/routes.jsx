@@ -29,6 +29,7 @@ const DevicesPage = lazy(() => import('../pages/DevicesPage.jsx'))
 const AlarmsPage = lazy(() => import('../pages/AlarmsPage.jsx'))
 const LivePage = lazy(() => import('../pages/live/LivePage.jsx'))
 const MonitorPage = lazy(() => import('../pages/monitor/MonitorPage.jsx'))
+const PreviousImagesPage = lazy(() => import('../pages/monitor/previous/PreviousImagesPage.jsx'))
 const EventPage = lazy(() => import('../pages/EventPage.jsx'))
 const ReportPage = lazy(() => import('../pages/reports/ReportPage.jsx'))
 const ReportBuilderPage = lazy(() => import('../pages/reports/ReportBuilderPage.jsx'))
@@ -97,6 +98,11 @@ export const router = createBrowserRouter(
               path: 'monitor',
               element: page(MonitorPage, canvas),
               handle: { title: 'Monitor', icon: AccountTreeOutlined },
+            },
+            {
+              path: 'monitor/previous-images',
+              element: page(PreviousImagesPage, canvas),
+              handle: { title: 'View previous images - ดูรูปภาพย้อนหลัง' },
             },
             {
               path: 'analysis',

@@ -42,6 +42,7 @@ C:\dev\
 │   ├── alarms.py                   ← /api/alarms router (read-only alarm logs + acknowledgement)
 │   ├── cameras.py                  ← /api/cameras router (camera source, defect summaries, NG/OK frames + thumbs)
 │   ├── camera_files.py             ← the only reader of CAMERA_IMAGE_ROOT (read-only, traversal-hardened)
+│   ├── camera_archive.py           ← /api/cameras/archive router (previous days' images, paged + batched thumbnails)
 │   ├── camera_thumbs.py            ← bounded in-memory JPEG thumbnail cache (Pillow)
 │   ├── licensing.py                ← /api/license router + offline Ed25519 license verification
 │   ├── verify_license.py           ← CLI license check (used by install.ps1)
@@ -441,7 +442,7 @@ After editing `.env`, **restart the service** so the new vars are loaded:
 |---|---|---|
 | `LICENSE_FILE_PATH` | `C:\TBCLC\tbclicense.lic` | Where the signed license file is read from and where **Activate** writes it. |
 | `LICENSE_WARNING_WINDOW_DAYS` | `14` | Days before expiry that the UI shows an "expiring soon" banner (cosmetic only). |
-| `CAMERA_IMAGE_ROOT` | *(empty)* | Root of the vision system's frame folders: `<root>\<camera code>\NG\<date>\defect_<slot>\*.png` and `<root>\<camera code>\OK\<date>\*.png`. Read-only; only the newest date folder is listed. Empty → camera panels show no frames. |
+| `CAMERA_IMAGE_ROOT` | *(empty)* | Root of the vision system's frame folders: `<root>\<camera code>\NG\<date>\defect_<slot>\*.png` and `<root>\<camera code>\OK\<date>\*.png`. Read-only; the live camera rail lists only the newest date folder, the Monitor → *ดูรูปภาพย้อนหลัง* archive lists every existing date folder. Empty → camera panels show no frames. |
 
 The license is verified **offline** (Ed25519 signature, no license server). States: `valid` → `grace`
 (full function, banner shown) → `blocked`. While it is `missing` or `blocked` the SPA shows the
@@ -660,7 +661,7 @@ place — same data-safety stance as `scada-mml-backend\uninstall.ps1`.
 | **New numeric column on `public.variables_tag` doesn't show up in the panel editor** | Fields are introspected once per process and cached. `Restart-Service mml-api` to re-discover. |
 | **`Failed to fetch dynamically imported module …Page.jsx` in dev** | Two Vite servers are fighting over port 5173. Kill stray `node` processes (`Get-CimInstance Win32_Process -Filter "Name='node.exe'" \| Where CommandLine -like '*vite*' \| Stop-Process -Force`). |
 | **Every page shows the activation screen / API returns a license error** | License state is `missing` or `blocked`. Activate from the UI (admin), or check `LICENSE_FILE_PATH` — see §4.6 for the installer-vs-default path mismatch. `GET /api/license/status` shows the state. |
-| **Camera rail shows no frames / `409 Camera source is not configured`** | Choose the camera datasource in Settings (409), and set `CAMERA_IMAGE_ROOT` to the vision system's folder (empty → no frames). Only the newest `<date>` folder is read. |
+| **Camera rail shows no frames / `409 Camera source is not configured`** | Choose the camera datasource in Settings (409), and set `CAMERA_IMAGE_ROOT` to the vision system's folder (empty → no frames). The live rail reads only the newest `<date>` folder; earlier days are under Monitor → *ดูรูปภาพย้อนหลัง*. |
 | **`psql` not found** | Add `C:\Program Files\PostgreSQL\18\bin` to PATH, or call the full path. |
 
 For architecture, code internals, the full API reference, and the dynamic `variables_tag` introspection,

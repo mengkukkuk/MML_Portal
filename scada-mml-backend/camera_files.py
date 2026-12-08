@@ -33,11 +33,17 @@ The folders are lowercase (``cam-03``) while ``cameras.code`` is upper
 (``CAM-03``), so a case-insensitive match is needed anyway; taking the real
 name from ``scandir`` makes it a containment guarantee at the same time.
 
+Everything above reads the newest day only; that is the live rail. Browsing
+*previous* days is the separate "archive" section at the bottom of this module:
+it names a day explicitly, lists only date folders that exist, and pages over a
+cached per-folder index so a crowded day costs one scan, not one per request.
+
 An unconfigured or missing root is not an error. Every entry point degrades to
 "no frames" so a deployment that has not mounted the share yet shows an empty
 contact sheet rather than a 500 — which matters, because under NSSM the service
 may run as an account that cannot read a user-profile path.
 """
+import bisect
 import heapq
 import logging
 import os
@@ -45,6 +51,8 @@ import re
 import threading
 import time
 import zlib
+from array import array
+from collections import OrderedDict
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -573,3 +581,403 @@ def read_frame_by_id(code: str, slot: int, fid: str) -> tuple[bytes, FrameMeta]:
 def read_ok_frame_by_id(code: str, fid: str) -> tuple[bytes, FrameMeta]:
     """One passing frame's bytes, addressed by its durable id."""
     return _read_in_by_id(_ok_dir(code), fid)
+
+
+# --- archive: previous days -----------------------------------------------------
+# Everything below is additive. The live functions above still read only the
+# newest day; these name a day, a verdict and (for NG) a defect slot explicitly.
+#
+# Same two rules as the rest of the module: callers never name a file (frames are
+# addressed by the durable `id`), and every path segment is matched against a
+# scandir listing and containment-checked, so a hostile code, date or slot can
+# only ever produce "nothing there".
+
+ARCHIVE_VERDICTS = {"ng": _NG_DIR, "ok": _OK_DIR}
+
+# A page of frames. The router clamps to this too; it lives here so the bound is
+# enforced by the module that owns the data, not only by one caller.
+ARCHIVE_MAX_PAGE = 120
+
+# `YYYY-MM-DD` only. The listing normalises `20260830` folders to this spelling,
+# so callers never see (or send) the compact form.
+_ISO_DATE_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+
+# A past day never changes, so its index can live for minutes; today's folder is
+# still being written to and must refresh on roughly the live cadence.
+_DAY_INDEX_TTL_PAST_S = 300.0
+_DAY_INDEX_TTL_TODAY_S = 5.0
+
+# Total entries held across every cached day index. An entry is ~200 bytes, so
+# this bounds the cache near 60 MB however many days and slots are browsed.
+_DAY_INDEX_BUDGET = 300_000
+
+
+@dataclass(frozen=True)
+class ArchiveDate:
+    """One capture day that exists on disk, and which verdict trees have it."""
+
+    date: str  # ISO `YYYY-MM-DD`
+    has_ng: bool
+    has_ok: bool
+
+
+def _iso_date(date: str) -> str:
+    """Return `date` if it is a real `YYYY-MM-DD` day. Raises ValueError otherwise."""
+    if not isinstance(date, str) or _ISO_DATE_RE.fullmatch(date) is None:
+        raise ValueError("date must be YYYY-MM-DD")
+    try:
+        datetime.strptime(date, "%Y-%m-%d")
+    except ValueError as exc:
+        raise ValueError("date must be YYYY-MM-DD") from exc
+    return date
+
+
+def _checked_verdict(verdict: str) -> str:
+    if verdict not in ARCHIVE_VERDICTS:
+        raise ValueError("verdict must be 'ng' or 'ok'")
+    return ARCHIVE_VERDICTS[verdict]
+
+
+def _has_verdict_dir(directory: str) -> bool:
+    """True when `directory` holds an NG or OK subfolder (any case)."""
+    wanted = {_NG_DIR.lower(), _OK_DIR.lower()}
+    try:
+        with os.scandir(directory) as entries:
+            for seen, entry in enumerate(entries):
+                if seen >= _MAX_SCAN_ENTRIES:
+                    break
+                if entry.name.lower() in wanted and entry.is_dir():
+                    return True
+    except OSError:
+        return False
+    return False
+
+
+def list_camera_folders() -> list[str]:
+    """Camera codes, taken from the folder names under the image root.
+
+    Only folders that hold an NG or OK tree count, so a stray `Utility` or
+    `thumbs` sibling is not offered as a camera. Names are the real on-disk
+    spelling, sorted case-insensitively. Empty for an unreadable root.
+    """
+    base = root()
+    if base is None:
+        return []
+    found: list[str] = []
+    try:
+        with os.scandir(base) as entries:
+            for seen, entry in enumerate(entries):
+                if seen >= _MAX_SCAN_ENTRIES:
+                    break
+                if not entry.is_dir():
+                    continue
+                try:
+                    _safe_segment(entry.name)
+                except ValueError:
+                    continue
+                if _contained(base, Path(entry.path)) is None:
+                    continue
+                if _has_verdict_dir(entry.path):
+                    found.append(entry.name)
+    except OSError:
+        return []
+    return sorted(found, key=str.lower)
+
+
+def _date_dirs(base: Path, verdict_dir: Path) -> dict[str, Path]:
+    """Existing capture-day folders under one verdict tree, keyed by ISO date.
+
+    A day written as both `2026-08-30` and `20260830` collapses to one entry; the
+    dashed spelling wins. Folders that are not dates, are not directories, or
+    resolve outside the root are left out.
+    """
+    found: dict[str, Path] = {}
+    try:
+        with os.scandir(verdict_dir) as entries:
+            for seen, entry in enumerate(entries):
+                if seen >= _MAX_SCAN_ENTRIES:
+                    break
+                if not entry.is_dir():
+                    continue
+                match = _DATE_DIR_RE.match(entry.name)
+                if match is None:
+                    continue
+                iso = "-".join(match.groups())
+                if iso in found and "-" not in entry.name:
+                    continue
+                target = _contained(base, Path(entry.path))
+                if target is not None and target.is_dir():
+                    found[iso] = target
+    except OSError:
+        return {}
+    return found
+
+
+def list_dates(code: str) -> list[ArchiveDate]:
+    """Capture days that exist for one camera, newest first.
+
+    Built from what `scandir` finds, never from a calendar, so a day the vision
+    system skipped is simply not in the list. Empty for an unknown camera, a
+    code that could not be a path, or an unmounted root.
+    """
+    base = root()
+    if base is None:
+        return []
+    seen: dict[str, dict[str, bool]] = {}
+    for verdict, dirname in ARCHIVE_VERDICTS.items():
+        try:
+            verdict_dir = _resolve_within(base, code, dirname)
+        except (FrameNotFound, ValueError):
+            continue
+        for iso in _date_dirs(base, verdict_dir):
+            seen.setdefault(iso, {"ng": False, "ok": False})[verdict] = True
+    return [
+        ArchiveDate(day, flags["ng"], flags["ok"])
+        for day, flags in sorted(seen.items(), reverse=True)
+    ]
+
+
+def check_archive_args(date: str, verdict: str, slot: int | None) -> tuple[str, str]:
+    """Validate a day/verdict/slot triple without touching the filesystem.
+
+    Returns `(iso date, verdict directory name)`. Raises ValueError for anything
+    malformed, so a router can answer 400 before any scan happens.
+    """
+    iso = _iso_date(date)
+    dirname = _checked_verdict(verdict)
+    if verdict == "ng":
+        if not isinstance(slot, int) or isinstance(slot, bool):
+            raise ValueError("slot must be an integer for NG frames")
+        if not MIN_SLOT <= slot <= MAX_SLOT:
+            raise ValueError(f"slot must be between {MIN_SLOT} and {MAX_SLOT}")
+    return iso, dirname
+
+
+def _archive_dir(code: str, date: str, verdict: str, slot: int | None) -> Path | None:
+    """The folder holding one camera's frames for a day, verdict and slot.
+
+    Raises ValueError for a malformed date, verdict or slot (the caller's
+    mistake). Returns None when the request is well-formed but nothing is there.
+    """
+    iso, dirname = check_archive_args(date, verdict, slot)
+    base = root()
+    if base is None:
+        return None
+    try:
+        verdict_dir = _resolve_within(base, code, dirname)
+    except (FrameNotFound, ValueError):
+        return None
+    day = _date_dirs(base, verdict_dir).get(iso)
+    if day is None:
+        return None
+    if verdict == "ok":
+        return day
+    try:
+        child = _child(day, f"defect_{slot}")
+    except (FrameNotFound, ValueError):
+        return None
+    target = _contained(base, child)
+    return target if target is not None and target.is_dir() else None
+
+
+@dataclass(frozen=True)
+class DayIndex:
+    """Every regular file in one day folder, newest first, held compactly.
+
+    `entries` are `(mtime_ns, size, name)`. The path is rebuilt from the folder
+    at read time rather than stored: a `Path` per file is several times the size
+    of the rest of the entry, which is what makes a 100k-file day affordable.
+    `neg_mtimes` is the same order as `entries`, negated so it ascends, which is
+    what lets an id be located by bisecting instead of by walking the folder.
+    """
+
+    directory: Path
+    entries: list[tuple[int, int, str]]
+    neg_mtimes: array
+    truncated: bool
+    built_at: float
+
+
+_day_cache: "OrderedDict[str, DayIndex]" = OrderedDict()
+_day_locks: dict[str, threading.Lock] = {}
+_day_lock = threading.Lock()  # guards the two dicts above, never a scan
+
+
+def _build_day_index(directory: Path) -> DayIndex:
+    entries: list[tuple[int, int, str]] = []
+    truncated = False
+    with os.scandir(directory) as scan:
+        for seen, entry in enumerate(scan):
+            if seen >= _SCAN_CEILING:
+                truncated = True
+                logger.warning(
+                    "archive scan of %s stopped at %d entries; older files may be missed",
+                    directory, _SCAN_CEILING,
+                )
+                break
+            if not entry.is_file():
+                continue
+            info = entry.stat()
+            entries.append((info.st_mtime_ns, info.st_size, entry.name))
+    entries.sort(key=lambda e: (e[0], e[2]), reverse=True)
+    return DayIndex(
+        directory=directory,
+        entries=entries,
+        neg_mtimes=array("q", (-e[0] for e in entries)),
+        truncated=truncated,
+        built_at=time.monotonic(),
+    )
+
+
+def _day_is_today(directory: Path) -> bool:
+    """True when this folder's date is today, so its index must stay fresh."""
+    today = datetime.now().strftime("%Y%m%d")
+    for part in (directory, *directory.parents[:3]):
+        match = _DATE_DIR_RE.match(part.name)
+        if match is not None:
+            return "".join(match.groups()) == today
+    return False
+
+
+def _day_index(directory: Path) -> DayIndex:
+    """`_build_day_index`, shared between callers and bounded in total size.
+
+    Single flight per folder: a screen opening asks for several pages and a
+    batch of thumbnails at once, and they all wait for one scan. Eviction is by
+    total entries, least recently used first, so the cache holds a few big days
+    or many small ones but never an unbounded amount.
+    """
+    key = str(directory)
+    with _day_lock:
+        gate = _day_locks.setdefault(key, threading.Lock())
+    with gate:
+        ttl = _DAY_INDEX_TTL_TODAY_S if _day_is_today(directory) else _DAY_INDEX_TTL_PAST_S
+        with _day_lock:
+            hit = _day_cache.get(key)
+            if hit is not None and time.monotonic() - hit.built_at < ttl:
+                _day_cache.move_to_end(key)
+                return hit
+        index = _build_day_index(directory)
+        with _day_lock:
+            _day_cache[key] = index
+            _day_cache.move_to_end(key)
+            total = sum(len(i.entries) for i in _day_cache.values())
+            while total > _DAY_INDEX_BUDGET and len(_day_cache) > 1:
+                evicted, dropped = _day_cache.popitem(last=False)
+                _day_locks.pop(evicted, None)
+                total -= len(dropped.entries)
+        return index
+
+
+def clear_day_cache() -> None:
+    """Drop every cached day index. For tests."""
+    with _day_lock:
+        _day_cache.clear()
+        _day_locks.clear()
+
+
+def _archive_meta(position: int, entry: tuple[int, int, str]) -> FrameMeta:
+    mtime_ns, size, name = entry
+    return _meta(position, (mtime_ns, size, name, Path(name)))
+
+
+def day_frame_count(code: str, date: str, verdict: str, slot: int | None = None) -> int:
+    """How many frames one day/verdict/slot holds. 0 for anything unreadable."""
+    directory = _archive_dir(code, date, verdict, slot)
+    if directory is None:
+        return 0
+    try:
+        return len(_day_index(directory).entries)
+    except OSError:
+        return 0
+
+
+def day_slot_counts(code: str, date: str) -> dict[int, int]:
+    """Frame count per defect slot on one NG day. Slots with no files are omitted."""
+    iso = _iso_date(date)
+    base = root()
+    if base is None:
+        return {}
+    try:
+        verdict_dir = _resolve_within(base, code, _NG_DIR)
+    except (FrameNotFound, ValueError):
+        return {}
+    day = _date_dirs(base, verdict_dir).get(iso)
+    if day is None:
+        return {}
+    slots: list[int] = []
+    try:
+        with os.scandir(day) as entries:
+            for seen, entry in enumerate(entries):
+                if seen >= _MAX_SCAN_ENTRIES:
+                    break
+                match = _SLOT_DIR_RE.match(entry.name.lower())
+                if match is not None and entry.is_dir():
+                    slot = int(match.group(1))
+                    if MIN_SLOT <= slot <= MAX_SLOT:
+                        slots.append(slot)
+    except OSError:
+        return {}
+    counts: dict[int, int] = {}
+    for slot in sorted(set(slots)):
+        n = day_frame_count(code, iso, "ng", slot)
+        if n:
+            counts[slot] = n
+    return counts
+
+
+def list_day_frames(
+    code: str, date: str, verdict: str, slot: int | None = None,
+    offset: int = 0, limit: int = 60,
+) -> tuple[int, list[FrameMeta]]:
+    """One page of a day's frames, newest first, plus the day's total.
+
+    `index` on each FrameMeta is its position in the whole day, so a client can
+    show "61-120 of 4,212" without ever holding the rest.
+    """
+    directory = _archive_dir(code, date, verdict, slot)
+    if directory is None:
+        return 0, []
+    offset = max(0, int(offset))
+    limit = max(1, min(int(limit), ARCHIVE_MAX_PAGE))
+    try:
+        index = _day_index(directory)
+    except OSError:
+        return 0, []
+    page = index.entries[offset:offset + limit]
+    return len(index.entries), [_archive_meta(offset + i, e) for i, e in enumerate(page)]
+
+
+def _find_in_day(index: DayIndex, fid: str) -> tuple[int, tuple[int, int, str]] | None:
+    """Locate a capture by id with a bisect on mtime, then a name checksum."""
+    mtime_ns = int(fid.split("-", 1)[0], 16)
+    position = bisect.bisect_left(index.neg_mtimes, -mtime_ns)
+    while position < len(index.entries) and index.entries[position][0] == mtime_ns:
+        entry = index.entries[position]
+        if frame_id(entry[0], entry[2]) == fid:
+            return position, entry
+        position += 1
+    return None
+
+
+def read_day_frame_by_id(
+    code: str, date: str, verdict: str, slot: int | None, fid: str,
+) -> tuple[bytes, FrameMeta]:
+    """Bytes of the one capture `fid` names in a day. Same guarantees as `_read_in_by_id`.
+
+    The id is validated against a strict pattern and only ever *compared* with
+    names that came out of scandir; it never reaches a path.
+    """
+    directory = _archive_dir(code, date, verdict, slot)
+    if directory is None:
+        raise FrameNotFound("no such camera, day, slot or verdict folder")
+    if not isinstance(fid, str) or not _FID_RE.fullmatch(fid):
+        raise FrameNotFound("malformed frame id")
+    try:
+        found = _find_in_day(_day_index(directory), fid)
+    except OSError as exc:
+        raise FrameNotFound("cannot read the frame folder") from exc
+    if found is None:
+        raise FrameNotFound("no such frame")
+    position, (mtime_ns, size, name) = found
+    return _open_entry(directory, (mtime_ns, size, name, directory / name), position)

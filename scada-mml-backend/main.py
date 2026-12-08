@@ -14,6 +14,7 @@ import alarms
 import alert_messages
 import analysis
 import auth
+import camera_archive
 import cameras
 import config
 import dashboards
@@ -69,6 +70,7 @@ app.include_router(alarms.router)
 app.include_router(alert_messages.router)
 app.include_router(reports.router)
 app.include_router(cameras.router)
+app.include_router(camera_archive.router)
 app.include_router(analysis.router)
 app.include_router(system.router)
 app.include_router(licensing.router)

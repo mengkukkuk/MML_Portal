@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react'
+import { Link } from 'react-router-dom'
 import Button from '@mui/material/Button'
+import HistoryOutlined from '@mui/icons-material/HistoryOutlined'
 import ExpandLessOutlined from '@mui/icons-material/ExpandLessOutlined'
 import ExpandMoreOutlined from '@mui/icons-material/ExpandMoreOutlined'
 import MimicSwitcher from '../MimicSwitcher'
@@ -56,7 +58,7 @@ function useOverviewOpen() {
  * them still one click from view.
  */
 export default function OverviewPanel({
-  drawings, status, subtitle, cadence, showEdit, onEdit, kpiStrip, tools,
+  drawings, status, subtitle, cadence, showEdit, onEdit, showArchive, kpiStrip, tools,
 }) {
   const [overviewOpen, toggleOverview] = useOverviewOpen()
   const {
@@ -91,6 +93,20 @@ export default function OverviewPanel({
         <div className={styles.actions}>
           {tools}
           {overviewOpen && <CadenceControl {...cadence} />}
+
+          {showArchive && (
+            <Button
+              component={Link}
+              to="/monitor/previous-images"
+              variant="outlined"
+              color="inherit"
+              startIcon={<HistoryOutlined fontSize="small" />}
+              title="View previous images - ดูรูปภาพย้อนหลัง"
+              aria-label="View previous images - ดูรูปภาพย้อนหลัง"
+            >
+              ดูรูปภาพย้อนหลัง
+            </Button>
+          )}
 
           {showEdit && (
             <Button

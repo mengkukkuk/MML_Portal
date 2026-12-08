@@ -207,6 +207,8 @@ export default function MonitorPage() {
         }}
         showEdit={canEdit && !!layout && !lock && !editMode}
         onEdit={lifecycle.startEditing}
+        // Leaving mid-edit would strand an unsaved draft, so the archive link waits.
+        showArchive={!editMode}
         tools={layout && !editing && !fullscreen ? viewToolbar : null}
         // Not in full screen: the banner carries its own copy, and two strips
         // in one tree would be two things to read before finding the drawing —

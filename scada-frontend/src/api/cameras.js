@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import { archiveFramePath, parseArchiveSlot } from './archiveScope'
 
 /**
  * Camera API — backs the /monitor camera detail rail.
@@ -104,6 +105,10 @@ export const FRAME_THUMB_WIDTH = 240
  * router serves is described in one file.
  */
 export function cameraFramePath(cameraCode, slot, frameId, { thumb = false } = {}) {
+  // A previous-days frame: `slot` carries the archive scope (see archiveSlotKey).
+  const archive = parseArchiveSlot(slot)
+  if (archive) return archiveFramePath(cameraCode, archive, frameId, { thumb })
+
   const code = encodeURIComponent(cameraCode)
   const base = slot === OK_SLOT
     ? `/cameras/linked/${code}/ok/frames/id/${frameId}`

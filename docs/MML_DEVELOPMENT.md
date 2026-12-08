@@ -118,8 +118,11 @@ C:\dev\
 │   ├── mimic.py                  # /api/mimic router — layouts CRUD, symbol upload, asset mgmt
 │   ├── cameras.py                # /api/cameras router — camera source, link options, defect
 │   │                               summaries, NG/OK frame list + image + /thumb
-│   ├── camera_files.py           # Only code that reads CAMERA_IMAGE_ROOT (newest date folder,
-│   │                               frame addressed by id, traversal-hardened, DB/HTTP-free)
+│   ├── camera_files.py           # Only code that reads CAMERA_IMAGE_ROOT (live: newest date folder;
+│   │                               archive: cached per-day index; frame addressed by id,
+│   │                               traversal-hardened, DB/HTTP-free)
+│   ├── camera_archive.py         # /api/cameras/archive router — previous days' NG/OK images:
+│   │                               dates, summary, paged frames, thumb/image, batched POST /thumbs
 │   ├── camera_thumbs.py          # Bounded in-memory JPEG thumbnail cache (Pillow); never raises
 │   ├── licensing.py              # /api/license router — offline signed-license verification,
 │   │                               require_valid_license / require_entitlement dependencies
@@ -321,7 +324,8 @@ choice is stored server-side in `user_datasource_selection` and resolved from th
 only `camera_link_settings`; the picker and rail read `cameras` and `camera_defect` from that
 saved datasource's configured schema by camera code. This source does not fan out and does not
 follow the user's header selection. Frame bytes — NG per defect slot, plus the camera's OK
-captures — remain on disk under `CAMERA_IMAGE_ROOT`, newest capture-date folder only.
+captures — remain on disk under `CAMERA_IMAGE_ROOT`. The live camera rail reads the newest capture-date
+folder only; `/api/cameras/archive/*` serves earlier days (see *Previous images* below).
 
 **Fan-out.** `db.fan_out(datasource_ids, query)` runs the query against every selected source
 on a bounded module-level thread pool and returns one entry per input id — in input order,
@@ -953,8 +957,22 @@ unauthenticated - per-datasource detail is in `/api/system/db`.
 
 Camera identity (`cameras`) and defect batches (`camera_defect`) are read from the single datasource
 saved via `link-source` (never the header selection, no local fallback). Frame bytes come from
-`CAMERA_IMAGE_ROOT`; only the newest date folder is read, and callers address frames by id/index —
+`CAMERA_IMAGE_ROOT`; the live rail reads only the newest date folder, and callers address frames by id/index —
 never by file name.
+
+**Previous images (`/monitor/previous-images`, "View previous images - ดูรูปภาพย้อนหลัง").** Same
+`CAMERA_IMAGE_ROOT`, read-only, and independent of the camera-source setting: cameras are the folders
+under the root that hold an `NG` or `OK` child (so a `Utility` folder is skipped) and dates are the day
+folders that actually exist (`YYYY-MM-DD` or `YYYYMMDD`; gaps are simply absent). Endpoints under
+`/api/cameras/archive`: `GET ''`, `GET /{code}/dates`, `GET /{code}/{date}/summary`,
+`GET /{code}/{date}/frames?verdict=&slot=&offset=&limit=` (page ≤ 120), `GET …/frames/id/{fid}/thumb|image`,
+and `POST /thumbs`. Crowded days are handled by a per-folder index scanned once and cached (single-flight,
+TTL 5 min past days / 5 s today, LRU bounded by total entries), offset paging over it, O(log n) id lookup,
+and batched previews (≤ 24 ids per request; ids the server cannot preview come back in `missing`). The
+client (`pages/monitor/previous/`) pages with `useInfiniteQuery`, fetches a tile's preview only when it is
+within ~900 px of the viewport, groups visible ids into ≤ 24-id batches (≤ 2 in flight) and keeps a 300-entry
+preview cache. The lightbox is reused through an `arc|<date>|<ng|ok>|<slot>` slot string handled by one
+additive branch in `cameraFramePath`.
 
 | Method | Path | Purpose |
 |--------|------|---------|
