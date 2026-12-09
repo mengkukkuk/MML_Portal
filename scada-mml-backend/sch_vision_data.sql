@@ -613,41 +613,6 @@ CREATE TRIGGER trg_sync_production_defect
     FOR EACH ROW
 EXECUTE FUNCTION vision_data.fn_sync_production_hourly_log();
 
--- Shared Trigger Function: set_updated_at
-CREATE OR REPLACE FUNCTION vision_data.set_updated_at()
-    RETURNS TRIGGER AS $$
-BEGIN
-    NEW.updated_at = NOW();
-    RETURN NEW;
-END;
-$$ LANGUAGE plpgsql;
-
-ALTER FUNCTION vision_data.set_updated_at() OWNER TO postgres;
-
--- Dynamic Trigger Binding updated_at
-DO $$
-    DECLARE
-        t text;
-    BEGIN
-        FOR t IN
-            SELECT table_name
-            FROM information_schema.columns
-            WHERE table_schema = 'vision_data'
-              AND column_name = 'updated_at'
-              AND table_name IN ('cameras', 'camera_defect', 'camera_defect_logs'
-                ,'camera_batch_work', 'camera_count_speed', 'camera_defect_speed','camera_defect_ratio')
-            LOOP
-                EXECUTE format('
-                DROP TRIGGER IF EXISTS trg_set_updated_at ON vision_data.%I;
-                CREATE TRIGGER trg_set_updated_at
-                    BEFORE UPDATE ON vision_data.%I
-                    FOR EACH ROW
-                    EXECUTE FUNCTION vision_data.set_updated_at();
-            ', t, t);
-            END LOOP;
-    END;
-$$;
-
 --SKU tables
 create table vision_data.sku_camerasetting
 (
@@ -678,37 +643,54 @@ alter table vision_data.sku_camerasetting
     owner to postgres;
 
 --sku machine
-create table vision_data.sku_machine
+create table if not exists vision_data.sku_machine
 (
-    id                  integer generated always as identity (minvalue 0)
+    id                        integer generated always as identity (minvalue 0)
         primary key,
-    sku                 varchar                                          not null,
-    datecode            varchar,
-    location            varchar                                          not null,
-    status_code         varchar(20) default 'pending'::character varying not null
+    sku                       varchar                                          not null,
+    datecode                  varchar,
+    location                  varchar                                          not null,
+    status_code               varchar(20) default 'pending'::character varying not null
         constraint status_code_check
             check ((status_code)::text = ANY
                    (ARRAY [('pending'::character varying)::text, ('on process'::character varying)::text])),
-    start_at            timestamp,
-    stop_at             timestamp,
-    batch_id            integer,
-    threshold1          integer,
-    threshold2          integer,
-    filter_s1           integer,
-    filter_s2           integer,
-    stick_mm            double precision,
-    filter_mm           double precision,
-    tolerance_stick_mm  double precision,
-    edge1               varchar(100),
-    edge2               varchar(100),
-    calibration_data    json,
-    edge3               varchar(100),
-    edge4               varchar(100),
-    model_current       text,
-    tolerance_filter_mm double precision,
-    roll_change         boolean     default false,
-    roll_distance       integer,
-    status_image        text,
+    start_at                  timestamp,
+    stop_at                   timestamp,
+    batch_id                  integer,
+    threshold1                integer,
+    threshold2                integer,
+    filter_s1                 integer,
+    filter_s2                 integer,
+    stick_mm                  double precision,
+    filter_mm                 double precision,
+    tolerance_stick_mm        double precision,
+    edge1                     varchar(100),
+    edge2                     varchar(100),
+    calibration_data          json,
+    edge3                     varchar(100),
+    edge4                     varchar(100),
+    model_current             text,
+    tolerance_filter_mm       double precision,
+    roll_change               boolean     default false,
+    roll_distance             integer,
+    status_image              text,
+    filter_width_mm           double precision,
+    stick_width_mm            double precision,
+    tolerance_filter_width_mm double precision,
+    tolerance_stick_width_mm  double precision,
+    edge5                     varchar(100),
+    edge6                     varchar(100),
+    edge7                     varchar(100),
+    edge8                     varchar(100),
+    threshold3                integer,
+    threshold4                integer,
+    filter_s3                 integer,
+    filter_s4                 integer,
+    confirmmodel_s1_1         varchar(100),
+    confirmmodel_s1_2         varchar(100),
+    confirmmodel_s2_3         varchar(100),
+    confirmmodel_s3           varchar(100),
+    confirmmodel              boolean,
     unique (sku, location)
 );
 
@@ -918,6 +900,42 @@ CREATE OR REPLACE  TRIGGER trg_reset_pending_defect_arrays
     WHEN (NEW.status_code = 'pending')
 EXECUTE FUNCTION vision_data.reset_pending_defect_arrays();
 
+
+
+-- Shared Trigger Function: set_updated_at
+CREATE OR REPLACE FUNCTION vision_data.set_updated_at()
+    RETURNS TRIGGER AS $$
+BEGIN
+    NEW.updated_at = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+ALTER FUNCTION vision_data.set_updated_at() OWNER TO postgres;
+
+-- Dynamic Trigger Binding updated_at
+DO $$
+    DECLARE
+        t text;
+    BEGIN
+        FOR t IN
+            SELECT table_name
+            FROM information_schema.columns
+            WHERE table_schema = 'vision_data'
+              AND column_name = 'updated_at'
+              AND table_name IN ('cameras', 'camera_defect', 'camera_defect_logs'
+                ,'camera_batch_work', 'camera_count_speed', 'camera_defect_speed','camera_defect_ratio')
+            LOOP
+                EXECUTE format('
+                DROP TRIGGER IF EXISTS trg_set_updated_at ON vision_data.%I;
+                CREATE TRIGGER trg_set_updated_at
+                    BEFORE UPDATE ON vision_data.%I
+                    FOR EACH ROW
+                    EXECUTE FUNCTION vision_data.set_updated_at();
+            ', t, t);
+            END LOOP;
+    END;
+$$;
 
 --Alert messages
 -- CREATE TABLE IF NOT EXISTS vision_data.alert_messages
