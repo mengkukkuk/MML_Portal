@@ -56,6 +56,7 @@ import {
 import {
   deriveSeriesSpecs, slotKey, slotsOf, isDefaultSlots, cleanSlots,
 } from '@/components/live/seriesModel'
+import { NULL_TEXT_DEFAULT } from '@/components/mimic/nullText'
 import ParamFields from './ParamFields'
 import styles from './PanelEditorDialog.module.css'
 
@@ -121,6 +122,9 @@ function blankValues() {
     filters: [],
     ts_col: null,
     mathExpr: '',
+    // Print a word instead of the value while the newest row is NULL.
+    null_display: false,
+    null_text: '',
     conditions: [],
     window_minutes: 15,
     chart_type: 'timeseries',
@@ -380,6 +384,7 @@ export default function PanelEditorDialog({
           tags: _t, filters: _f, value_cols: _v, mathExpr: _m, units: _u, gaugeSeries: _g, conditions: _c, layout: _l,
           boolCols: _bc, boolLabels: _bl, columnLabels: _cl,
           unsplitCols: _uc, arraySlots: _as, textCols: _tc,
+          null_display: _nd, null_text: _nt,
           ...vizOpts
         } = panel.options || {}
         const chart_type = panel.chart_type === 'line' ? 'timeseries' : panel.chart_type
@@ -394,6 +399,8 @@ export default function PanelEditorDialog({
           unsplitCols: [...(panel.options?.unsplitCols || [])],
           arraySlots: JSON.parse(JSON.stringify(panel.options?.arraySlots || {})),
           mathExpr: panel.options?.mathExpr || '',
+          null_display: !!panel.options?.null_display,
+          null_text: panel.options?.null_text || '',
           conditions: JSON.parse(JSON.stringify(panel.options?.conditions || [])),
           window_minutes: panel.window_minutes,
           chart_type,
@@ -831,6 +838,27 @@ export default function PanelEditorDialog({
                   <p className={styles.hint}>
                     Text shows as a chip above this chart. Stat and Table print it in full.
                   </p>
+                )}
+                <label className={`${styles.subOption} ${styles.nullOption}`}>
+                  <Checkbox
+                    size="small"
+                    className={styles.subOptionBox}
+                    checked={!!watch('null_display')}
+                    disabled={!metric}
+                    onChange={(e) => setValue('null_display', e.target.checked)}
+                  />
+                  If value is null, show text
+                </label>
+                {watch('null_display') && (
+                  <TextField
+                    size="small"
+                    label="Null display text"
+                    placeholder={NULL_TEXT_DEFAULT}
+                    value={watch('null_text') ?? ''}
+                    onChange={(e) => setValue('null_text', e.target.value)}
+                    helperText={`Shown for every value column while its newest row is NULL. Empty = "${NULL_TEXT_DEFAULT}".`}
+                    slotProps={{ inputLabel: { shrink: true } }}
+                  />
                 )}
               </div>
 

@@ -216,7 +216,10 @@ export default function buildGaugeOption(spec, index, opts = {}, isMulti = false
     detail: {
       show: true,
       valueAnimation: true,
-      formatter: (v) => `${fmtGauge(v)}${spec.unit ? ' ' + spec.unit : ''}`,
+      // A NULL row (options.null_display) prints its word; the needle rests at min.
+      formatter: (v) => (spec.nullText != null
+        ? spec.nullText
+        : `${fmtGauge(v)}${spec.unit ? ' ' + spec.unit : ''}`),
       color: statusColor || ink,
       fontSize: isMulti ? 12 : 18,
       fontWeight: 600,

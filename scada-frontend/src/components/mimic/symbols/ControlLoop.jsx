@@ -12,7 +12,7 @@ import s from './symbols.module.css'
 export default function ControlLoop({ node, tag }) {
   const { w, h } = node
   const auto = tag?.state !== 'stop'
-  const value = tag?.display ?? '––'
+  const value = tag?.display ?? tag?.nullText ?? '––'
 
   const cx = w / 2
   const cy = h / 2

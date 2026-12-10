@@ -15,6 +15,7 @@ import InstrumentBubble from '@/components/mimic/InstrumentBubble'
 import { bubbleShape } from '@/components/mimic/bubbleShape'
 import { deriveTag } from '@/components/mimic/deriveTag'
 import { compileExpr } from '@/utils/mathExpr'
+import { NULL_TEXT_DEFAULT, nullTextFields } from '@/components/mimic/nullText'
 import { useCameraLabels } from '@/utils/useCameraLabels'
 import { UNIT_GROUPS } from '@/utils/units'
 import styles from './SymbolBindingDialog.module.css'
@@ -131,6 +132,8 @@ function emptyForm(node) {
     runAbove: 0.5,
     invert: false,
     map: DEFAULT_MAP,
+    nullDisplay: false,
+    nullText: '',
   }
 }
 
@@ -163,6 +166,8 @@ function formFromNode(node) {
     runAbove: b.state?.runAbove ?? 0.5,
     invert: b.state?.invert ?? false,
     map: b.state?.map ?? DEFAULT_MAP,
+    nullDisplay: !!b.null_display,
+    nullText: b.null_text ?? '',
   }
 }
 
@@ -212,6 +217,7 @@ function bindingFromForm(f, kind = 'number') {
       invert: !!f.invert,
       map: f.map,
     },
+    ...nullTextFields(f.nullDisplay, f.nullText),
   }
 }
 
@@ -356,11 +362,19 @@ export default function SymbolBindingDialog({ open, node, container, onClose, on
   const Preview = previewNode && def ? rendererFor(previewNode, def) : null
 
   const previewTag = useMemo(() => {
-    if (!previewNode || previewQuery.data?.value == null) return null
     const raw = previewQuery.data
+    if (!previewNode || !raw) return null
+    // A NULL row previews only when the binding opted in to naming it — what
+    // the canvas would print. Otherwise it is no reading, as on the canvas.
+    const isNull = raw.value == null
+    if (isNull && !form.nullDisplay) return null
     const { entry } = deriveTag({
       node: previewNode,
-      reading: { value: raw.value, ts: raw.ts ? new Date(raw.ts).getTime() : Date.now() },
+      reading: {
+        value: isNull ? null : raw.value,
+        ...(isNull ? { isNull: true } : {}),
+        ts: raw.ts ? new Date(raw.ts).getTime() : Date.now(),
+      },
       prev: null,
       now: Date.now(),
       // The probe is a one-shot read, not a poll — a generous window keeps a
@@ -368,7 +382,7 @@ export default function SymbolBindingDialog({ open, node, container, onClose, on
       pollSeconds: 3600,
     })
     return entry
-  }, [previewNode, previewQuery.data])
+  }, [previewNode, previewQuery.data, form.nullDisplay])
 
   function handleSave() {
     onSave({
@@ -463,6 +477,29 @@ export default function SymbolBindingDialog({ open, node, container, onClose, on
                 {valueColumnOptions(valueGroups, labelFor)}
               </select>
             </label>
+
+            {/* What to print when the newest row holds NULL. Off, a NULL row is
+                no reading and the symbol keeps its last value until it goes
+                stale; on, it is an answer and gets a word of its own. */}
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={form.nullDisplay}
+                disabled={!form.valueCol}
+                onChange={(e) => set({ nullDisplay: e.target.checked })}
+              />
+              <span>If value is null, show text</span>
+            </label>
+            {form.nullDisplay && (
+              <label className={styles.field}>
+                <span>Null display text</span>
+                <input
+                  value={form.nullText}
+                  onChange={(e) => set({ nullText: e.target.value })}
+                  placeholder={NULL_TEXT_DEFAULT}
+                />
+              </label>
+            )}
 
             {isText && (
               <p className={styles.note}>
@@ -763,11 +800,14 @@ export default function SymbolBindingDialog({ open, node, container, onClose, on
               <dd className={styles.mono}>
                 {previewQuery.isError ? 'connection error'
                   : previewQuery.isPending && valid ? 'reading…'
-                    : previewQuery.data?.value != null ? String(previewQuery.data.value) : '—'}
+                    : previewQuery.data?.value != null ? String(previewQuery.data.value)
+                      : previewQuery.data ? 'NULL' : '—'}
               </dd>
               <dt>Shown as</dt>
               <dd className={styles.mono}>
-                {previewTag ? `${previewTag.display} ${previewTag.unit}`.trim() : '—'}
+                {!previewTag ? '—'
+                  : previewTag.nullText != null ? previewTag.nullText
+                    : `${previewTag.display} ${previewTag.unit}`.trim()}
               </dd>
               <dt>Status</dt>
               <dd className={styles.mono}>{previewTag?.status ?? '—'}</dd>

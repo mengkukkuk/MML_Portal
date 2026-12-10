@@ -11,6 +11,7 @@ import { useBindingCatalogue, useBindingPreview } from './useBindingCatalogue'
 import { compileExpr, applyExpr } from '@/utils/mathExpr'
 import { UNIT_GROUPS } from '@/utils/units'
 import { fmtStamp } from '@/utils/datetime'
+import { NULL_TEXT_DEFAULT, nullTextFields, nullTextFor } from '@/components/mimic/nullText'
 import styles from './KpiBindingDialog.module.css'
 
 /**
@@ -73,6 +74,7 @@ const blank = {
   datasourceId: '', table: '', valueCol: '', tsCol: '',
   filterCol: '', filterVal: '',
   unit: '', decimals: 0, expr: '',
+  nullDisplay: false, nullText: '',
 }
 
 function fromKpi(kpi) {
@@ -90,6 +92,8 @@ function fromKpi(kpi) {
     unit: b.unit ?? '',
     decimals: b.decimals ?? 0,
     expr: b.expr ?? '',
+    nullDisplay: !!b.null_display,
+    nullText: b.null_text ?? '',
   }
 }
 
@@ -156,15 +160,22 @@ export default function KpiBindingDialog({
   // What the box will actually print, run through the same expression and
   // rounding the strip applies. Showing the raw column here would hide exactly
   // the mistakes an expression introduces.
+  // A NULL row prints the configured word when the box opted in to one.
+  const previewNull = !!previewQuery.data && previewQuery.data.value == null && form.nullDisplay
   const previewText = useMemo(() => {
     const raw = previewQuery.data?.value
+    if (previewQuery.data && raw == null) {
+      return form.nullDisplay
+        ? nullTextFor(nullTextFields(true, form.nullText))
+        : null
+    }
     if (raw == null) return null
     if (isNotice) return typeof raw === 'string' ? raw : String(raw)
     const compiled = compileExpr(form.expr)
     const value = compiled.ok ? applyExpr(compiled.fn, raw) : raw
     if (typeof value !== 'number' || !Number.isFinite(value)) return String(value)
     return value.toFixed(Number(form.decimals) || 0)
-  }, [previewQuery.data, form.expr, form.decimals, isNotice])
+  }, [previewQuery.data, form.expr, form.decimals, form.nullDisplay, form.nullText, isNotice])
 
   function submit() {
     if (isNotice) {
@@ -180,6 +191,7 @@ export default function KpiBindingDialog({
           filter_col: form.filterCol || null,
           filter_val: form.filterCol ? form.filterVal : null,
           decimals: 0,
+          ...nullTextFields(form.nullDisplay, form.nullText),
         },
       })
       return
@@ -198,6 +210,7 @@ export default function KpiBindingDialog({
         unit: form.unit || '',
         decimals: Number(form.decimals) || 0,
         expr: form.expr || '',
+        ...nullTextFields(form.nullDisplay, form.nullText),
       },
     })
   }
@@ -273,6 +286,29 @@ export default function KpiBindingDialog({
                 ))}
               </select>
             </label>
+
+            {/* What to print when the newest row holds NULL. Off, a NULL row is
+                no reading and the box keeps its last figure until it goes
+                stale; on, it is an answer and gets a word of its own. */}
+            <label className={styles.check}>
+              <input
+                type="checkbox"
+                checked={form.nullDisplay}
+                disabled={!form.valueCol}
+                onChange={(e) => set({ nullDisplay: e.target.checked })}
+              />
+              <span>If value is null, show text</span>
+            </label>
+            {form.nullDisplay && (
+              <label className={styles.field}>
+                <span>Null display text</span>
+                <input
+                  value={form.nullText}
+                  onChange={(e) => set({ nullText: e.target.value })}
+                  placeholder={NULL_TEXT_DEFAULT}
+                />
+              </label>
+            )}
 
             <label className={styles.field}>
               <span>Timestamp column</span>
@@ -405,7 +441,7 @@ export default function KpiBindingDialog({
                 {previewQuery.isError ? '—'
                   : previewQuery.isPending && valid ? '…'
                     : previewText ?? '—'}
-                {!isNotice && form.unit && previewText != null && <i>{form.unit}</i>}
+                {!isNotice && form.unit && previewText != null && !previewNull && <i>{form.unit}</i>}
               </span>
               {isNotice && previewText != null && (
                 <span className={styles.previewNote}>{fmtStamp(previewQuery.data?.ts)}</span>

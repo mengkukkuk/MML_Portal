@@ -9,7 +9,7 @@ import s from './symbols.module.css'
 export default function Vfd({ node, tag }) {
   const { w, h } = node
   const running = tag?.state === 'run'
-  const hz = tag?.display ?? '––'
+  const hz = tag?.display ?? tag?.nullText ?? '––'
 
   const midY = h * 0.46
   const triH = h * 0.36

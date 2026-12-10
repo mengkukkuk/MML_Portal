@@ -61,8 +61,10 @@ export default function DisplayBox({ node, tag }) {
   // of the symbol, so it wins over any number beside it: printing both would be
   // the same fact twice.
   const mapped = tag?.state ? String(tag.state).toUpperCase() : null
-  const text = mapped ?? (isNumeric(tag?.value) ? formatValue(tag) : '––')
-  const unit = mapped ? '' : (tag?.unit ?? '')
+  // A NULL row's configured word is printed as typed, without a unit.
+  const nullText = tag?.nullText ?? null
+  const text = nullText ?? mapped ?? (isNumeric(tag?.value) ? formatValue(tag) : '––')
+  const unit = nullText != null || mapped ? '' : (tag?.unit ?? '')
 
   const pad = Math.min(9, w * 0.06)
   const capY = h * 0.3

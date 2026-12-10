@@ -15,7 +15,7 @@ const OUTLETS = 8
 export default function Pdu({ node, tag }) {
   const { w, h } = node
   const live = tag?.state !== 'stop'
-  const amps = tag?.display ?? '––'
+  const amps = tag?.display ?? tag?.nullText ?? '––'
 
   const cx = w / 2
   const stripW = w * 0.46

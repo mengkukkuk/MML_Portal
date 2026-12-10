@@ -141,7 +141,8 @@ export default function KpiStrip({
   const renderCell = (kpi, index, capped) => {
     const tag = tags[kpi.id]
     const bound = kpiIsBound(kpi)
-    const unit = kpi.binding?.unit || ''
+    // A NULL row's configured word stands alone — 'none pcs' reads as a count.
+    const unit = tag?.nullText != null ? '' : (kpi.binding?.unit || '')
     // Three states, and the difference between the last two is the whole point
     // of the footer. A box that has *never* answered has no last known figure
     // to stand behind, so calling that "last known" would tell an operator the

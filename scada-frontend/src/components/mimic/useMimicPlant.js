@@ -5,6 +5,7 @@ import { useDatasourceSelectionStore } from '@/stores/datasourceSelection'
 import { applyExpr, compileExpr } from '@/utils/mathExpr'
 import { mergeSources, sourcesFromError, connectionErrorMessage } from '@/utils/sourceHealth'
 import { deriveTag, EVENT_LOG_SIZE } from './deriveTag'
+import { nullTextFor } from './nullText'
 
 /**
  * How long every binding must go unanswered before the page calls the plant
@@ -94,6 +95,17 @@ function argsOf(b) {
  * Presentation (unit, decimals, limits, range) is deliberately absent: retuning
  * an alarm limit must not throw away the trend behind it.
  */
+/**
+ * A row that answered with SQL NULL, for a binding that opted in to printing a
+ * word for it (see nullText.js). It is a successful poll — `okAt` is set — but
+ * carries no number, so nothing is appended to the trend. Without the opt-in a
+ * NULL row is skipped as before and the last known figure ages to stale.
+ */
+function nullReading(row, fallbackTs, okAt) {
+  const ts = row.ts ? new Date(row.ts).getTime() : fallbackTs
+  return { value: null, isNull: true, ts, okAt }
+}
+
 function signatureOf(items) {
   return items
     .map(({ nodeId, b }) => [
@@ -154,6 +166,10 @@ async function seedGroup(items, minutes) {
       }
       sourceLists.push(res.value.sources)
       const row = fromPrimarySource(res.value.readings, res.value.sources)
+      if (row && row.value == null && nullTextFor(b) != null) {
+        latest[nodeId] = nullReading(row, Date.now(), Date.now())
+        return
+      }
       if (row?.value == null) return
       const value = applyExpr(exprFor(b.expr), row.value)
       const t = row.ts ? new Date(row.ts).getTime() : Date.now()
@@ -195,6 +211,10 @@ async function pollGroup(items, prev, minutes) {
     }
     sourceLists.push(res.value.sources)
     const row = fromPrimarySource(res.value.readings, res.value.sources)
+    if (row && row.value == null && nullTextFor(b) != null) {
+      latest[nodeId] = nullReading(row, b.ts_col && row.ts ? new Date(row.ts).getTime() : sampleT, sampleT)
+      return
+    }
     if (row?.value == null) return
     const value = applyExpr(exprFor(b.expr), row.value)
     // A history table carries a row timestamp, so only append when it advances.

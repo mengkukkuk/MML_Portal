@@ -10,6 +10,8 @@ import {
 import { gaugeLimitColsFor } from './options/gauge'
 import { panelColumnRefs } from '@/utils/alertConditions'
 import { groupBySource, pickSlot } from './seriesModel'
+import { nullReadingFor } from './nullReading'
+import { nullTextFor } from '@/components/mimic/nullText'
 
 const POLL_RETRY_DELAY_MS = 4000
 // Stable identity for panels with no setpoint columns, so seriesList memo holds.
@@ -175,10 +177,18 @@ async function pollFetch({ panel, seriesSpecs, isTag, isTable, mathFn, rangeMinu
       }
       sourceLists.push(res.value.sources)
       for (const row of res.value.readings) {
-        if (row.value == null) continue
         for (const spec of group.members) {
-          const raw = pickSlot(row.value, spec.slot)
-          if (raw == null) continue
+          const raw = row.value == null ? null : pickSlot(row.value, spec.slot)
+          if (raw == null) {
+            // Skipped (the tile keeps its last value) unless the panel opted
+            // to print a word for NULL; then it is a real answer, not "no value".
+            const nullRow = nullReadingFor(panel.options, raw, row.ts || new Date(sampleT).toISOString())
+            if (nullRow) {
+              anyOk = true
+              latest[seriesKey(spec.key, row.datasource_id)] = nullRow
+            }
+            continue
+          }
           anyOk = true
           // A word is kept as written; the expression is arithmetic.
           const value = spec.isText ? raw : applyExpr(mathFn, raw)
@@ -308,7 +318,11 @@ async function seedFetch({ panel, seriesSpecs, isTag, isTable, mathFn, rangeMinu
     // to its latest reading, so a quiet source shows its last value instead
     // of blank. Fetched once per (column, series value) — one request already
     // answers for every source and every slot.
-    const emptyGroups = groups.filter(
+    //
+    // History never carries a NULL row, so a panel that prints a word for NULL
+    // asks every group: otherwise a slow panel whose newest row is NULL would
+    // show the last number until its first poll, up to an hour later.
+    const emptyGroups = nullTextFor(panel.options) != null ? groups : groups.filter(
       (g) => g.members.some((m) => specs.some((s) => s.baseKey === m.key && !points[s.key].length)),
     )
     if (emptyGroups.length) {
@@ -321,12 +335,15 @@ async function seedFetch({ panel, seriesSpecs, isTag, isTable, mathFn, rangeMinu
       fallbacks.forEach((res, j) => {
         if (res.status !== 'fulfilled') return
         for (const row of res.value.readings) {
-          if (row.value == null) continue
           for (const spec of emptyGroups[j].members) {
             const key = seriesKey(spec.key, row.datasource_id)
+            const raw = row.value == null ? null : pickSlot(row.value, spec.slot)
+            if (raw == null) {
+              const nullRow = nullReadingFor(panel.options, raw, row.ts || new Date().toISOString())
+              if (nullRow) latest[key] = nullRow
+              continue
+            }
             if (points[key]?.length) continue
-            const raw = pickSlot(row.value, spec.slot)
-            if (raw == null) continue
             const v = spec.isText ? raw : applyExpr(mathFn, raw)
             const t = row.ts ? new Date(row.ts).getTime() : Date.now()
             points[key] = [[t, v]]

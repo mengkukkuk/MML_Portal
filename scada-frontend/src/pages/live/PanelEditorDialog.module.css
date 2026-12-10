@@ -120,6 +120,12 @@
   padding: 2px 6px 2px 0 !important;
 }
 
+/* "If value is null, show text" sits under the whole value list, not one row. */
+.nullOption {
+  margin-left: 0;
+  margin-top: 6px;
+}
+
 /* --- array slots: one row per position in the array ---------------------- */
 /* The left rule ties the strip to the column above it. */
 .slots {

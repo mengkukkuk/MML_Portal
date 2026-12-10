@@ -40,7 +40,7 @@ export default function Counter({ node, tag }) {
   const bound = tag?.value !== undefined && tag?.value !== null
   const fault = bound && !numeric
 
-  const text = numeric ? groupDigits(tag.value, decimals) : fault ? 'ERR' : '––'
+  const text = numeric ? groupDigits(tag.value, decimals) : fault ? 'ERR' : (tag?.nullText ?? '––')
 
   const pad = Math.min(10, w * 0.07)
   const wellX = pad

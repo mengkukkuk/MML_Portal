@@ -3,6 +3,7 @@ import {
   deriveSeriesSpecs, hasPlottableSeries, pruneArraySlots,
 } from '@/components/live/seriesModel'
 import { KPI_MIN_SIZE } from './kpiPayload'
+import { nullTextFields } from '@/components/mimic/nullText'
 
 /**
  * panelPayload.js — pure, framework-agnostic logic ported verbatim from
@@ -282,7 +283,8 @@ export function appendLayoutItem(layout, panel) {
 // --- save-payload builders --------------------------------------------------
 
 // Options this module derives from the binding on every save.
-const COLUMN_OPTION_KEYS = ['unsplitCols', 'arraySlots', 'textCols']
+// null_display / null_text are rebuilt from their own form fields the same way.
+const COLUMN_OPTION_KEYS = ['unsplitCols', 'arraySlots', 'textCols', 'null_display', 'null_text']
 
 function stripColumnOptions(options) {
   const out = { ...(options || {}) }
@@ -432,6 +434,8 @@ export function buildPanelPayload({
       ...(boolCols.length ? { boolCols } : {}),
       ...(Object.keys(boolLabels).length ? { boolLabels } : {}),
       ...(Object.keys(columnLabels).length ? { columnLabels } : {}),
+      // Written only when ticked, so a panel without it saves as before.
+      ...nullTextFields(form.null_display, form.null_text),
       ...extraOpts,
       ...condOpts,
       ...layoutOpt,

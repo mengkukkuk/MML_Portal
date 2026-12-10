@@ -137,6 +137,7 @@ export function noticeTitleField(language) {
  * otherwise be logged as if the line had said "—".
  */
 export function noticeText(tag) {
+  if (tag?.nullText != null) return tag.nullText
   if (!tag || tag.value == null) return ''
   if (typeof tag.value === 'string') return tag.value
   return formatValue(tag)

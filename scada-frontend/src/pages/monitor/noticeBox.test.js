@@ -101,3 +101,9 @@ test('appendNoticeLog: ignores empty text and caps the length', () => {
   assert.equal(log.length, NOTICE_LOG_SIZE)
   assert.equal(log[0].text, 'm9')
 })
+
+
+test('a NULL row on an opted-in binding prints the configured word', () => {
+  assert.equal(noticeText({ value: null, nullText: 'none' }), 'none')
+  assert.equal(noticeText({ value: null, nullText: null }), '')
+})

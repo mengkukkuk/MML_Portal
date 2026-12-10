@@ -24,7 +24,10 @@ export default function buildBarGaugeOption(seriesList, opts = {}) {
         position: vertical ? 'top' : 'right',
         color: primaryTextColor(),
         fontSize: 12,
-        formatter: () => `${fmtValue(v, opts.decimals, s.labels)}${s.unit ? ' ' + s.unit : ''}`,
+        // A NULL row (options.null_display) prints its word on an empty bar.
+        formatter: () => (s.nullText != null
+          ? s.nullText
+          : `${fmtValue(v, opts.decimals, s.labels)}${s.unit ? ' ' + s.unit : ''}`),
       },
     }
   })

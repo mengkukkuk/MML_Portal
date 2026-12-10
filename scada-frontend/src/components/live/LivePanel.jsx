@@ -20,6 +20,14 @@ import {
 } from './options'
 import styles from './LivePanel.module.css'
 import MoveToPage from './MoveToPage'
+import { nullTextFor } from '@/components/mimic/nullText'
+
+// A series' printed value: the configured word while its newest row is NULL,
+// else the formatted reading, else an em dash before anything has arrived.
+function shownValue(s, decimals) {
+  if (s.nullText != null) return s.nullText
+  return s.latest ? fmtValue(s.latest.value, decimals, s.labels) : '—'
+}
 
 /**
  * LivePanel — a single self-polling tile in the Live dashboard grid.
@@ -88,6 +96,8 @@ export default function LivePanel({
   // how many that is (the header's implicit default resolves server-side, so
   // the client can't predict the source ids).
   const specs = resolvedSpecs || seriesSpecs
+  // Word printed while a series' newest row is NULL; null = option off.
+  const nullText = nullTextFor(opts)
   const seriesList = useMemo(
     () => buildSeriesList(specs, {
       seriesPoints,
@@ -98,8 +108,9 @@ export default function LivePanel({
       deviceUnit: unit,
       boolCols: opts.boolCols,
       boolLabels: opts.boolLabels,
+      nullText,
     }),
-    [specs, seriesPoints, seriesLatest, seriesLimits, seriesPanelCols, unitFor, unit, opts.boolCols, opts.boolLabels],
+    [specs, seriesPoints, seriesLatest, seriesLimits, seriesPanelCols, unitFor, unit, opts.boolCols, opts.boolLabels, nullText],
   )
   const isMulti = seriesList.length > 1
   // Words (text columns) have no line, bar or dial to draw: charts and gauges
@@ -116,8 +127,7 @@ export default function LivePanel({
   const headerAlerts = vizType === 'gauge' ? [] : seriesList.filter((s) => seriesAlertMap[s.key])
 
   // Single-value header (first/only series).
-  const firstLatest = plotList[0]?.latest || null
-  const headerUnit = plotList[0]?.unit || ''
+  const headerUnit = plotList[0]?.nullText != null ? '' : (plotList[0]?.unit || '')
 
   // One shared ECharts option object for the 9 "generic" viz types — pure
   // function, no hooks, memoized so <EChart notMerge> doesn't diff a fresh
@@ -292,12 +302,12 @@ export default function LivePanel({
             plotList.map((s) => (
               <span key={s.key} className={styles.panel__chip}>
                 <span className={styles.panel__chipdot} style={{ background: s.color }} />
-                {s.latest ? fmtValue(s.latest.value, opts.decimals, s.labels) : '—'}{s.unit ? ` ${s.unit}` : ''}
+                {shownValue(s, opts.decimals)}{s.unit && s.nullText == null ? ` ${s.unit}` : ''}
               </span>
             ))
           ) : (
             <>
-              <span className={styles.panel__num}>{firstLatest ? fmtValue(firstLatest.value, opts.decimals, plotList[0]?.labels) : '—'}</span>
+              <span className={styles.panel__num}>{plotList[0] ? shownValue(plotList[0], opts.decimals) : '—'}</span>
               <span className={styles.panel__unit}>{headerUnit}</span>
             </>
           )
@@ -305,7 +315,7 @@ export default function LivePanel({
         {vizType !== 'stat' && vizType !== 'table' && textList.map((s) => (
           <span key={s.key} className={`${styles.panel__chip} ${styles['panel__chip--text']}`} title={s.label}>
             <span className={styles.panel__chiplabel}>{s.label}</span>
-            {s.latest ? fmtValue(s.latest.value) : '—'}
+            {shownValue(s)}
           </span>
         ))}
       </div>
@@ -334,11 +344,11 @@ export default function LivePanel({
           {seriesList.map((s) => (
             <div key={s.key} className={styles.panel__statrow}>
               <div
-                className={`${styles.panel__statnum} ${s.isText ? styles['panel__statnum--text'] : ''}`}
-                style={{ color: s.latest ? thresholdColor(s.latest.value, s.color, opts.warn, opts.crit) : 'var(--fg)' }}
+                className={`${styles.panel__statnum} ${s.isText || s.nullText != null ? styles['panel__statnum--text'] : ''}`}
+                style={{ color: s.latest && s.nullText == null ? thresholdColor(s.latest.value, s.color, opts.warn, opts.crit) : 'var(--fg)' }}
               >
-                {s.latest ? fmtValue(s.latest.value, opts.decimals, s.labels) : '—'}
-                <span className={styles.panel__statunit}>{s.unit}</span>
+                {shownValue(s, opts.decimals)}
+                {s.nullText == null && <span className={styles.panel__statunit}>{s.unit}</span>}
               </div>
               {isMulti && (
                 <span className={styles.panel__statlabel} style={{ color: s.color }}>{s.label}</span>

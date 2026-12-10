@@ -104,6 +104,8 @@ export { groupDigits }
 /** Formats a tag's live number for a readout. Never returns undefined. */
 export function formatValue(tag) {
   if (!tag) return '—'
+  // The admin's own word for a NULL row, printed as typed (see nullText.js).
+  if (tag.nullText != null) return tag.nullText
   if (tag.display == null) return tag.state ? tag.state.toUpperCase() : '—'
   return groupDigits(tag.display, tag.decimals ?? 0)
 }

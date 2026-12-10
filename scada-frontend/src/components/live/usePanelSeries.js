@@ -155,7 +155,7 @@ export function usePanelSeries(panel, { filterOverride = null } = {}) {
  */
 export function buildSeriesList(
   seriesSpecs,
-  { seriesPoints, seriesLatest, seriesLimits, seriesPanelCols, unitFor, deviceUnit, boolCols, boolLabels },
+  { seriesPoints, seriesLatest, seriesLimits, seriesPanelCols, unitFor, deviceUnit, boolCols, boolLabels, nullText = null },
 ) {
   const flags = new Set(boolCols || [])
   // Palette steps are handed out to drawn series only. A word has no line to
@@ -193,6 +193,9 @@ export function buildSeriesList(
       : undefined,
     points: seriesPoints[s.key] || [],
     latest: seriesLatest[s.key] || null,
+    // The word to print in place of the value while the newest row is NULL
+    // (options.null_display, see nullReading.js); null = print the value.
+    nullText: seriesLatest[s.key]?.isNull ? nullText : null,
     // Live warn/crit setpoints from bound columns (gauge only); null = manual.
     limits: seriesLimits?.[s.key] || null,
     // Table columns alert conditions compare against (rhsType 'panel'); null = none.

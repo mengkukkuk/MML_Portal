@@ -1,5 +1,6 @@
 import { symbolDef } from './symbols'
 import { analogStatus } from './tagStatus'
+import { nullTextFor } from './nullText'
 
 /**
  * deriveTag — turns one raw reading into one snapshot entry.
@@ -80,7 +81,12 @@ export function deriveTag({
   }
   const kind = KIND_BY_BINDING[symbolDef(node)?.binding] ?? 'analog'
 
-  const value = reading?.value ?? prev?.value ?? null
+  // A row that held SQL NULL, on a binding that opted in to naming it. It is a
+  // fresh answer, not a missing one: the last number is *not* carried forward
+  // (that would claim the line still reads 42) and the tag is not stale. Asked
+  // of the binding at derive time, so a re-worded label shows on the next tick.
+  const nullText = reading?.isNull ? nullTextFor(b) : null
+  const value = nullText != null ? null : (reading?.value ?? prev?.value ?? null)
   const ts = reading?.ts ?? prev?.ts ?? now
 
   // A reading can be a word. `/api/schema/latest` types its value as
@@ -127,7 +133,7 @@ export function deriveTag({
   // "connection ok" check would call healthy.
   const missed = reading == null && prev != null
   const aged = now - ts > staleAfterMs(pollSeconds)
-  const stale = value == null || missed || aged
+  const stale = (value == null && nullText == null) || missed || aged
 
   const status = stale
     ? 'stale'
@@ -135,7 +141,7 @@ export function deriveTag({
     : state === 'stop' ? 'normal' : analogStatus(limits, value)
 
   const changed = prev
-    ? display !== prev.display || state !== prev.state
+    ? display !== prev.display || state !== prev.state || nullText !== (prev.nullText ?? null)
     : false
   const nextPulse = changed ? pulse + 1 : pulse
 
@@ -152,6 +158,7 @@ export function deriveTag({
     display,
     prevDisplay: prev ? prev.display : display,
     state,
+    nullText,
     condValue,
     status,
     prevStatus: prev ? prev.status : status,
