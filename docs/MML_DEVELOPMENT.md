@@ -92,7 +92,7 @@ either via the one-shot installer or by hand, and production deployment behind I
 C:\dev\
 ├── scada-mml-backend\            # FastAPI backend
 │   ├── main.py                   # App factory: CORS (explicit origins, credentials=true),
-│   │                               mounts 18 routers, /health, calls db.init_*_table()
+│   │                               mounts 20 routers, /health, calls db.init_*_table()
 │   │                               on startup, runs on :8088
 │   ├── config.py                 # Loads .env (DB, JWT, account, Brevo, SMTP, cookie)
 │   ├── db/                       # psycopg 3 access layer, split by domain (pool, fanout,

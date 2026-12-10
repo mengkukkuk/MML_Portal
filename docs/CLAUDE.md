@@ -115,7 +115,7 @@ The single most important split in this codebase.
 ### Backend Layout
 | File | Role |
 |------|------|
-| `main.py` | FastAPI app factory, CORS middleware, 18 router mounts (auth, access, users, readings, tags, schema, panels, kpi, dashboards, datasources, mimic, events, alarms, alerts, reports, cameras, system, license), `init_*` table-creation calls on startup |
+| `main.py` | FastAPI app factory, CORS middleware, 20 router mounts (auth, access, users, readings, tags, schema, panels, kpi, dashboards, datasources, mimic, events, alarms, alerts, reports, cameras, cameras/archive, analysis, system, license), `init_*` table-creation calls on startup |
 | `auth.py` | 8 auth endpoints (login, register, me, refresh, logout, change-password, forgot-password, reset-password) |
 | `users.py` | Admin CRUD at `/api/users` |
 | `readings.py` | `/api/readings/*` — devices, metrics, latest reading, sliding-window series (reads `public.sensor_readings`) |
@@ -135,7 +135,9 @@ The single most important split in this codebase.
 | `production_log.py` | Pure hourly aggregation of cumulative PLC production counters (counter resets handled) |
 | `vision_report_engine.py` | Pure camera-QC report math (defect pareto/matrix/period buckets) — the vision counterpart of `report_engine.py` |
 | `events.py` | `/api/events/*` — read-only event-log endpoints backing the Events page |
-| `alarms.py` | `/api/alarms/*` — read-only alarm-log endpoints with Acknowledge action for the Alarms page |
+| `alarms.py` | `/api/alarms/*` — read-only alarm-log endpoints with Acknowledge action for the Alarms page, plus `GET /status` for the sidebar alarm badge |
+| `alarm_status.py` | Background worker behind the sidebar "!" badge: every 5 s sums `variables_tag.alarm_no` once per source and caches it, so `GET /api/alarms/status` costs the plant one query per tick however many browsers are open |
+| `analysis.py` / `tobacco_client.py` | `/api/analysis/*` — the Analysis page: `/overview` reads tobacco_ext from the fixed `ANALYSIS_DATASOURCE_ID`; questions are stored in `analysis_question`, forwarded to the tobacco-ext-sync service (`TOBACCO_SYNC_URL`/`TOKEN`, never sent to the browser) and long-polled via `GET /questions/{uuid}` (≤ 8 s per poll, ≤ 3 pending per user) |
 | `reports.py` | `/api/reports/*` — OEE/MES reporting: template CRUD (admin token gates template writes), report runs, CSV/Excel export |
 | `kpi.py` / `kpi_engine.py` / `kpi_cache.py` / `kpi_options.py` | `/api/kpi/summary` (+ admin `/preview`) for the Live **management blocks**. `kpi_engine.py` is the pure loss accounting (minute states → stop spans → losses, waterfall balances by construction); `kpi_cache.py` keeps minute buckets incrementally; `kpi_options.py` validates `options.kpi`. Cost (฿) is stripped unless the role is in `auth.COST_ROLES` |
 | `alert_messages.py` / `alert_events.py` | `/api/alerts/*` — the one global alert source (`/source`), response roles (`/roles`, who acts on an alert: location rules or a role column on the alert row) and `/messages` for the report trend's flags (never errors for "nothing to show"). `alert_events.py` groups repeated messages into events for the Response board |
@@ -156,15 +158,15 @@ Password hash format: `scrypt$<salt_hex>$<digest_hex>` (no third-party wheel nee
 
 ### Frontend Layout
 - `src/pages/` — root pages: `DevicesPage`, `AlarmsPage`, `EventPage`, `LoginPage`,
-  `ResetPasswordPage`, `SettingsPage`, `AccountsPage` (admin-only; Users / Access toggle, views in `pages/accounts/`), `ActivateLicensePage` (rendered by `App.jsx` instead of the shell while the license is `missing`/`blocked`), `NotFoundPage`; plus subdirs:
+  `ResetPasswordPage`, `SettingsPage`, `AccountsPage` (admin-only; Users / Access toggle, views in `pages/accounts/`), `ActivateLicensePage` (rendered by `App.jsx` instead of the shell while the license is `missing`/`blocked`), `AnalysisPage` (`/analysis`, sections in `pages/analysis/`), `NotFoundPage`; plus subdirs:
   - `pages/ap/` — **`APPage`** (`/ap`, A&P analysis/prediction prototype; data is fixtures in `apFixtures.js`, not the API)
   - `pages/live/` — **`LivePage`** (admin-managed live grid), `DashboardSwitcher`, `BoardPager` (multi-page boards, `boardPages.js`), `PanelEditorDialog`, `ParamFields`, `panelPayload.js`, plus the management-block editor: `BlockPalette`, `KpiInspector`, `BlockColumns`, `kpiColumns.js`, `kpiPayload.js`
-  - `pages/monitor/` — **`MonitorPage`** (interactive SCADA mimic), `MimicCanvas`, `MimicSwitcher`, `DetailRail`, `NodeInspector`, `EdgeInspector`, `SymbolPalette`, `SymbolBindingDialog`, `CustomSymbolDialog`, `CameraRail`/`CameraLightbox` (NG/OK film strip, zoom/pan/pinch), `KpiStrip`/`KpiBindingDialog`, `ProductionLogDrawer`, `defaultLayout.js`, `layoutDoc.js`; the page is split into `view/` (`MimicViewer`, `MimicEditor`, `OverviewPanel`, `AttentionStrip`, …) and `hooks/` (`useMimicDocument`, `useLayoutEdits`, `useEditLifecycle`, …), with pure helpers (`layoutOps.js`, `editorSession.js`, `monitorStatus.js`, …) unit-tested
+  - `pages/monitor/` — **`MonitorPage`** (interactive SCADA mimic), `MimicCanvas`, `MimicSwitcher`, `DetailRail`, `NodeInspector`, `EdgeInspector`, `SymbolPalette`, `SymbolBindingDialog`, `CustomSymbolDialog`, `CameraRail`/`CameraLightbox` (NG/OK film strip, zoom/pan/pinch), `KpiStrip`/`KpiBindingDialog`, `ProductionLogDrawer`, `defaultLayout.js`, `layoutDoc.js`; the page is split into `view/` (`MimicViewer`, `MimicEditor`, `OverviewPanel`, `AttentionStrip`, …) and `hooks/` (`useMimicDocument`, `useLayoutEdits`, `useEditLifecycle`, …), with pure helpers (`layoutOps.js`, `editorSession.js`, `monitorStatus.js`, …) unit-tested; `previous/` holds `PreviousImagesPage` (`/monitor/previous-images`, camera folders grouped by location tag, `archiveModel.js`, `useArchiveThumbs.js`)
   - `pages/reports/` — **`ReportPage`** (viewer), `ReportBuilderPage` (admin-only template editor); the signal trend lives in `components/report/` (`TrendRail`, `TrendToolbar`, `useTrendViewport`)
   - All guarded by `RequireAuth` element wrapper in `src/router/routes.jsx` (react-router-dom v7 `createBrowserRouter`)
 - `src/stores/` — Zustand stores: `auth`, `connection`, `license`, `settings` (per-browser prefs, e.g. default poll interval), `datasourceSelection` (mirror of the server-owned header selection; its `selectionKey` goes into query keys so a plant switch reseeds series)
 - `src/api/` — thin Axios wrappers per domain (`auth`, `users`, `devices`, `alarms`, `readings`, `tags`,
-  `panels`, `dashboards`, `datasources`, `schema`, `events`, `mimic`, `mimicAssets`, `reports`, `cameras`, `license`, `health`, `access`, `kpi`, `alerts`; `latestBatcher.js` coalesces per-binding latest reads within a 10 ms window into one `POST /schema/latest/batch`)
+  `panels`, `dashboards`, `datasources`, `schema`, `events`, `mimic`, `mimicAssets`, `reports`, `cameras`, `cameraArchive`, `analysis`, `license`, `health`, `access`, `kpi`, `alerts`; `latestBatcher.js` coalesces per-binding latest reads within a 10 ms window into one `POST /schema/latest/batch`)
 - `src/components/` — shared UI: `AppSidebar` (the old `AppHeader` is folded into it, with `SidebarAccount` / `SidebarHeading`),
   `ConnectionAlarm`, `DbStatusBanner`, `LicenseStatusBanner`, plus subdirs:
   - `components/live/` — **`LivePanel`** (Grafana-style single-tile renderer), **`KpiPanel`** + `blocks/` (management blocks: LossMeter, AndonBoard, LossWaterfall, KpiStrip, PlanPace, HourlyRate, SensorStrip, ResponseBoard, KpiTrend, DefectPareto), `KpiExplain`, `MoveToPage`, `usePanelPolling.js`, `usePanelSeries.js`, `useKpiSummary.js`, `seriesModel.js`, `options/*.js` (one ECharts option builder per viz type)
