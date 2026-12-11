@@ -1,5 +1,5 @@
 --sku_mastercode
-create table vision_data.sku_mastercode
+create table if not exists vision_data.sku_mastercode
 (
     id                        integer generated always as identity (minvalue 0)
         primary key,
@@ -17,7 +17,7 @@ alter table vision_data.sku_mastercode
     owner to postgres;
 
 --sku_compare
-create table vision_data.sku_compare
+create table if not exists vision_data.sku_compare
 (
     id                        integer generated always as identity (minvalue 0)
         primary key,
@@ -26,13 +26,13 @@ create table vision_data.sku_compare
     updated_at                timestamp,
 
     confirmmodel_s1_1         varchar(100),
-    s1_1_checked              boolean,
+    s1_1_checked              boolean default false,
     confirmmodel_s1_2         varchar(100),
-    s1_2_checked              boolean,
+    s1_2_checked              boolean default false,
     confirmmodel_s2_3         varchar(100),
-    s2_3_checked              boolean,
+    s2_3_checked              boolean default false,
     confirmmodel_s3           varchar(100),
-    s3_checked                boolean,
+    s3_checked                boolean default false,
 
     unique (sku, location)
 );
@@ -59,75 +59,65 @@ $$
 DECLARE
     v_master vision_data.sku_mastercode%ROWTYPE;
 BEGIN
-
-    -- 1. Retrieve master values
+    -- Retrieve corresponding master record
     SELECT *
     INTO v_master
     FROM vision_data.sku_mastercode
     WHERE sku = NEW.sku
-      AND location = NEW.location
-    ORDER BY updated_at DESC NULLS LAST, id DESC
-    LIMIT 1;
+      AND location = NEW.location;
 
-    -- 2. Compare and synchronize results
-    INSERT INTO vision_data.sku_compare
-    (
-        sku,
-        location,
-        updated_at,
-        s1_1_checked,
-        s1_2_checked,
-        s2_3_checked,
-        s3_checked
-    )
-    VALUES
-        (
-            NEW.sku,
-            NEW.location,
-            LOCALTIMESTAMP,
+    -- Master record not found
+    IF NOT FOUND THEN
+        NEW.s1_1_checked := FALSE;
+        NEW.s1_2_checked := FALSE;
+        NEW.s2_3_checked := FALSE;
+        NEW.s3_checked   := FALSE;
 
-            COALESCE(
-                    v_master.master_s1_1 = NEW.confirmmodel_s1_1,
-                    FALSE
-            ),
+        NEW.updated_at := LOCALTIMESTAMP;
 
-            COALESCE(
-                    v_master.master_s1_2 = NEW.confirmmodel_s1_2,
-                    FALSE
-            ),
+        RETURN NEW;
+    END IF;
 
-            COALESCE(
-                    v_master.master_s2_3 = NEW.confirmmodel_s2_3,
-                    FALSE
-            ),
+    -- Station 1.1
+    NEW.s1_1_checked := COALESCE(
+            v_master.master_s1_1 = NEW.confirmmodel_s1_1,
+            FALSE
+                        );
 
-            COALESCE(
-                    v_master.master_s3 = NEW.confirmmodel_s3,
-                    FALSE
-            )
-        )
+    -- Station 1.2
+    NEW.s1_2_checked := COALESCE(
+            v_master.master_s1_2 = NEW.confirmmodel_s1_2,
+            FALSE
+                        );
 
-    -- 3. Update existing comparison record
-    ON CONFLICT (sku, location)
-        DO UPDATE SET
-                      s1_1_checked = EXCLUDED.s1_1_checked,
-                      s1_2_checked = EXCLUDED.s1_2_checked,
-                      s2_3_checked = EXCLUDED.s2_3_checked,
-                      s3_checked   = EXCLUDED.s3_checked,
-                      updated_at   = EXCLUDED.updated_at;
+    -- Station 2.3
+    NEW.s2_3_checked := COALESCE(
+            v_master.master_s2_3 = NEW.confirmmodel_s2_3,
+            FALSE
+                        );
+
+    -- Station 3
+    NEW.s3_checked := COALESCE(
+            v_master.master_s3 = NEW.confirmmodel_s3,
+            FALSE
+                      );
+
+    NEW.updated_at := LOCALTIMESTAMP;
 
     RETURN NEW;
-
 END;
 $$;
 
 --trigger trg_sync_sku_compare
 DROP TRIGGER IF EXISTS trg_sync_sku_compare
-    ON vision_data.sku_machine;
+    ON vision_data.sku_compare;
 
-CREATE TRIGGER trg_sync_sku_compare
-    AFTER INSERT OR UPDATE
-    ON vision_data.sku_machine
-    FOR EACH ROW
-EXECUTE FUNCTION vision_data.fn_sync_sku_compare();
+-- auto-generated definition
+create trigger trg_sync_sku_compare
+    before insert or update
+    on sku_compare
+    for each row
+execute procedure fn_sync_sku_compare();
+
+
 
