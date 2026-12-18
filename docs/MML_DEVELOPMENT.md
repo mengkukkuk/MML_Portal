@@ -1194,6 +1194,19 @@ filter column selects one long-format reading. To bind a scene object to device 
 onto the floor (or click it), drag objects on the floor (orbit is held still), arrow keys nudge, `R` rotates, `Delete`
 removes, Undo/Redo, Save with the loaded `revision`; a lost race (409) keeps the draft and offers a reload.
 
+**Camera station panel (phase 3).** Clicking a camera in the viewer opens its panel: the newest picture of the camera's
+image folder with a PASS/FAIL badge, Pass / Fail / Yield / Cycle tiles, and "Earlier images" (a day picker and thumbnails).
+In the editor a camera has **Live image** (`options.imageFolder`, a folder *name* under `DIGI_TWIN_IMAGE_ROOT`, picked from
+`GET /image-folders`, admin only) and **Inspection data** (`options.passBinding` / `failBinding` / `cycleBinding`, Monitor-shape
+bindings; unbound figures fall back to the linked device's counters, else "—"). `digi_twin/live_images.py` is the only code
+that reads the folder: `<folder>/<yyyymmdd>/<file>` (what ingest writes) or flat `<folder>/<file>`; images are `.jpg .jpeg .png
+.bmp` up to `DIGI_TWIN_MAX_IMAGE_BYTES`, the newest is chosen by modified time, and a file that does not decode fully (empty,
+text, half-written) is skipped. It never writes, moves or deletes a file, so history is kept. Callers send only names, each
+matched against a real directory listing (no path is ever joined from client input). Routes (any signed-in user unless
+noted): `GET /image-folders` (admin), `/image-folders/{folder}/latest` (404 "No image yet" vs "Image folder not found"),
+`/days`, `/images?day=&limit=&offset=`, `/file?day=&name=[&thumb=1]`. The browser fetches pictures through the API client
+(blob URLs) because an `<img>` cannot send the Bearer header.
+
 Try it without hardware: `python -m digi_twin.simulate_device seed --keys-file digi_twin_keys.json`, then
 `python -m digi_twin.simulate_device run --url http://127.0.0.1:8088 --keys-file digi_twin_keys.json`
 (the keys file holds device secrets — it is git-ignored). The simulator's starter scene has two belts bound to

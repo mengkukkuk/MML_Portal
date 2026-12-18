@@ -163,7 +163,7 @@ Password hash format: `scrypt$<salt_hex>$<digest_hex>` (no third-party wheel nee
   - `pages/ap/` — **`APPage`** (`/ap`, A&P analysis/prediction prototype; data is fixtures in `apFixtures.js`, not the API)
   - `pages/live/` — **`LivePage`** (admin-managed live grid), `DashboardSwitcher`, `BoardPager` (multi-page boards, `boardPages.js`), `PanelEditorDialog`, `ParamFields`, `panelPayload.js`, plus the management-block editor: `BlockPalette`, `KpiInspector`, `BlockColumns`, `kpiColumns.js`, `kpiPayload.js`
   - `pages/monitor/` — **`MonitorPage`** (interactive SCADA mimic), `MimicCanvas`, `MimicSwitcher`, `DetailRail`, `NodeInspector`, `EdgeInspector`, `SymbolPalette`, `SymbolBindingDialog`, `CustomSymbolDialog`, `CameraRail`/`CameraLightbox` (NG/OK film strip, zoom/pan/pinch), `KpiStrip`/`KpiBindingDialog`, `ProductionLogDrawer`, `defaultLayout.js`, `layoutDoc.js`; the page is split into `view/` (`MimicViewer`, `MimicEditor`, `OverviewPanel`, `AttentionStrip`, …) and `hooks/` (`useMimicDocument`, `useLayoutEdits`, `useEditLifecycle`, …), with pure helpers (`layoutOps.js`, `editorSession.js`, `monitorStatus.js`, …) unit-tested; `previous/` holds `PreviousImagesPage` (`/monitor/previous-images`, camera folders grouped by location tag, `archiveModel.js`, `useArchiveThumbs.js`)
-  - `pages/digitalTwin/` — **`DigitalTwinPage`** (`/digital-twin`: live 3D line, admin "Edit scene" via `TwinEditor`), `TwinScene`, `objects/` (Conveyor3D, Machine3D, Camera3D, Product3D), `useTwinDocument`/`useTwinReadings`/`useTwinLive`, pure `twinDoc.js`/`speed.js`/`motion.js`/`status.js`/`bindingForm.js`
+  - `pages/digitalTwin/` — **`DigitalTwinPage`** (`/digital-twin`: live 3D line, admin "Edit scene" via `TwinEditor`), `TwinScene`, `objects/` (Conveyor3D, Machine3D, Camera3D, Product3D), `StationPanel`/`StationHistory`, `useTwinDocument`/`useTwinReadings`/`useTwinLive`, pure `twinDoc.js`/`speed.js`/`motion.js`/`status.js`/`bindingForm.js`
   - `pages/reports/` — **`ReportPage`** (viewer), `ReportBuilderPage` (admin-only template editor); the signal trend lives in `components/report/` (`TrendRail`, `TrendToolbar`, `useTrendViewport`)
   - All guarded by `RequireAuth` element wrapper in `src/router/routes.jsx` (react-router-dom v7 `createBrowserRouter`)
 - `src/stores/` — Zustand stores: `auth`, `connection`, `license`, `settings` (per-browser prefs, e.g. default poll interval), `datasourceSelection` (mirror of the server-owned header selection; its `selectionKey` goes into query keys so a plant switch reseeds series)
@@ -244,6 +244,10 @@ There is no MERLIC software on site, so `python -m digi_twin.simulate_device see
   stale reading is shown as *no data*, never as the fixed speed. Pure logic (`twinDoc.js`, `speed.js`, `motion.js`, `status.js`,
   `bindingForm.js`) is unit-tested with `node --test`. Editing reuses the Monitor's `EditorShell`, `MimicCommandBar`,
   `useMimicEditorSession` and binding catalogue hooks; `SymbolBindingDialog` and Monitor behaviour are untouched.
+- **Camera station panel** (click a camera; `StationPanel.jsx`, `StationHistory.jsx`): the newest picture comes from the camera's
+  image folder under `DIGI_TWIN_IMAGE_ROOT` (`options.imageFolder`, read only by `digi_twin/live_images.py` — never writes or deletes,
+  so image history is kept); Pass/Fail/Cycle come from bound columns (`passBinding`/`failBinding`/`cycleBinding`) or the linked
+  device. Routes `/api/digital-twin/image-folders/*`; the folder list is admin-only.
 - **Degrades alone**: schema init at boot never aborts startup; every twin route answers 503 until the schema exists and
   retries it (at most every 10 s), while the rest of the portal is unaffected. Inserts also `pg_notify('digi_twin_events')`
   for the real-time (SSE) stream, which is not wired yet.
