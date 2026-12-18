@@ -126,3 +126,8 @@ export async function resetParameters(code, { sku, expectedVersion }) {
   )
   return data // { config_version }
 }
+
+export async function fetchRecipes(code) {
+  const { data } = await apiClient.get(`/digital-twin/devices/${encodeURIComponent(code)}/recipes`)
+  return data.recipes // [{ sku, recipe_id, recipe_label }]
+}

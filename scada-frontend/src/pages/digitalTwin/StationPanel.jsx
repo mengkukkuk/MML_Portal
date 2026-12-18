@@ -1,13 +1,11 @@
 import { useEffect, useState } from 'react'
 import StationHistory from './StationHistory'
+import StationSetup from './StationSetup'
 import { ageLabel, panelEmptyText, stationFigures } from './stationFigures'
+import { count, ms, percent } from './stationFormat'
 import useBlobUrl from './useBlobUrl'
 import useStationImage from './useStationImage'
 import styles from './StationPanel.module.css'
-
-const count = (v) => (v == null ? '—' : v.toLocaleString('en-US'))
-const percent = (v) => (v == null ? '—' : `${v.toFixed(1)}%`)
-const ms = (v) => (v == null ? '—' : `${v.toFixed(1)} ms`)
 
 /**
  * What a camera sees: its newest picture, the verdict, the counts, and earlier pictures.
@@ -20,6 +18,7 @@ export default function StationPanel({ obj, device, live, canEdit, onClose }) {
   const figures = stationFigures(obj, {
     device, readings: live.readings, now: live.now, staleMs: live.staleMs,
   })
+  const [tab, setTab] = useState('live')
   const [showHistory, setShowHistory] = useState(false)
   const [picked, setPicked] = useState(null)
   const [zoom, setZoom] = useState(false)
@@ -44,7 +43,7 @@ export default function StationPanel({ obj, device, live, canEdit, onClose }) {
     : ''
 
   return (
-    <aside className={styles.panel} role="region" aria-label={`Station ${obj.label}`}>
+    <aside className={`${styles.panel} ${tab === 'setup' ? styles.wide : ''}`} role="region" aria-label={`Station ${obj.label}`}>
       <header className={styles.head}>
         <div>
           <h3>{obj.label}</h3>
@@ -58,6 +57,24 @@ export default function StationPanel({ obj, device, live, canEdit, onClose }) {
         <button type="button" className={styles.close} onClick={onClose} aria-label="Close station panel">×</button>
       </header>
 
+      <div className={styles.tabs} role="tablist" aria-label="Station views"
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') setTab((t) => (t === 'live' ? 'setup' : 'live'))
+        }}>
+        {[['live', 'Live inspection'], ['setup', 'Engineering setup']].map(([id, label]) => (
+          <button key={id} type="button" role="tab" id={`station-tab-${id}`} aria-selected={tab === id}
+            aria-controls="station-tabpanel" tabIndex={tab === id ? 0 : -1}
+            className={`${styles.tab} ${tab === id ? styles.tabOn : ''}`} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <div id="station-tabpanel" role="tabpanel" aria-labelledby={`station-tab-${tab}`} className={styles.tabBody}>
+      {tab === 'setup' ? (
+        <StationSetup obj={obj} device={device} canEdit={canEdit} now={live.now} />
+      ) : (
+      <>
       <div className={styles.frame}>
         {shownSrc ? (
           <button type="button" className={styles.imageButton} onClick={() => setZoom(true)} aria-label="Enlarge picture">
@@ -108,6 +125,10 @@ export default function StationPanel({ obj, device, live, canEdit, onClose }) {
           )}
         </section>
       )}
+
+      </>
+      )}
+      </div>
 
       {zoom && shownSrc && (
         <div className={styles.zoom} onClick={() => setZoom(false)} role="dialog" aria-label="Picture, enlarged">
