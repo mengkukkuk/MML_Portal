@@ -305,3 +305,37 @@ BEGIN
     END IF;
 END;
 $$;
+
+-- Engineering Setup: where a camera's parameter values are mirrored in a plant database (one
+-- mapped row), and the log of every write made there. The password/credentials of the plant
+-- stay in the app's `datasources` table; only its id is kept here.
+CREATE TABLE IF NOT EXISTS setup_targets (
+    device_id        integer PRIMARY KEY REFERENCES devices(id) ON DELETE CASCADE,
+    datasource_id    integer NOT NULL CHECK (datasource_id > 0),
+    table_name       text NOT NULL,
+    key_col          text NOT NULL,
+    key_val          text NOT NULL,
+    param_columns    jsonb NOT NULL DEFAULT '{}'::jsonb,
+    sku_col          text,
+    recipe_id_col    text,
+    recipe_label_col text,
+    updated_by       text,
+    updated_at       timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE TABLE IF NOT EXISTS setup_writes (
+    id            bigserial PRIMARY KEY,
+    device_id     integer NOT NULL REFERENCES devices(id) ON DELETE CASCADE,
+    username      text NOT NULL,
+    datasource_id integer NOT NULL,
+    table_name    text NOT NULL,
+    key_col       text NOT NULL,
+    key_val       text NOT NULL,
+    sku           text,
+    old_values    jsonb NOT NULL DEFAULT '{}'::jsonb,
+    new_values    jsonb NOT NULL DEFAULT '{}'::jsonb,
+    ok            boolean NOT NULL,
+    message       text NOT NULL DEFAULT '',
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_setup_writes_device ON setup_writes (device_id, id DESC);

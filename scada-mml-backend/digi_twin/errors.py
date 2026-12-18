@@ -11,3 +11,9 @@ class Conflict(Exception):
 
 class Invalid(ValueError):
     """The request is well-formed but not acceptable (422)."""
+
+
+class WriteFailed(Exception):
+    """The plant database refused or could not complete a setup write (502). Nothing was changed."""
+
+    status = 502

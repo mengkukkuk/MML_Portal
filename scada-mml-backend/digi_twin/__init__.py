@@ -10,7 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
 from . import ddl, pool
-from .errors import Conflict, Invalid, NotFound
+from .errors import Conflict, Invalid, NotFound, WriteFailed
 from .images import ImageError
 
 logger = logging.getLogger("mml-api.digi_twin")
@@ -29,6 +29,7 @@ def register(app: FastAPI) -> None:
     app.add_exception_handler(NotFound, _handler(404))
     app.add_exception_handler(Conflict, _handler(409))
     app.add_exception_handler(Invalid, _handler(422))
+    app.add_exception_handler(WriteFailed, _handler(502))
     app.add_exception_handler(ImageError, _handler(422))  # carries its own status
 
 

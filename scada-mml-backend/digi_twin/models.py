@@ -198,6 +198,38 @@ class ParamValuesIn(_Strict):
     values: dict[Code, float] = Field(min_length=1, max_length=100)
 
 
+def _db_name(v: str) -> str:
+    """A table or column name as the plant database spells it. Whether it exists is checked
+    against the live schema listing, so this only refuses what can never be a name."""
+    if not v or len(v) > 63 or any(ord(c) < 32 for c in v):
+        raise ValueError("must be 1-63 characters with no control characters")
+    return v
+
+
+class SetupTargetIn(_Strict):
+    """Which row of which plant table mirrors a camera's parameter values."""
+    datasource_id: int = Field(gt=0)
+    table_name: str
+    key_col: str
+    key_val: str = Field(min_length=1, max_length=200)
+    param_columns: dict[Code, str] = Field(default_factory=dict, max_length=100)
+    sku_col: str | None = None
+    recipe_id_col: str | None = None
+    recipe_label_col: str | None = None
+
+    @field_validator("table_name", "key_col", "sku_col", "recipe_id_col", "recipe_label_col")
+    @classmethod
+    def _names(cls, v):
+        return None if v is None else _db_name(v)
+
+    @field_validator("param_columns")
+    @classmethod
+    def _column_names(cls, v: dict[str, str]) -> dict[str, str]:
+        for col in v.values():
+            _db_name(col)
+        return v
+
+
 class _Doc(_Strict):
     doc: dict[str, Any]
 

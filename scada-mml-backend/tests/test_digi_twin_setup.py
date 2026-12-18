@@ -128,3 +128,99 @@ def test_step_error_names_key_and_step(clean_db):
         with pytest.raises(Invalid) as e:
             skus.apply_values(c, dev["id"], "S1", {"min_score": 91.0}, "a")
     assert "min_score" in str(e.value) and "5" in str(e.value)
+
+
+# --- setup target storage ----------------------------------------------------
+from pydantic import ValidationError  # noqa: E402
+
+from conftest_digi_twin import conn  # noqa: E402,F401
+from digi_twin import devices, models, setup_targets  # noqa: E402
+
+
+def _spec(**over):
+    spec = dict(datasource_id=3, table_name="recipe_cfg", key_col="id", key_val="7",
+                param_columns={"min_score": "min_score"}, sku_col=None,
+                recipe_id_col=None, recipe_label_col=None)
+    spec.update(over)
+    return spec
+
+
+def test_target_model_accepts_names_the_database_really_has():
+    t = models.SetupTargetIn(**_spec(table_name="Recipe Cfg (copy)",
+                                     param_columns={"min_score": "ค่า score"}, sku_col="SKU code"))
+    assert t.table_name == "Recipe Cfg (copy)"
+    assert t.param_columns["min_score"] == "ค่า score"
+
+
+@pytest.mark.parametrize("over", [
+    {"table_name": ""},
+    {"table_name": "x" * 64},
+    {"table_name": "a\x00b"},
+    {"key_col": ""},
+    {"sku_col": "bad\x07col"},
+    {"datasource_id": 0},
+    {"datasource_id": -2},
+    {"key_val": ""},
+    {"key_val": "k" * 201},
+    {"param_columns": {"bad key": "c"}},
+    {"param_columns": {"min_score": ""}},
+])
+def test_target_model_rejects(over):
+    with pytest.raises(ValidationError):
+        models.SetupTargetIn(**_spec(**over))
+
+
+def test_target_model_forbids_unknown_fields():
+    with pytest.raises(ValidationError):
+        models.SetupTargetIn(**_spec(values={"min_score": 5}))
+
+
+def test_put_then_get_round_trips(conn):
+    dev, _ = make_device(conn, "ST-01")
+    assert setup_targets.get_target(conn, dev["id"]) is None
+    saved = setup_targets.put_target(conn, dev["id"], _spec(sku_col="sku"), "admin")
+    got = setup_targets.get_target(conn, dev["id"])
+    assert got["datasource_id"] == 3 and got["table_name"] == "recipe_cfg"
+    assert got["param_columns"] == {"min_score": "min_score"}
+    assert got["sku_col"] == "sku" and got["updated_by"] == "admin"
+    assert saved["key_val"] == "7"
+
+
+def test_second_put_replaces_the_first(conn):
+    dev, _ = make_device(conn, "ST-01")
+    setup_targets.put_target(conn, dev["id"], _spec(), "a")
+    setup_targets.put_target(conn, dev["id"], _spec(table_name="other", key_val="9"), "b")
+    assert conn.execute("SELECT count(*) AS n FROM setup_targets").fetchone()["n"] == 1
+    got = setup_targets.get_target(conn, dev["id"])
+    assert (got["table_name"], got["key_val"], got["updated_by"]) == ("other", "9", "b")
+
+
+def test_delete_target_is_idempotent(conn):
+    dev, _ = make_device(conn, "ST-01")
+    setup_targets.put_target(conn, dev["id"], _spec(), "a")
+    setup_targets.delete_target(conn, dev["id"])
+    setup_targets.delete_target(conn, dev["id"])
+    assert setup_targets.get_target(conn, dev["id"]) is None
+
+
+def test_write_log_is_newest_first_and_capped(conn):
+    dev, _ = make_device(conn, "ST-01")
+    t = setup_targets.put_target(conn, dev["id"], _spec(), "a")
+    for i in range(12):
+        setup_targets.log_write(conn, dev["id"], user="admin", target=t, sku="S1",
+                                old={"min_score": i}, new={"min_score": i + 1}, ok=i % 2 == 0,
+                                message=f"run {i}")
+    rows = setup_targets.list_writes(conn, dev["id"], limit=10)
+    assert len(rows) == 10
+    assert [r["message"] for r in rows][:2] == ["run 11", "run 10"]
+    assert rows[0]["new_values"] == {"min_score": 12} and rows[0]["ok"] is False
+    assert rows[0]["table_name"] == "recipe_cfg" and rows[0]["username"] == "admin"
+
+
+def test_deleting_the_device_removes_target_and_log(conn):
+    dev, _ = make_device(conn, "ST-01")
+    t = setup_targets.put_target(conn, dev["id"], _spec(), "a")
+    setup_targets.log_write(conn, dev["id"], user="a", target=t, sku=None, old={}, new={}, ok=True, message="")
+    devices.delete_device(conn, "ST-01")
+    assert conn.execute("SELECT count(*) AS n FROM setup_targets").fetchone()["n"] == 0
+    assert conn.execute("SELECT count(*) AS n FROM setup_writes").fetchone()["n"] == 0
