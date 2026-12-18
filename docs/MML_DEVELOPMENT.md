@@ -1171,9 +1171,34 @@ Module reference: `docs/CLAUDE.md` → "Digital twin". Data lives in the `digi_t
 | POST | `/devices/{code}/parameters/reset?sku=` | "Reset Defaults" |
 | POST / PUT / DELETE | `/lines/{line}/layouts`, `/layouts/{id}` | PUT needs `{revision, doc, name?}`; stale revision → 409 |
 
+**3D scene document** (`twin_layouts.doc`, validated on write by `digi_twin/layout_doc.py`; a bad scene is a 422 that
+names the object). `{version: 1, units: "m", grid: 0.5, objects: [...]}`, at most 500 objects, Y is up, 1 unit = 1 m,
+speed in m/s. An object is `{id, type: conveyor|machine|camera|product, label, position:[x,y,z], rotY (deg),
+size:[length,height,width], color?, device_code?, options}`. Options: `speed {mode: fixed|binding|inherit, value, binding?,
+expr?, max?}` (`inherit` is for products and follows their conveyor), `runBinding` (a conveyor's run flag, 0 = stopped),
+`statusBinding` (a machine/camera beacon, above 0 = OK), `conveyorId` (the belt a product rides). A binding is the
+Monitor's shape `{datasource_id, table, value_col, filter_col, filter_val, ts_col}` and is read through the same
+`/schema/latest/batch` the Monitor uses.
+
+**Speed rule.** A bound speed whose reading is missing, null, not a number, has no timestamp or is older than three poll
+intervals is *no data*: the belt stops and is drawn amber with a "NO DATA" tag. It never falls back to the fixed value.
+The result is clamped to `0..max` (default 10 m/s). Hence a speed binding must name a timestamp column.
+
+**`reading_key`.** `device_readings.reading_key` is `<device code>.<tag>` (e.g. `CV-01.speed`), filled on insert, so one
+filter column selects one long-format reading. To bind a scene object to device readings, an admin saves a connection
+(Settings → Connections) to the twin database with schema `digi_twin`; the scene editor's "Connect data column" then offers
+`device_readings` → `value_num`, filter `reading_key`, timestamp `ts`. The starter scene leaves `datasource_id` empty
+(follow the header selection).
+
+**Editor.** `/digital-twin` → "Edit scene" (admin): the Monitor's editor workspace around a 3D canvas. Drag a symbol tile
+onto the floor (or click it), drag objects on the floor (orbit is held still), arrow keys nudge, `R` rotates, `Delete`
+removes, Undo/Redo, Save with the loaded `revision`; a lost race (409) keeps the draft and offers a reload.
+
 Try it without hardware: `python -m digi_twin.simulate_device seed --keys-file digi_twin_keys.json`, then
 `python -m digi_twin.simulate_device run --url http://127.0.0.1:8088 --keys-file digi_twin_keys.json`
-(the keys file holds device secrets — it is git-ignored).
+(the keys file holds device secrets — it is git-ignored). The simulator's starter scene has two belts bound to
+`CV-01.speed` / `CV-02.speed`, an oven, four cameras and products riding `conv-1`; every simulated conveyor posts a `speed`
+reading (0.6–1.6 m/s).
 
 ### 7.20 Errors
 
