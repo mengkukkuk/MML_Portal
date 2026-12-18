@@ -2,7 +2,7 @@ import StationPanel from './StationPanel'
 import TwinScene from './TwinScene'
 import styles from './DigitalTwin.module.css'
 
-const STATE_TEXT = { nodata: 'No data', stopped: 'Stopped', live: 'Live', fixed: 'Fixed' }
+const STATE_TEXT = { nodata: 'No data', stopped: 'Stopped', live: 'Live', retained: 'Last known', fixed: 'Fixed' }
 
 /** The selected object's live facts, floated over the scene. */
 function ObjectPanel({ obj, device, speed, onClose }) {

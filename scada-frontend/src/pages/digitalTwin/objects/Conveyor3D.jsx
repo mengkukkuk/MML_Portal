@@ -36,7 +36,9 @@ export default function Conveyor3D({ obj, speed, selected, animate, onSelect, on
 
   const state = speed?.state
   const tint = STATE_TINT[state]
-  const detail = state === 'nodata' ? 'NO DATA' : state === 'stopped' ? 'STOPPED' : `${(speed?.mps ?? 0).toFixed(2)} m/s`
+  const value = `${(speed?.mps ?? 0).toFixed(2)} m/s`
+  const detail = state === 'nodata' ? 'NO DATA' : state === 'stopped' ? 'STOPPED'
+    : state === 'retained' ? `${value} (last known)` : value
 
   return (
     <group position={obj.position} rotation-y={toRad(obj.rotY)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>

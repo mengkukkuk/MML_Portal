@@ -31,15 +31,31 @@ test('the expression scales the reading', () => {
   assert.equal(run(o, sceneOf(o), [reading(b, 25)]).mps, 2.5)
 })
 
-test('a missing, null, NaN or stale reading is no-data, never the fixed value', () => {
+test('a missing, null, NaN or untimestamped reading is no-data, never the fixed value', () => {
   const b = B('CV-01.speed')
   const o = belt({ mode: 'binding', value: 0.9, binding: b })
   const nodata = { mps: 0, state: 'nodata' }
   assert.deepEqual(run(o, sceneOf(o), []), nodata)
   assert.deepEqual(run(o, sceneOf(o), [reading(b, null)]), nodata)
   assert.deepEqual(run(o, sceneOf(o), [reading(b, Number.NaN)]), nodata)
-  assert.deepEqual(run(o, sceneOf(o), [reading(b, 2, NOW - STALE - 1)]), nodata)
   assert.deepEqual(run(o, sceneOf(o), [reading(b, 2, null)]), nodata)
+})
+
+test('bound speeds use the latest row regardless of age unless the timeout is enabled', () => {
+  const b = B('conveyor', { filter_col: 'tag' })
+  const speed = { mode: 'binding', binding: b, max: 20 }
+  const old = [reading(b, 20, NOW - 168000)]
+  for (const spec of [speed, { ...speed, useLatest: true }]) {
+    const o = belt(spec)
+    const product = { type: 'product', options: { conveyorId: o.id, speed: { mode: 'inherit' } } }
+    const scene = sceneOf(o, product)
+    assert.deepEqual(run(o, scene, old), { mps: 20, state: 'retained' })
+    assert.deepEqual(run(product, scene, old), run(o, scene, old))
+    assert.equal(run(o, scene, [reading(b, 0)]).mps, 0)
+  }
+  const timed = belt({ ...speed, useLatest: false })
+  assert.deepEqual(run(timed, sceneOf(timed), old), { mps: 0, state: 'nodata' })
+  assert.equal(run(timed, sceneOf(timed), [reading(b, 20)]).mps, 20)
 })
 
 test('a reading exactly at the stale limit is still live', () => {

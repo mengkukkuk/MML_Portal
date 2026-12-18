@@ -6,7 +6,7 @@ import useTwinReadings from './useTwinReadings'
 /**
  * Everything the scene draws from live data: each belt/product's resolved speed
  * and each machine/camera's beacon tone. `now` ticks once a second so a reading that
- * stops arriving turns to "no data" without waiting for the next poll to say so.
+ * stops arriving is marked as retained or unavailable between polls.
  * A reading is stale after three poll intervals.
  */
 export default function useTwinLive({ scene, devices = [], intervalMs = 2000, enabled = true }) {
