@@ -100,3 +100,29 @@ export async function fetchImageBlobUrl(url) {
   const { data } = await apiClient.get(url, { responseType: 'blob' })
   return URL.createObjectURL(data)
 }
+
+// --- Engineering setup: parameter values of one camera for one SKU
+/** Definitions plus the value in force for `sku` (the line's active SKU when omitted). */
+export async function fetchParameters(code, sku) {
+  const { data } = await apiClient.get(`/digital-twin/devices/${encodeURIComponent(code)}/parameters`, {
+    params: { sku: sku ?? undefined },
+  })
+  return data // { device, sku, config_version, parameters: [{ key, label, unit, min_value, max_value, step_value, default_value, value, overridden }] }
+}
+
+/** Admin. 409 when `expectedVersion` is no longer the camera's config version. */
+export async function applyParameters(code, { sku, values, expectedVersion }) {
+  const { data } = await apiClient.put(`/digital-twin/devices/${encodeURIComponent(code)}/parameters`, {
+    sku, values, expected_version: expectedVersion ?? undefined,
+  })
+  return data // { config_version }
+}
+
+/** Admin: back to the definitions' defaults for one SKU. */
+export async function resetParameters(code, { sku, expectedVersion }) {
+  const { data } = await apiClient.post(
+    `/digital-twin/devices/${encodeURIComponent(code)}/parameters/reset`, null,
+    { params: { sku, expected_version: expectedVersion ?? undefined } },
+  )
+  return data // { config_version }
+}
