@@ -62,3 +62,11 @@
 .warn { color: var(--warn); }
 
 .empty { padding: var(--space-4); color: var(--fg-muted); }
+
+/* The editor workspace takes the rest of the page, like the Monitor's. */
+.editorHost {
+  flex: 1 1 0 !important;
+  display: flex;
+  flex-direction: column;
+  min-height: 360px;
+}

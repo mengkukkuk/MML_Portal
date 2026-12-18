@@ -1,9 +1,35 @@
-import { Canvas } from '@react-three/fiber'
+import { useEffect, useRef } from 'react'
+import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
+import { Plane, Raycaster, Vector2, Vector3 } from 'three'
 import Camera3D from './objects/Camera3D'
 import Conveyor3D from './objects/Conveyor3D'
 import Machine3D from './objects/Machine3D'
 import Product3D from './objects/Product3D'
+
+const FLOOR = new Plane(new Vector3(0, 1, 0), 0)
+
+/**
+ * Lets code outside the canvas ask "where on the floor is this screen point?":
+ * `probeRef.current(clientX, clientY)` -> [x, z] in metres, or null when the ray misses
+ * the floor (above the horizon). Editing uses it for drag-and-drop and dragging.
+ */
+function FloorProbe({ probeRef }) {
+  const { camera, gl } = useThree()
+  useEffect(() => {
+    const ray = new Raycaster()
+    const ndc = new Vector2()
+    const hit = new Vector3()
+    probeRef.current = (clientX, clientY) => {
+      const r = gl.domElement.getBoundingClientRect()
+      ndc.set(((clientX - r.left) / r.width) * 2 - 1, -(((clientY - r.top) / r.height) * 2 - 1))
+      ray.setFromCamera(ndc, camera)
+      return ray.ray.intersectPlane(FLOOR, hit) ? [hit.x, hit.z] : null
+    }
+    return () => { probeRef.current = null }
+  }, [camera, gl, probeRef])
+  return null
+}
 
 /**
  * The 3D scene: floor, lights, orbit camera and the scene's objects.
@@ -11,15 +37,24 @@ import Product3D from './objects/Product3D'
  * `speeds` / `tones` are Map<objectId, ...> resolved by useTwinLive; this component
  * only draws them. `animate` false freezes products at their stored position (the
  * editor, so a moving product cannot slip out from under the cursor). `children`
- * are extra scene nodes (the editor's drag plane).
+ * are extra scene nodes. `probeRef` receives the floor probe (see FloorProbe).
+ * A press on an object (`onObjectDown`) stops the orbit camera at once, so dragging
+ * an object never also swings the view; `controlsEnabled` brings it back.
  */
 export default function TwinScene({
   scene, speeds, tones, selectedId, onSelect, onObjectDown, animate = true,
-  controlsEnabled = true, children,
+  controlsEnabled = true, probeRef, children,
 }) {
+  const controls = useRef(null)
+  const down = onObjectDown && ((o, e) => {
+    // Orbit's own pointerdown has already run (the canvas sees it before the
+    // scene does); switching it off here stops it rotating on the moves that follow.
+    if (controls.current) controls.current.enabled = false
+    onObjectDown(o, e)
+  })
   const byId = new Map(scene.objects.map((o) => [o.id, o]))
   const common = (o) => ({
-    obj: o, selected: o.id === selectedId, onSelect, onObjectDown, animate,
+    obj: o, selected: o.id === selectedId, onSelect, onObjectDown: down, animate,
   })
   return (
     <Canvas
@@ -31,7 +66,7 @@ export default function TwinScene({
       <ambientLight intensity={0.7} />
       <directionalLight position={[8, 14, 6]} intensity={1.2} />
       <gridHelper args={[60, 120, '#2c3d62', '#1a2640']} />
-      <OrbitControls makeDefault enabled={controlsEnabled} maxPolarAngle={Math.PI / 2.05} />
+      <OrbitControls ref={controls} makeDefault enabled={controlsEnabled} maxPolarAngle={Math.PI / 2.05} />
       {scene.objects.map((o) => {
         if (o.type === 'conveyor') return <Conveyor3D key={o.id} {...common(o)} speed={speeds.get(o.id)} />
         if (o.type === 'machine') return <Machine3D key={o.id} {...common(o)} tone={tones.get(o.id)} />
@@ -45,6 +80,7 @@ export default function TwinScene({
           />
         )
       })}
+      {probeRef && <FloorProbe probeRef={probeRef} />}
       {children}
     </Canvas>
   )

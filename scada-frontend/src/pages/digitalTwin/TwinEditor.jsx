@@ -1,0 +1,268 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import Button from '@mui/material/Button'
+import Dialog from '@mui/material/Dialog'
+import DialogActions from '@mui/material/DialogActions'
+import DialogContent from '@mui/material/DialogContent'
+import DialogContentText from '@mui/material/DialogContentText'
+import DialogTitle from '@mui/material/DialogTitle'
+import MimicCommandBar from '../monitor/MimicCommandBar'
+import EditorShell from '../monitor/view/EditorShell'
+import useEditorChrome from '../monitor/hooks/useEditorChrome'
+import { UnsavedChangesDialog } from '../monitor/EditorDialogs'
+import { nudgeObject } from './editing'
+import TwinBindingDialog from './TwinBindingDialog'
+import TwinInspector from './TwinInspector'
+import TwinPalette, { DRAG_TYPE } from './TwinPalette'
+import TwinScene from './TwinScene'
+import {
+  addObject, moveObject, newObject, patchObject, removeObject, rotateObject, snapPoint,
+} from './twinDoc'
+import styles from './TwinEditor.module.css'
+
+const ARROWS = {
+  ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
+}
+
+/** Where on an object the binding being edited is stored. */
+function bindingTarget(obj, field) {
+  return field === 'speed' ? obj.options.speed?.binding : obj.options[field]
+}
+
+function withBinding(obj, field, binding) {
+  if (field === 'speed') {
+    return { options: { speed: { ...obj.options.speed, binding: binding ?? undefined } } }
+  }
+  return { options: { [field]: binding ?? undefined } }
+}
+
+/**
+ * Edit mode of the 3D line: the Monitor's editor workspace (rails, command bar,
+ * undo/redo, save with revision) around a 3D scene. Objects drag on the floor, symbols
+ * drop in from the palette, everything else is set in the inspector.
+ *
+ * `doc` is useTwinDocument's result. A save that loses the revision race (409) opens a
+ * dialog and keeps the draft; leaving with unsaved changes asks first.
+ */
+export default function TwinEditor({
+  doc, devices, selectedId, onSelect, speeds, tones, head, conflictOpen, onConflictClose, onExit,
+}) {
+  const chrome = useEditorChrome()
+  const stageRef = useRef(null)
+  const probeRef = useRef(null)
+  const dragRef = useRef(null)
+  const [dragging, setDragging] = useState(false)
+  const [dropActive, setDropActive] = useState(false)
+  const [binding, setBinding] = useState(null) // { id, field, binding }
+  const [leaveOpen, setLeaveOpen] = useState(false)
+  const [resetOpen, setResetOpen] = useState(false)
+  const dragEndedAt = useRef(0)
+  const {
+    scene, saving, dirty, preview, beginGesture, endGesture, abortGesture,
+  } = doc
+  const selected = scene.objects.find((o) => o.id === selectedId) ?? null
+  const busy = saving || !!binding
+
+  // The click that ends a drag can land beside the object once it snaps; it must not deselect it.
+  const select = useCallback((id) => {
+    if (id === null && Date.now() - dragEndedAt.current < 150) return
+    onSelect(id)
+    if (id) chrome.revealInspector()
+  }, [onSelect, chrome])
+
+  const edit = useCallback((fn) => doc.commit((s) => fn(s)), [doc])
+
+  const addAt = useCallback((type, point) => {
+    const [x, z] = snapPoint(point)
+    const obj = newObject(type, [x, z], scene)
+    edit((s) => addObject(s, obj))
+    onSelect(obj.id)
+    chrome.revealInspector()
+  }, [scene, edit, onSelect, chrome])
+
+  const centre = () => {
+    const r = stageRef.current?.querySelector('canvas')?.getBoundingClientRect()
+    return r ? probeRef.current?.(r.left + r.width / 2, r.top + r.height / 2) : null
+  }
+
+  // --- dragging an object on the floor ---------------------------------------
+  const onObjectDown = useCallback((obj, e) => {
+    e.stopPropagation()
+    if (busy) return
+    const start = probeRef.current?.(e.nativeEvent.clientX, e.nativeEvent.clientY)
+    if (!start) return
+    select(obj.id)
+    beginGesture()
+    dragRef.current = { id: obj.id, dx: obj.position[0] - start[0], dz: obj.position[2] - start[1] }
+    setDragging(true)
+  }, [busy, beginGesture, select])
+
+  useEffect(() => {
+    if (!dragging) return undefined
+    const move = (e) => {
+      const d = dragRef.current
+      const p = probeRef.current?.(e.clientX, e.clientY)
+      if (!d || !p) return
+      preview((s) => moveObject(s, d.id, [p[0] + d.dx, p[1] + d.dz]))
+    }
+    const stop = (abort) => {
+      dragRef.current = null
+      if (abort) abortGesture(); else endGesture()
+      dragEndedAt.current = Date.now()
+      setDragging(false)
+    }
+    const up = () => stop(false)
+    const key = (e) => { if (e.key === 'Escape') stop(true) }
+    window.addEventListener('pointermove', move)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', up)
+    window.addEventListener('keydown', key)
+    return () => {
+      window.removeEventListener('pointermove', move)
+      window.removeEventListener('pointerup', up)
+      window.removeEventListener('pointercancel', up)
+      window.removeEventListener('keydown', key)
+    }
+  }, [dragging, preview, endGesture, abortGesture])
+
+  // --- keyboard ---------------------------------------------------------------
+  useEffect(() => {
+    const onKey = (e) => {
+      const el = e.target
+      if (busy || dragging || e.ctrlKey || e.metaKey || e.altKey) return
+      if (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) return
+      if (!selected) return
+      if (e.key === 'Delete' || e.key === 'Backspace') {
+        e.preventDefault(); edit((s) => removeObject(s, selected.id)); onSelect(null)
+      } else if (e.key === 'r' || e.key === 'R') {
+        e.preventDefault(); edit((s) => rotateObject(s, selected.id))
+      } else if (ARROWS[e.key]) {
+        e.preventDefault()
+        const [dx, dz] = ARROWS[e.key]
+        edit((s) => nudgeObject(s, selected.id, dx, dz))
+      }
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [busy, dragging, selected, edit, onSelect])
+
+  // --- leaving and saving -----------------------------------------------------
+  useEffect(() => {
+    if (!dirty) return undefined
+    const warn = (e) => { e.preventDefault(); e.returnValue = '' }
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
+  const requestCancel = () => (dirty ? setLeaveOpen(true) : onExit())
+  const discard = () => { setLeaveOpen(false); doc.cancel(); onExit(); doc.reload() }
+
+  const patch = (p) => selected && edit((s) => patchObject(s, selected.id, p))
+  const saveBinding = (b) => {
+    const obj = scene.objects.find((o) => o.id === binding.id)
+    if (obj) edit((s) => patchObject(s, obj.id, withBinding(obj, binding.field, b)))
+    setBinding(null)
+  }
+  const bindingObj = binding && scene.objects.find((o) => o.id === binding.id)
+
+  return (
+    <>
+      <EditorShell
+        stageRef={stageRef}
+        saving={saving}
+        chrome={chrome}
+        paletteTitle="Symbols"
+        inspectorTitle="Inspector"
+        head={head}
+        palette={(
+          <TwinPalette
+            disabled={busy}
+            onAddAtCentre={(type) => addAt(type, centre() ?? [0, 0])}
+          />
+        )}
+        canvas={(
+          <div
+            className={`${styles.editCanvas} ${dropActive ? styles.dropActive : ''}`}
+            onDragOver={(e) => {
+              if (!e.dataTransfer.types.includes(DRAG_TYPE)) return
+              e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropActive(true)
+            }}
+            onDragLeave={() => setDropActive(false)}
+            onDrop={(e) => {
+              setDropActive(false)
+              const type = e.dataTransfer.getData(DRAG_TYPE)
+              if (!type || busy) return
+              e.preventDefault()
+              addAt(type, probeRef.current?.(e.clientX, e.clientY) ?? [0, 0])
+            }}
+          >
+            <TwinScene
+              scene={scene}
+              speeds={speeds}
+              tones={tones}
+              selectedId={selectedId}
+              onSelect={select}
+              onObjectDown={onObjectDown}
+              animate={false}
+              controlsEnabled={!dragging}
+              probeRef={probeRef}
+            />
+          </div>
+        )}
+        commandBar={(
+          <MimicCommandBar
+            canUndo={doc.session.past.length > 0}
+            canRedo={doc.session.future.length > 0}
+            hasSelection={!!selected}
+            canRotate={!!selected}
+            dirty={dirty}
+            saving={saving}
+            onUndo={doc.undo}
+            onRedo={doc.redo}
+            onRotate={() => selected && edit((s) => rotateObject(s, selected.id))}
+            onDelete={() => { if (selected) { edit((s) => removeObject(s, selected.id)); onSelect(null) } }}
+            onReset={() => (dirty ? setResetOpen(true) : null)}
+            onCancel={requestCancel}
+            onSave={doc.save}
+          />
+        )}
+        inspector={(
+          <TwinInspector
+            obj={selected}
+            devices={devices}
+            onPatch={patch}
+            onConnect={(field, current) => selected && setBinding({ id: selected.id, field, binding: current ?? null })}
+          />
+        )}
+      />
+
+      <TwinBindingDialog
+        open={!!binding && !!bindingObj}
+        binding={binding?.binding ?? null}
+        title={binding?.field === 'speed' ? `Speed of ${bindingObj?.label ?? ''}` : `Data column for ${bindingObj?.label ?? ''}`}
+        requireTs={binding?.field === 'speed'}
+        onClose={() => setBinding(null)}
+        onSave={saveBinding}
+      />
+
+      <UnsavedChangesDialog
+        open={resetOpen}
+        onStay={() => setResetOpen(false)}
+        onDiscard={() => { setResetOpen(false); doc.cancel(); onSelect(null) }}
+      />
+      <UnsavedChangesDialog open={leaveOpen} onStay={() => setLeaveOpen(false)} onDiscard={discard} />
+
+      <Dialog open={conflictOpen} onClose={onConflictClose}>
+        <DialogTitle>Scene changed on the server</DialogTitle>
+        <DialogContent>
+          <DialogContentText>
+            Another administrator saved a newer version of this scene. Your draft is intact and has not been overwritten.
+          </DialogContentText>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onConflictClose}>Keep editing</Button>
+          <Button variant="contained" onClick={() => { onConflictClose(); doc.reload() }}>Reload server version</Button>
+        </DialogActions>
+      </Dialog>
+    </>
+  )
+}
