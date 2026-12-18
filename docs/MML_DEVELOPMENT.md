@@ -1238,7 +1238,7 @@ value, and a column for each parameter (optionally the SKU code, recipe id, reci
 here first, shows a **preview** ("recipe_cfg · where id = 7 · min_score: 90 → 92") and writes only after the person confirms
 it; Apply and saving never write by themselves. Guards: admin only; one `UPDATE` of one row — never INSERT, DELETE or DDL; the
 data source must be a saved one (never missing/0/negative) and never the portal's own database (`config.APP_DB_*`, host
-`localhost`/`127.0.0.1`/`::1` treated alike); the table must not be in `db.tables.SENSITIVE_TABLES`; every table and column
+`localhost`/`127.0.0.1`/`::1` treated alike); the table must not be in `db.tables.SENSITIVE_TABLES`, and a schema that holds `datasources`, `dashboard_panels` and `mimic_layouts` is the portal's own database under whatever host name it was registered; every table and column
 name must exist in the live `information_schema` listing and is composed with `psycopg.sql.Identifier`, values are bound;
 columns for parameters must be numeric, SKU/label text, the key column is never written; the key must match **exactly one
 row** (counted first, then `SELECT … FOR UPDATE` and the `UPDATE` rowcount) or everything is rolled back and nothing

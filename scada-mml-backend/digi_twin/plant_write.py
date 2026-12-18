@@ -29,6 +29,9 @@ _INT_TYPES = ("smallint", "integer", "bigint")
 _NUMERIC_TYPES = _INT_TYPES + ("real", "double precision", "numeric")
 _TEXT_TYPES = ("text", "character varying", "character")
 _LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1"}
+# Tables only the portal's own database has. host/port/name cannot know every alias of this machine
+# (LAN address, host name), so a schema that holds all of these is treated as the portal's database.
+_APP_SIGNATURE = {"datasources", "dashboard_panels", "mimic_layouts"}
 
 
 # --- guards ------------------------------------------------------------------
@@ -109,7 +112,10 @@ def _tables(conn, schema: str) -> list[str]:
         (schema,),
     ).fetchall()
     bad = _sensitive()
-    return [r["table_name"] for r in rows if r["table_name"].lower() not in bad]
+    names = [r["table_name"] for r in rows]
+    if _APP_SIGNATURE <= {n.lower() for n in names}:
+        raise Invalid("This data source is the portal's own database")
+    return [n for n in names if n.lower() not in bad]
 
 
 def _columns(conn, schema: str, table: str) -> dict[str, str]:

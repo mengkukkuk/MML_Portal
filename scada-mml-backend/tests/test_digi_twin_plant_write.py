@@ -299,3 +299,28 @@ def test_list_tables_and_columns(plant):
     assert cols["min_score"]["numeric"] and not cols["label"]["numeric"]
     with pytest.raises(Invalid, match="Unknown table"):
         plant_write.list_columns(5, "nope")
+
+
+def test_a_database_that_looks_like_the_portals_own_is_refused_under_any_host_name(plant):
+    """The host/port/name comparison cannot know every alias of this machine (LAN IP, host name),
+    so the schema is checked too: the portal's own tables mean the portal's own database."""
+    for name in ("datasources", "dashboard_panels", "mimic_layouts"):
+        plant.table(name, cols={"id": "integer"}, rows=[])
+    plant.table("recipe_cfg")
+    with pytest.raises(Invalid, match="portal's own database"):
+        plant_write.list_tables(5)
+    with pytest.raises(Invalid, match="portal's own database"):
+        plant_write.list_columns(5, "recipe_cfg")
+    with pytest.raises(Invalid, match="portal's own database"):
+        _run()
+    with pytest.raises(Invalid, match="portal's own database"):
+        plant_write.preview(_target(), values={"min_score": 1, "max_px": 1}, sku=None, recipe=None)
+    assert float({r["id"]: r for r in plant.rows()}[7]["min_score"]) == 80  # untouched
+
+
+def test_one_or_two_app_like_table_names_do_not_make_a_plant_look_like_the_portal(plant):
+    plant.table("users", cols={"id": "integer"}, rows=[])
+    plant.table("datasources", cols={"id": "integer"}, rows=[])
+    plant.table()
+    assert "recipe_cfg" in plant_write.list_tables(5)
+    _run()
