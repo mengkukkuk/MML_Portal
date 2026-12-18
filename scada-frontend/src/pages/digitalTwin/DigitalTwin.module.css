@@ -48,6 +48,13 @@
   overflow: hidden;
   background: var(--bg-app);
 }
+.backgroundToggle {
+  position: absolute; top: var(--space-3); left: var(--space-3);
+  display: flex; align-items: center; gap: var(--space-2);
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-elev); color: var(--fg); font-size: 12px; cursor: pointer;
+}
+.backgroundToggle input { margin: 0; accent-color: var(--accent); cursor: pointer; }
 .stage canvas { display: block; }
 
 .panel {

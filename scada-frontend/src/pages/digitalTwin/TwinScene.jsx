@@ -1,4 +1,5 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import styles from './DigitalTwin.module.css'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Plane, Raycaster, Vector2, Vector3 } from 'three'
@@ -45,6 +46,22 @@ export default function TwinScene({
   scene, speeds, tones, selectedId, onSelect, onObjectDown, animate = true,
   controlsEnabled = true, probeRef, children,
 }) {
+  const [white, setWhite] = useState(() => {
+    try {
+      return localStorage.getItem('digitalTwin.whiteBackground') === 'true'
+    } catch {
+      return false
+    }
+  })
+  function changeBackground(event) {
+    const checked = event.target.checked
+    setWhite(checked)
+    try {
+      localStorage.setItem('digitalTwin.whiteBackground', String(checked))
+    } catch {
+      // The toggle still works when browser storage is disabled.
+    }
+  }
   const controls = useRef(null)
   const enabledRef = useRef(controlsEnabled)
   enabledRef.current = controlsEnabled
@@ -64,31 +81,37 @@ export default function TwinScene({
     obj: o, selected: o.id === selectedId, onSelect, onObjectDown: down, animate,
   })
   return (
-    <Canvas
-      camera={{ position: [9, 9, 13], fov: 45 }}
-      dpr={[1, 2]}
-      onPointerMissed={() => onSelect?.(null)}
-    >
-      <color attach="background" args={['#0b1220']} />
-      <ambientLight intensity={0.7} />
-      <directionalLight position={[8, 14, 6]} intensity={1.2} />
-      <gridHelper args={[60, 120, '#2c3d62', '#1a2640']} />
-      <OrbitControls ref={controls} makeDefault enabled={controlsEnabled} maxPolarAngle={Math.PI / 2.05} />
-      {scene.objects.map((o) => {
-        if (o.type === 'conveyor') return <Conveyor3D key={o.id} {...common(o)} speed={speeds.get(o.id)} />
-        if (o.type === 'machine') return <Machine3D key={o.id} {...common(o)} tone={tones.get(o.id)} />
-        if (o.type === 'camera') return <Camera3D key={o.id} {...common(o)} tone={tones.get(o.id)} />
-        return (
-          <Product3D
-            key={o.id}
-            {...common(o)}
-            belt={byId.get(o.options?.conveyorId) ?? null}
-            speed={speeds.get(o.id)}
-          />
-        )
-      })}
-      {probeRef && <FloorProbe probeRef={probeRef} />}
-      {children}
-    </Canvas>
+    <>
+      <Canvas
+        camera={{ position: [9, 9, 13], fov: 45 }}
+        dpr={[1, 2]}
+        onPointerMissed={() => onSelect?.(null)}
+      >
+        <color attach="background" args={[white ? '#ffffff' : '#0b1220']} />
+        <ambientLight intensity={0.7} />
+        <directionalLight position={[8, 14, 6]} intensity={1.2} />
+        <gridHelper args={white ? [60, 120, '#9baabd', '#dce3eb'] : [60, 120, '#2c3d62', '#1a2640']} />
+        <OrbitControls ref={controls} makeDefault enabled={controlsEnabled} maxPolarAngle={Math.PI / 2.05} />
+        {scene.objects.map((o) => {
+          if (o.type === 'conveyor') return <Conveyor3D key={o.id} {...common(o)} speed={speeds.get(o.id)} />
+          if (o.type === 'machine') return <Machine3D key={o.id} {...common(o)} tone={tones.get(o.id)} />
+          if (o.type === 'camera') return <Camera3D key={o.id} {...common(o)} tone={tones.get(o.id)} />
+          return (
+            <Product3D
+              key={o.id}
+              {...common(o)}
+              belt={byId.get(o.options?.conveyorId) ?? null}
+              speed={speeds.get(o.id)}
+            />
+          )
+        })}
+        {probeRef && <FloorProbe probeRef={probeRef} />}
+        {children}
+      </Canvas>
+      <label className={styles.backgroundToggle} data-twin-background={white ? 'white' : 'dark'}>
+        <input type="checkbox" checked={white} onChange={changeBackground} />
+        White background
+      </label>
+    </>
   )
 }

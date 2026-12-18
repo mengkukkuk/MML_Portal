@@ -1,3 +1,5 @@
+import { VARIANTS } from '../twinDoc'
+import { SymbolModel } from './SymbolModel'
 import { useEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { advance } from '../motion'
@@ -37,11 +39,17 @@ export default function Product3D({ obj, belt, speed, selected, animate, onSelec
       rotation-y={toRad(belt ? belt.rotY : obj.rotY)}
       {...pointerHandlers({ obj, onSelect, onObjectDown })}
     >
-      <mesh>
-        <boxGeometry args={[w, h, d]} />
-        <meshStandardMaterial color={obj.color ?? '#2e9d5b'} />
-        <SelectionEdges selected={selected} />
-      </mesh>
+      {VARIANTS.some(v => v.type === obj.type && v.key === obj.options?.variant) ? (
+        <SymbolModel obj={obj} selected={selected} />
+      ) : (
+        <>
+          <mesh>
+            <boxGeometry args={[w, h, d]} />
+            <meshStandardMaterial color={obj.color ?? '#2e9d5b'} />
+            <SelectionEdges selected={selected} />
+          </mesh>
+        </>
+      )}
     </group>
   )
 }
