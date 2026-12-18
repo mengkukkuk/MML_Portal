@@ -160,6 +160,7 @@ def latest_frame(folder: str):
     """The newest usable image of a camera's folder. Never cached: this is the live picture."""
     frame = live_images.latest(folder)
     if frame is None:
+        _folder_or_404(folder)  # "folder not found" is worded differently from "folder is empty"
         raise HTTPException(404, "No image yet")
     return JSONResponse(_frame_json(frame), headers={"Cache-Control": "no-store"})
 

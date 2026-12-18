@@ -55,3 +55,48 @@ export async function createTwinLine({ code, name }) {
 export async function deleteTwinLayout(id) {
   await apiClient.delete(`/digital-twin/layouts/${id}`)
 }
+
+// --- camera image folders (read-only; a camera's pictures live in a folder under the image root)
+const folderPath = (folder) => `/digital-twin/image-folders/${encodeURIComponent(folder)}`
+
+/** Admin: the folder names the editor offers for a camera's image source. */
+export async function fetchImageFolders() {
+  const { data } = await apiClient.get('/digital-twin/image-folders')
+  return data.folders
+}
+
+/**
+ * The newest image of a folder. A 404 is an answer, not an error: `frame` is null and
+ * `folderMissing` says whether the folder itself is gone (vs. simply empty).
+ */
+export async function fetchLatestFrame(folder) {
+  try {
+    const { data } = await apiClient.get(`${folderPath(folder)}/latest`)
+    return { frame: data, folderMissing: false }
+  } catch (e) {
+    if (e?.response?.status === 404) {
+      return { frame: null, folderMissing: e.response.data?.detail === 'Image folder not found' }
+    }
+    throw e
+  }
+}
+
+export async function fetchImageDays(folder) {
+  const { data } = await apiClient.get(`${folderPath(folder)}/days`)
+  return data.days // [{ day: '20261218' | 'flat', count }]
+}
+
+export async function fetchImageFrames(folder, { day, limit = 24, offset = 0 }) {
+  const { data } = await apiClient.get(`${folderPath(folder)}/images`, { params: { day, limit, offset } })
+  return data // { images: [{ name, day, size, taken_at, mtime_ns, url, thumb_url }], total }
+}
+
+/**
+ * Image bytes as a blob URL. An <img src> cannot send the Bearer header, so the bytes
+ * come through the API client (same reason as components/mimic/useAssetUrl.js). The
+ * caller owns the URL and revokes it.
+ */
+export async function fetchImageBlobUrl(url) {
+  const { data } = await apiClient.get(url, { responseType: 'blob' })
+  return URL.createObjectURL(data)
+}

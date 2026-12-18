@@ -53,10 +53,10 @@ def test_latest_names_the_newest_frame_and_is_never_cached(root):
 
 
 def test_latest_of_an_empty_or_unknown_folder_is_404(root):
-    for folder in ("empty", "nope"):
+    for folder, detail in (("empty", "No image yet"), ("nope", "Image folder not found")):
         with pytest.raises(HTTPException) as e:
             read.latest_frame(folder)
-        assert e.value.status_code == 404
+        assert e.value.status_code == 404 and e.value.detail == detail  # the panel words them differently
 
 
 def test_days_lists_days_with_counts(root):
