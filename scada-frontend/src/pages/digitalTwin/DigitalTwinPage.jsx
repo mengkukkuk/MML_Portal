@@ -180,7 +180,8 @@ export default function DigitalTwinPage() {
   return (
     <div className={styles.page}>
       <div className={styles.bar}>
-        <span className={styles.title}>Digital Twin{line ? ` · ${line.name}` : ''}</span>
+        {/* The scene picker is the heading once there is a line; until then say where we are. */}
+        {!line && <span className={styles.title}>Digital Twin</span>}
         {lines.length > 1 && (
           <label className={styles.field}>Line
             <select className={styles.select} value={line?.code ?? ''} onChange={(e) => { setLineCode(e.target.value); setLayoutId(null); setSelectedId(null) }}>
