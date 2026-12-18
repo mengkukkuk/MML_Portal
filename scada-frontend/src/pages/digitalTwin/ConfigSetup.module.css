@@ -1,0 +1,58 @@
+/* Config & setup: SKU bar and one card per camera. Inherits the portal's colour variables. */
+.note { margin: var(--space-4); color: var(--fg-muted); }
+.hint { margin: 0; color: var(--fg-muted); font-size: 11px; }
+.error { margin: 0; color: var(--crit, #d64545); font-size: 11px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: var(--space-3); align-items: start; margin-top: var(--space-3); }
+
+.skuBar {
+  display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2) var(--space-4); padding: var(--space-3);
+  border: 1px solid var(--border-soft); border-radius: var(--radius); background: var(--bg-panel); font-size: 12px; color: var(--fg);
+}
+.skuActions, .skuForm { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.skuForm { flex: 1 1 100%; padding-top: var(--space-2); border-top: 1px solid var(--border-soft); }
+.activeNote { color: var(--fg-muted); padding-bottom: 6px; }
+.activeNote strong { color: var(--fg); }
+
+.card {
+  display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); font-size: 12px;
+  border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-panel); color: var(--fg);
+}
+.cardHead { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-2); }
+.cardHead h3 { margin: 0; font-size: 15px; flex: 1 1 auto; min-width: 0; }
+.code { padding: 2px 10px; border-radius: 999px; background: var(--accent); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; }
+.pull { padding: 2px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; background: var(--bg-elev); }
+.pull_applied { color: var(--ok); }
+.pull_pending { color: #b7791f; }
+.pull_unseen { color: var(--fg-muted); }
+.version { color: var(--fg-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+
+.part { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-2); border-top: 1px solid var(--border-soft); }
+.part h4 { margin: 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--fg-muted); }
+.fields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-2); }
+.field { display: flex; flex-direction: column; gap: 2px; min-width: 0; font-size: 11px; color: var(--fg-muted); }
+.field input, .field select {
+  padding: 4px 8px; background: var(--bg-elev); color: var(--fg); font: inherit; font-size: 12px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; max-width: 100%;
+}
+.field input:disabled, .field select:disabled { opacity: 0.6; }
+.fieldWide { flex: 1 1 160px; }
+.field input[aria-invalid="true"] { border-color: var(--crit, #d64545); }
+.check { display: inline-flex; align-items: center; gap: 6px; padding-bottom: 6px; }
+
+.defs { display: flex; flex-direction: column; gap: var(--space-2); }
+.defRow { padding: 6px 8px; border: 1px solid var(--border-soft); border-radius: var(--radius-sm); background: var(--bg-elev); }
+.defBad { border-color: var(--crit, #d64545); }
+.defFields { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 6px; }
+.defFields .field:not(.fieldWide) { width: 72px; }
+.valueRows { display: flex; flex-direction: column; gap: var(--space-2); }
+
+.button {
+  align-self: flex-start; padding: 4px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-elev); color: var(--fg); font: inherit; cursor: pointer;
+}
+.button:hover:not(:disabled) { border-color: var(--accent); }
+.button:disabled { opacity: 0.5; cursor: default; }
+.button:focus-visible, .field input:focus-visible, .field select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.warn { color: var(--crit, #d64545); }
+.confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }

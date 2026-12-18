@@ -131,3 +131,54 @@ export async function fetchRecipes(code) {
   const { data } = await apiClient.get(`/digital-twin/devices/${encodeURIComponent(code)}/recipes`)
   return data.recipes // [{ sku, recipe_id, recipe_label }]
 }
+
+// --- Config & setup: SKUs, camera connection, recipes, parameter definitions (admin writes)
+const dev = (code) => `/digital-twin/devices/${encodeURIComponent(code)}`
+
+export async function fetchSkus() {
+  const { data } = await apiClient.get('/digital-twin/skus')
+  return data.skus // [{ id, code, name, description, active }]
+}
+
+export async function createSku({ code, name, description }) {
+  const { data } = await apiClient.post('/digital-twin/skus', { code, name, description: description || null })
+  return data
+}
+
+export async function patchSku(code, changes) {
+  const { data } = await apiClient.patch(`/digital-twin/skus/${encodeURIComponent(code)}`, changes)
+  return data
+}
+
+export async function deleteSku(code) {
+  await apiClient.delete(`/digital-twin/skus/${encodeURIComponent(code)}`)
+}
+
+/** Admin: the SKU every camera of the line runs (null clears it). Bumps each camera's config version. */
+export async function setActiveSku(line, sku) {
+  const { data } = await apiClient.put(`/digital-twin/lines/${encodeURIComponent(line)}/active-sku`, { sku: sku ?? null })
+  return data
+}
+
+export async function setRecipe(code, sku, { recipe_id: recipeId, recipe_label: recipeLabel }) {
+  const { data } = await apiClient.put(`${dev(code)}/recipes/${encodeURIComponent(sku)}`, {
+    recipe_id: recipeId, recipe_label: recipeLabel || null,
+  })
+  return data
+}
+
+export async function updateDevice(code, changes) {
+  const { data } = await apiClient.patch(dev(code), changes)
+  return data
+}
+
+export async function putParamDefs(code, defs) {
+  const { data } = await apiClient.put(`${dev(code)}/parameters/defs`, { defs })
+  return data
+}
+
+/** Every device of a line (or all) with its live state: [{ code, name, device_type, ip_address, port, enabled, config_version, ... }]. */
+export async function fetchDevices(line) {
+  const { data } = await apiClient.get('/digital-twin/devices', { params: { line: line ?? undefined } })
+  return data.devices
+}
