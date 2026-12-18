@@ -108,16 +108,23 @@ def apply_parameters(code: str, body: ParamValuesIn, admin: dict = Depends(requi
     the config version so the device re-pulls."""
     with pool.connection() as conn:
         dev = devices.get_device(conn, code)
-        version = skus.apply_values(conn, dev["id"], body.sku, body.values, admin["username"])
+        version = skus.apply_values(
+            conn, dev["id"], body.sku, body.values, admin["username"],
+            expected_version=body.expected_version,
+        )
     return {"config_version": version}
 
 
 @router.post("/devices/{code}/parameters/reset")
-def reset_parameters(code: str, sku: str, _admin: dict = Depends(require_admin)):
+def reset_parameters(
+    code: str, sku: str, expected_version: int | None = None,
+    _admin: dict = Depends(require_admin),
+):
     """"Reset Defaults" for one SKU."""
     with pool.connection() as conn:
         dev = devices.get_device(conn, code)
-        return {"config_version": skus.reset_values(conn, dev["id"], sku)}
+        return {"config_version": skus.reset_values(
+            conn, dev["id"], sku, expected_version=expected_version)}
 
 
 # --- layouts ----------------------------------------------------------------

@@ -110,6 +110,14 @@ def bump_config_version(conn, device_id: int) -> int:
     ).fetchone()["config_version"]
 
 
+def record_pull(conn, device_id: int, version: int) -> None:
+    """The device just pulled config `version` (it is how Pending becomes Applied)."""
+    conn.execute(
+        "UPDATE devices SET config_pulled_version = %s, config_pulled_at = now() WHERE id = %s",
+        (version, device_id),
+    )
+
+
 def list_params(conn, device_id: int, sku_code: str | None) -> list[dict[str, Any]]:
     """Definitions with the value for `sku_code` (or the default when none is stored)."""
     sku_id = get_sku(conn, sku_code)["id"] if sku_code else None
@@ -156,11 +164,32 @@ def replace_defs(conn, device_id: int, defs: list[dict[str, Any]]) -> None:
     bump_config_version(conn, device_id)
 
 
+def _lock_version(conn, device_id: int, expected_version: int | None) -> None:
+    """Serialise concurrent applies on one device and refuse a stale one."""
+    row = conn.execute(
+        "SELECT config_version FROM devices WHERE id = %s FOR UPDATE", (device_id,)
+    ).fetchone()
+    if row is None:
+        raise NotFound("Device not found")
+    if expected_version is not None and row["config_version"] != expected_version:
+        raise Conflict(
+            f"Parameters changed since you loaded them (now version {row['config_version']})"
+        )
+
+
+def _on_step(value: float, base: float, step: float) -> bool:
+    """True when `value` sits on the grid base + k*step. Float-tolerant: 0.15 is on a 0.05 grid."""
+    n = (value - base) / step
+    return abs(n - round(n)) <= 1e-6
+
+
 def apply_values(
-    conn, device_id: int, sku_code: str, values: dict[str, float], user: str | None
+    conn, device_id: int, sku_code: str, values: dict[str, float], user: str | None,
+    expected_version: int | None = None,
 ) -> int:
     """Validate against the definitions, store, and bump the config version.
-    Returns the new version."""
+    Returns the new version. A stale `expected_version` is a Conflict and stores nothing."""
+    _lock_version(conn, device_id, expected_version)
     sku = get_sku(conn, sku_code)
     defs = {
         r["key"]: r
@@ -174,6 +203,8 @@ def apply_values(
             d["max_value"] is not None and value > d["max_value"]
         ):
             raise Invalid(f"'{key}' = {value} is outside {d['min_value']}..{d['max_value']}")
+        if d["step_value"] and not _on_step(value, d["min_value"] or 0.0, d["step_value"]):
+            raise Invalid(f"'{key}' = {value} is not a multiple of step {d['step_value']:g}")
     for key, value in values.items():
         conn.execute(
             """INSERT INTO parameter_values (sku_id, device_id, key, value, updated_by)
@@ -186,8 +217,11 @@ def apply_values(
     return bump_config_version(conn, device_id)
 
 
-def reset_values(conn, device_id: int, sku_code: str) -> int:
+def reset_values(
+    conn, device_id: int, sku_code: str, expected_version: int | None = None
+) -> int:
     """Back to the definitions' defaults for this SKU ("Reset Defaults")."""
+    _lock_version(conn, device_id, expected_version)
     sku = get_sku(conn, sku_code)
     conn.execute(
         "DELETE FROM parameter_values WHERE sku_id = %s AND device_id = %s", (sku["id"], device_id)

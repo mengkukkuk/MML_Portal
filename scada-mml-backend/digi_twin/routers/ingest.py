@@ -91,4 +91,6 @@ def get_config(device: dict = Depends(device_auth)):
     last one applied to know whether anything changed."""
     with pool.connection() as conn:
         devices.touch_seen(conn, device["id"])
-        return skus.effective_config(conn, device)
+        cfg = skus.effective_config(conn, device)
+        skus.record_pull(conn, device["id"], cfg["config_version"])
+        return cfg

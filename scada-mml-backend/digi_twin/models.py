@@ -193,6 +193,8 @@ class ParamDefsIn(_Strict):
 
 class ParamValuesIn(_Strict):
     sku: Code
+    # The config_version the page loaded; a different one now means someone else applied first (409).
+    expected_version: int | None = Field(None, ge=1)
     values: dict[Code, float] = Field(min_length=1, max_length=100)
 
 

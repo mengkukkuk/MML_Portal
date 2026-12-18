@@ -67,6 +67,11 @@ CREATE INDEX IF NOT EXISTS idx_devices_line ON devices (line_id);
 CREATE UNIQUE INDEX IF NOT EXISTS idx_devices_api_key_hash
     ON devices (api_key_hash) WHERE api_key_hash IS NOT NULL;
 
+-- Which config version the device last pulled (GET /ingest/config): the setup tab compares it
+-- with config_version to say Pending / Applied.
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS config_pulled_version integer;
+ALTER TABLE devices ADD COLUMN IF NOT EXISTS config_pulled_at timestamptz;
+
 -- Which recipe a device runs for a given SKU.
 CREATE TABLE IF NOT EXISTS sku_device_settings (
     sku_id       integer NOT NULL REFERENCES skus(id) ON DELETE CASCADE,
@@ -227,6 +232,8 @@ SELECT d.id            AS device_id,
        d.ip_address,
        d.port,
        d.config_version,
+       d.config_pulled_version,
+       d.config_pulled_at,
        COALESCE(s.state, 'unknown')   AS state,
        COALESCE(s.pass_count, 0)      AS pass_count,
        COALESCE(s.fail_count, 0)      AS fail_count,
