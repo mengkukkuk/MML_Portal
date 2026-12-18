@@ -16,7 +16,7 @@ export async function fetchTwinLines() {
 
 export async function fetchTwinLayouts(line) {
   const { data } = await apiClient.get(`/digital-twin/lines/${encodeURIComponent(line)}/layouts`)
-  return data // [{ id, name, revision, updated_by, updated_at }]
+  return data.layouts // [{ id, name, revision, updated_by, updated_at }]
 }
 
 export async function fetchTwinLayout(id) {

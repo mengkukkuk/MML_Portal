@@ -234,3 +234,18 @@ export function rotateObject(scene, id, deg = 90) {
   const out = replaceAt(scene, i, { ...cur, rotY: (((cur.rotY + deg) % 360) + 360) % 360 })
   return cur.type === 'conveyor' ? reattachProducts(out) : out
 }
+
+/** What a new admin finds in an empty line: a belt with products, a camera and a machine. */
+export function starterScene() {
+  let scene = emptyScene()
+  const put = (type, at, patch = {}) => {
+    const obj = { ...newObject(type, at, scene), ...patch }
+    scene = addObject(scene, obj)
+    return obj
+  }
+  put('conveyor', [0, 0], { id: 'conv-1', label: 'Main conveyor', size: [10, 0.4, 1.2] })
+  for (const x of [-3, 0, 3]) put('product', [x, 0])
+  put('camera', [-2, 1.8], { label: 'Inspection camera' })
+  put('machine', [6, 0], { label: 'Machine' })
+  return scene
+}

@@ -56,9 +56,12 @@ def _speed_binding(key: str) -> dict:
 def _layout_doc() -> dict:
     """A starter 3D scene: two belts driven by their speed readings, an oven, the four
     stations as cameras, and three products riding the first belt."""
-    def obj(id, type, label, pos, size, **options):
-        return {"id": id, "type": type, "label": label, "position": pos, "rotY": 0,
-                "size": size, "options": options}
+    def obj(id, type, label, pos, size, device_code=None, **options):
+        o = {"id": id, "type": type, "label": label, "position": pos, "rotY": 0,
+             "size": size, "options": options}
+        if device_code:
+            o["device_code"] = device_code
+        return o
 
     def belt(id, label, code, x, length):
         return obj(id, "conveyor", label, [x, 0.2, 0], [length, 0.4, 1.2], device_code=code,
@@ -139,6 +142,13 @@ def _frame(ok: bool, serial: str) -> bytes:
     return buf.getvalue()
 
 
+def _sensor_reading(code: str) -> tuple[str, float]:
+    """One simulated reading: a belt reports its speed (m/s), anything else a temperature."""
+    if SENSORS[code][1] == "conveyor":
+        return "speed", round(random.uniform(0.6, 1.6), 2)
+    return "temperature", round(random.gauss(245, 2), 1)
+
+
 def _call(url: str, key: str, method: str = "GET", body: dict | None = None) -> dict:
     req = urllib.request.Request(
         url, method=method, data=json.dumps(body).encode() if body is not None else None,
@@ -171,10 +181,8 @@ def run(url: str, keys_file: str, interval: float, ng_rate: float, once: bool) -
                                     "data_base64": base64.b64encode(_frame(ok, serial)).decode()}]})
                     print(f"{code} #{seqs[code]} {'OK ' if ok else 'NG '} -> result {out['id']}")
                 else:
-                    value = (round(random.uniform(1.2, 1.6), 2) if code == "CV-01"
-                             else round(random.gauss(245, 2), 1))
-                    _call(f"{base}/readings", key, "POST", {"readings": [
-                        {"tag": "speed" if code == "CV-01" else "temperature", "value": value}]})
+                    tag, value = _sensor_reading(code)
+                    _call(f"{base}/readings", key, "POST", {"readings": [{"tag": tag, "value": value}]})
                 if part % 5 == 1:
                     _call(f"{base}/config", key)  # heartbeat + config pull
             except urllib.error.HTTPError as e:

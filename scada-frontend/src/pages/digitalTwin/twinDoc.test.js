@@ -126,3 +126,16 @@ test('rotateObject wraps at 360', () => {
   for (let i = 0; i < 5; i += 1) scene = rotateObject(scene, 'conv-1', 90)
   assert.equal(scene.objects[0].rotY, 90)
 })
+
+test('starterScene is a drawable line: belt, products riding it, a camera and a machine', async () => {
+  const { starterScene } = await import('./twinDoc.js')
+  const scene = starterScene()
+  assert.deepEqual([...new Set(scene.objects.map((o) => o.type))].sort(), ['camera', 'conveyor', 'machine', 'product'])
+  const ids = new Set(scene.objects.map((o) => o.id))
+  assert.equal(ids.size, scene.objects.length)
+  for (const p of scene.objects.filter((o) => o.type === 'product')) {
+    assert.ok(ids.has(p.options.conveyorId))
+    assert.equal(p.options.speed.mode, 'inherit')
+  }
+  assert.equal(scene.version, 1)
+})

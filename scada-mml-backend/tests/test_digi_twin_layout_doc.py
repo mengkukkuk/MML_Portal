@@ -103,3 +103,22 @@ def test_the_simulator_starter_scene_is_valid_and_bound_to_reading_keys():
     assert products and all(p["options"]["speed"]["mode"] == "inherit" for p in products)
     ids = {o["id"] for o in doc["objects"]}
     assert all(p["options"]["conveyorId"] in ids for p in products)
+
+
+def test_every_simulated_conveyor_reports_a_speed_and_the_oven_a_temperature():
+    from digi_twin import simulate_device
+    for code, (_, kind) in simulate_device.SENSORS.items():
+        tag, value = simulate_device._sensor_reading(code)
+        assert tag == ("speed" if kind == "conveyor" else "temperature"), code
+        assert isinstance(value, float)
+    belts = [c for c, (_, k) in simulate_device.SENSORS.items() if k == "conveyor"]
+    assert len(belts) >= 2
+
+
+def test_starter_scene_links_objects_to_devices_at_the_top_level():
+    from digi_twin import simulate_device
+    doc = simulate_device._layout_doc()
+    linked = {o["id"]: o.get("device_code") for o in doc["objects"]}
+    assert linked["conv-1"] == "CV-01" and linked["conv-2"] == "CV-02" and linked["oven-1"] == "OV-01"
+    assert [linked[f"st-{i}"] for i in range(1, 5)] == ["ST-01", "ST-02", "ST-03", "ST-04"]
+    assert all("device_code" not in o["options"] for o in doc["objects"])

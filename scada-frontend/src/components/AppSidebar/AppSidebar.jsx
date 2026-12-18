@@ -15,6 +15,7 @@ import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined'
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined'
 import InsightsOutlined from '@mui/icons-material/InsightsOutlined'
 import DashboardOutlined from '@mui/icons-material/DashboardOutlined'
+import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined'
 import { useAuthStore } from '@/stores/auth'
 import { useLicenseStore } from '@/stores/license'
 import MmlLogo from '@/components/MmlLogo/MmlLogo.jsx'
@@ -35,6 +36,7 @@ const BASE_ITEMS = [
   ...EXTERNAL_ITEMS,
   { path: '/monitor', title: 'Monitor', Icon: AccountTreeOutlined },
   { path: '/live', title: 'Live', Icon: PlayCircleOutlined },
+  { path: '/digital-twin', title: 'Digital Twin', Icon: ViewInArOutlined },
   { path: '/analysis', title: 'Analysis', Icon: InsightsOutlined },
   { path: '/reports', title: 'Reports', Icon: AssessmentOutlined },
   //{ path: '/ap', title: 'A&P', Icon: SpeedOutlined },

@@ -21,6 +21,7 @@ import PersonOutlined from '@mui/icons-material/PersonOutlined'
 import AccountTreeOutlined from '@mui/icons-material/AccountTreeOutlined'
 import AssessmentOutlined from '@mui/icons-material/AssessmentOutlined'
 import InsightsOutlined from '@mui/icons-material/InsightsOutlined'
+import ViewInArOutlined from '@mui/icons-material/ViewInArOutlined'
 
 const LoginPage = lazy(() => import('../pages/LoginPage.jsx'))
 const ResetPasswordPage = lazy(() => import('../pages/ResetPasswordPage.jsx'))
@@ -29,6 +30,7 @@ const DevicesPage = lazy(() => import('../pages/DevicesPage.jsx'))
 const AlarmsPage = lazy(() => import('../pages/AlarmsPage.jsx'))
 const LivePage = lazy(() => import('../pages/live/LivePage.jsx'))
 const MonitorPage = lazy(() => import('../pages/monitor/MonitorPage.jsx'))
+const DigitalTwinPage = lazy(() => import('../pages/digitalTwin/DigitalTwinPage.jsx'))
 const PreviousImagesPage = lazy(() => import('../pages/monitor/previous/PreviousImagesPage.jsx'))
 const EventPage = lazy(() => import('../pages/EventPage.jsx'))
 const ReportPage = lazy(() => import('../pages/reports/ReportPage.jsx'))
@@ -98,6 +100,11 @@ export const router = createBrowserRouter(
               path: 'monitor',
               element: page(MonitorPage, canvas),
               handle: { title: 'Monitor', icon: AccountTreeOutlined },
+            },
+            {
+              path: 'digital-twin',
+              element: page(DigitalTwinPage, canvas),
+              handle: { title: 'Digital Twin', icon: ViewInArOutlined },
             },
             {
               path: 'monitor/previous-images',
