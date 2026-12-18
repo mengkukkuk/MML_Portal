@@ -32,6 +32,9 @@ export function collectBindings(scene) {
     take(opts.runBinding)
     take(opts.statusBinding)
     take(opts.showValue?.binding)
+    take(opts.passBinding)
+    take(opts.failBinding)
+    take(opts.cycleBinding)
   }
   return [...found.values()]
 }

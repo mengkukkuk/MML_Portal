@@ -117,3 +117,9 @@ test('collectBindings gathers every binding once', () => {
   const keys = collectBindings(scene).map(bindingKey).sort()
   assert.deepEqual(keys, [sp, rf, st].map(bindingKey).sort())
 })
+
+test('collectBindings includes a camera\'s pass, fail and cycle columns', () => {
+  const [p, f, c] = [B('c.pass'), B('c.fail'), B('c.cycle')]
+  const scene = sceneOf({ id: 'c', type: 'camera', options: { passBinding: p, failBinding: f, cycleBinding: c } })
+  assert.deepEqual(collectBindings(scene).map(bindingKey).sort(), [p, f, c].map(bindingKey).sort())
+})
