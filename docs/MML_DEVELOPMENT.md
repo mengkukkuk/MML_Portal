@@ -1140,7 +1140,7 @@ Module reference: `docs/CLAUDE.md` → "Digital twin". Data lives in the `digi_t
 | POST | `/ingest/inspection` | `{seq, ok, serial_number?, defect_class?, cycle_time_ms?, measured_at?, outputs?, frames?[{layer, data_base64}]}`. `seq` is the device's own result number and **must never repeat for a device** (persistent counter or epoch ms): 201 new, 200 an identical retry, **409** if the same `seq` arrives with a different result. 413/415 for oversize / non-image frames |
 | PUT | `/ingest/inspection/{seq}/image?layer=Station_Image` | Raw JPEG/PNG/BMP body for an existing result |
 | POST | `/ingest/readings` | `{readings:[{tag, value (number|bool|text), quality?, ts?}]}` (≤ 500) |
-| GET | `/ingest/config` | `{device, config_version, sku, recipe, parameters}`; also the heartbeat |
+| GET | `/ingest/config` | `{device, config_version, sku, recipe, parameters}`; also the heartbeat. It records which `config_version` the device just pulled (`devices.config_pulled_version` / `config_pulled_at`), which is how the portal tells *Pending* from *Applied* |
 
 **Portal reads** — Bearer, any role, licence required.
 
@@ -1167,8 +1167,12 @@ Module reference: `docs/CLAUDE.md` → "Digital twin". Data lives in the `digi_t
 | PUT | `/lines/{line}/active-sku` | `{sku}` or `null`; bumps every device's `config_version` |
 | PUT | `/devices/{code}/recipes/{sku}` | `{recipe_id, recipe_label?}` |
 | PUT | `/devices/{code}/parameters/defs` | Replace definitions (min/max/step/default) |
-| PUT | `/devices/{code}/parameters` | `{sku, values}` — "Apply"; 422 outside min..max |
-| POST | `/devices/{code}/parameters/reset?sku=` | "Reset Defaults" |
+| PUT | `/devices/{code}/parameters` | `{sku, values, expected_version?}` — "Apply"; 422 outside min..max or off the step grid (counted from min, or 0; float-tolerant); **409** when `expected_version` is no longer the device's `config_version` (someone else applied first). Omit it and nothing is checked |
+| POST | `/devices/{code}/parameters/reset?sku=&expected_version=` | "Reset Defaults"; same 409 rule |
+| GET | `/datasources/{id}/tables`, `/datasources/{id}/tables/{table}/columns` | The real tables (minus `db.tables.SENSITIVE_TABLES`) and columns of a saved data source, for the mapping dialog; 422 for a bad id, 502 when the source is unreachable |
+| GET / PUT / DELETE | `/devices/{code}/setup-target` | The one table row a camera's values are mirrored into (`{datasource_id, table_name, key_col, key_val, param_columns{key→column}, sku_col?, recipe_id_col?, recipe_label_col?}`). GET also returns the last 10 writes and `source_missing`; PUT refuses an unknown data source or the portal's own database |
+| POST | `/devices/{code}/setup-target/preview` | `{sku}` → `{table, key_col, key_val, matched, changes[{column, old, new}], warnings}`. Read-only |
+| POST | `/devices/{code}/setup-target/write` | `{sku}` → `{written, old, new}`; 422 refused, 502 the database refused. **Logged in `setup_writes` whether it works or not** |
 | POST / PUT / DELETE | `/lines/{line}/layouts`, `/layouts/{id}` | PUT needs `{revision, doc, name?}`; stale revision → 409 |
 
 **3D scene document** (`twin_layouts.doc`, validated on write by `digi_twin/layout_doc.py`; a bad scene is a 422 that
@@ -1206,6 +1210,44 @@ matched against a real directory listing (no path is ever joined from client inp
 noted): `GET /image-folders` (admin), `/image-folders/{folder}/latest` (404 "No image yet" vs "Image folder not found"),
 `/days`, `/images?day=&limit=&offset=`, `/file?day=&name=[&thumb=1]`. The browser fetches pictures through the API client
 (blob URLs) because an `<img>` cannot send the Bearer header.
+
+**Engineering setup tab (phase 4).** The station panel has a second tab, *Engineering setup*, beside *Live inspection*: the
+line's active SKU and the camera's recipe for it, one slider + number box per parameter (snapped to min/max/step), Apply
+and Reset defaults, and the device's own outputs (`Part_OK`, `Serial_Number`, `Defect_Class`, `Cycle_Time_Ms`). Only an
+admin who has unlocked *Write access* can change anything; the lock re-engages after five idle minutes and is a guard
+against accidents only (the server enforces admin on every write). The chip says *Pending — device has not pulled
+version N*, *Applied · 7 s ago* or *Not seen yet*. Apply sends the version the draft started from; if someone else applied
+meanwhile the typed values are kept, Apply is disabled and "Reload values" refreshes.
+
+**Three sub-pages (phase 5).** Three buttons on the twin toolbar open `/digital-twin/stations`, `/digital-twin/alerts` and
+`/digital-twin/setup`. The open scene travels in the query string (`?layout=<id>`, plus `&line=<code>` when there is more
+than one line) so each page and "← 3D line" return to the same scene; a deep link opens that scene.
+- **Live Stations** — a card per camera of the scene (device-code order): newest picture (click to enlarge), the PASS/FAIL
+  verdict with serial and defect class, pass/fail counts, yield, cycle, recipe, address, and earlier images. An offline
+  or unlinked camera never shows a verdict.
+- **Alerts** — a **mock** (`alertsFixture.js`, sample rows, a "Preview — sample data" banner). It calls no API; live alarms
+  stay on `/alarms`. "Inspect 3D" links back to the 3D line with `&station=`.
+- **Config & setup** — the SKU bar (create / rename / delete / "Set as active SKU", which changes every camera of the line)
+  and a card per `vision_station` device: connection (name, IP, port, enabled — stored, the portal never calls the camera),
+  recipe for the chosen SKU, parameter definitions (checked as typed: key, label, min ≤ default ≤ max, step > 0, no duplicate
+  keys), values for the chosen SKU, and **Write to data source**. Read-only for non-admins.
+
+**Writing to a data source.** `digi_twin/plant_write.py` is the only code in the module that writes to a plant database, and
+it is deliberately narrow. A camera's mapping (`setup_targets`, one per device) names a data source, a table, a key column and
+value, and a column for each parameter (optionally the SKU code, recipe id, recipe label). *Save & write* stores the values
+here first, shows a **preview** ("recipe_cfg · where id = 7 · min_score: 90 → 92") and writes only after the person confirms
+it; Apply and saving never write by themselves. Guards: admin only; one `UPDATE` of one row — never INSERT, DELETE or DDL; the
+data source must be a saved one (never missing/0/negative) and never the portal's own database (`config.APP_DB_*`, host
+`localhost`/`127.0.0.1`/`::1` treated alike); the table must not be in `db.tables.SENSITIVE_TABLES`; every table and column
+name must exist in the live `information_schema` listing and is composed with `psycopg.sql.Identifier`, values are bound;
+columns for parameters must be numeric, SKU/label text, the key column is never written; the key must match **exactly one
+row** (counted first, then `SELECT … FOR UPDATE` and the `UPDATE` rowcount) or everything is rolled back and nothing
+changes; `lock_timeout` 3 s. The values, SKU and recipe come from the twin's own tables — the only thing the client sends is
+the SKU code. Every attempt, successful or not, is a `setup_writes` row (who, where, old/new values, message); a database
+refusal (e.g. a SELECT-only role) answers 502 with the database's first message line, and the values stay saved in the twin
+("Saved here, not written to …" with Retry). The API client does not auto-retry this POST (`_noRetry`). A data source
+deleted later shows "Source missing". Not covered: tables whose name contains `/` cannot be browsed (the name is a path
+segment).
 
 Try it without hardware: `python -m digi_twin.simulate_device seed --keys-file digi_twin_keys.json`, then
 `python -m digi_twin.simulate_device run --url http://127.0.0.1:8088 --keys-file digi_twin_keys.json`

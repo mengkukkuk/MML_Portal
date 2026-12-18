@@ -153,7 +153,7 @@ The single most important split in this codebase.
 | `simulate_events.py` | Standalone CLI that writes machine state transitions and alarms into a plant's `event_logs`/`alarm_logs` for report demos |
 | `access.py` / `access_monitor.py` / `access_log.py` / `access_names.py` | Network access monitor (admin-only; the "Access" view of the Accounts page, `/accounts?view=access`): polls inbound TCP on this host (IIS 443/80, RDP 3389) inside the API process, turns it into sessions with a per-port grace, appends one line per ended session to `logs\conn_monitor\YYYY-MM-DD\conn_monitor.log`, and serves active/history via `/api/access/*`. Configured by `NETACCESS_*` in `.env` (not `ACCESS_*`, which is the JWT lifetime) |
 | `sch_vision_data.sql` | Reference DDL for a **camera datasource's** schema: `cameras` (`defect_labels text[]`), `camera_defect` (`defect_array integer[]`), the `camera_defect_logs` historian and its batch-rollover trigger, plus a `v_camera_defect_live` view. Run by an operator against the vision database, never by the app. Its `vision_data2` schema name is only an example — the app reads whatever `datasources.db_schema` says |
-| `digi_twin/` + `sch_digi_twin.sql` | **Digital twin module**, self-contained: own config (`settings.py`, `DIGI_TWIN_DB_*`), own pool (`pool.py`) onto the `digi_twin` schema of `mmldata` (not the app DB, not `datasources`), data layer (`devices`, `skus`, `results`, `events`, `layouts`, `overview` — each function takes the caller's connection), request models, three routers under `/api/digital-twin` (`ingest` device-key auth, `read` JWT, `admin` admin-only) and `simulate_device.py` (stand-in devices). `main.py` only calls `digi_twin.register(app)`, `digi_twin.init()` and `digi_twin.shutdown()`. `sch_digi_twin.sql` is idempotent and applied at boot; an operator may also run it with psql |
+| `digi_twin/` + `sch_digi_twin.sql` | **Digital twin module**, self-contained: own config (`settings.py`, `DIGI_TWIN_DB_*`), own pool (`pool.py`) onto the `digi_twin` schema of `mmldata` (not the app DB, not `datasources`), data layer (`devices`, `skus`, `results`, `events`, `layouts`, `overview`, `setup_targets` — each function takes the caller's connection; `plant_write.py` is the one guarded write into a saved data source), request models, three routers under `/api/digital-twin` (`ingest` device-key auth, `read` JWT, `admin` admin-only) and `simulate_device.py` (stand-in devices). `main.py` only calls `digi_twin.register(app)`, `digi_twin.init()` and `digi_twin.shutdown()`. `sch_digi_twin.sql` is idempotent and applied at boot; an operator may also run it with psql |
 
 Password hash format: `scrypt$<salt_hex>$<digest_hex>` (no third-party wheel needed for Python 3.14).
 
@@ -163,7 +163,7 @@ Password hash format: `scrypt$<salt_hex>$<digest_hex>` (no third-party wheel nee
   - `pages/ap/` — **`APPage`** (`/ap`, A&P analysis/prediction prototype; data is fixtures in `apFixtures.js`, not the API)
   - `pages/live/` — **`LivePage`** (admin-managed live grid), `DashboardSwitcher`, `BoardPager` (multi-page boards, `boardPages.js`), `PanelEditorDialog`, `ParamFields`, `panelPayload.js`, plus the management-block editor: `BlockPalette`, `KpiInspector`, `BlockColumns`, `kpiColumns.js`, `kpiPayload.js`
   - `pages/monitor/` — **`MonitorPage`** (interactive SCADA mimic), `MimicCanvas`, `MimicSwitcher`, `DetailRail`, `NodeInspector`, `EdgeInspector`, `SymbolPalette`, `SymbolBindingDialog`, `CustomSymbolDialog`, `CameraRail`/`CameraLightbox` (NG/OK film strip, zoom/pan/pinch), `KpiStrip`/`KpiBindingDialog`, `ProductionLogDrawer`, `defaultLayout.js`, `layoutDoc.js`; the page is split into `view/` (`MimicViewer`, `MimicEditor`, `OverviewPanel`, `AttentionStrip`, …) and `hooks/` (`useMimicDocument`, `useLayoutEdits`, `useEditLifecycle`, …), with pure helpers (`layoutOps.js`, `editorSession.js`, `monitorStatus.js`, …) unit-tested; `previous/` holds `PreviousImagesPage` (`/monitor/previous-images`, camera folders grouped by location tag, `archiveModel.js`, `useArchiveThumbs.js`)
-  - `pages/digitalTwin/` — **`DigitalTwinPage`** (`/digital-twin`: live 3D line, admin "Edit scene" via `TwinEditor`), `TwinScene`, `objects/` (Conveyor3D, Machine3D, Camera3D, Product3D), `StationPanel`/`StationHistory`, `useTwinDocument`/`useTwinReadings`/`useTwinLive`, pure `twinDoc.js`/`speed.js`/`motion.js`/`status.js`/`bindingForm.js`
+  - `pages/digitalTwin/` — **`DigitalTwinPage`** (`/digital-twin`: live 3D line, admin "Edit scene" via `TwinEditor`), `TwinScene`, `objects/` (Conveyor3D, Machine3D, Camera3D, Product3D), `StationPanel`/`StationHistory`, `useTwinDocument`/`useTwinReadings`/`useTwinLive`, pure `twinDoc.js`/`speed.js`/`motion.js`/`status.js`/`bindingForm.js`; phases 4–5 add `StationSetup` (the panel's second tab), `LiveStationsPage`, `AlertsMockPage`, `ConfigSetupPage` with `TwinSubShell`/`useTwinSelection`, and pure `setupForm.js`/`setupModel.js`/`targetForm.js`/`stationBoard.js`/`alertsModel.js`/`twinLinks.js`
   - `pages/reports/` — **`ReportPage`** (viewer), `ReportBuilderPage` (admin-only template editor); the signal trend lives in `components/report/` (`TrendRail`, `TrendToolbar`, `useTrendViewport`)
   - All guarded by `RequireAuth` element wrapper in `src/router/routes.jsx` (react-router-dom v7 `createBrowserRouter`)
 - `src/stores/` — Zustand stores: `auth`, `connection`, `license`, `settings` (per-browser prefs, e.g. default poll interval), `datasourceSelection` (mirror of the server-owned header selection; its `selectionKey` goes into query keys so a plant switch reseeds series)
@@ -235,7 +235,9 @@ There is no MERLIC software on site, so `python -m digi_twin.simulate_device see
   `warning`, or `critical` once `DIGI_TWIN_CRITICAL_NG_STREAK` (3) NG in a row. A device is *online* if seen within
   `DIGI_TWIN_ONLINE_WINDOW_S` (30 s).
 - **Engineering Setup**: parameter definitions per device, values per SKU; "Apply" (`PUT /devices/{code}/parameters`),
-  "Reset Defaults" and a line's active-SKU switch all bump `devices.config_version`, which is how devices learn to re-pull.
+  "Reset Defaults" and a line's active-SKU switch all bump `devices.config_version`, which is how devices learn to re-pull;
+  a device's `GET /ingest/config` records the version it pulled (Pending → Applied), and Apply may carry `expected_version`
+  (409 when someone else applied first). The UI is the station panel's *Engineering setup* tab and `/digital-twin/setup`.
 - **3D layouts** (`twin_layouts.doc` jsonb) save with optimistic concurrency: `PUT /layouts/{id}` must carry the loaded
   `revision`, else 409.
 - **3D line** (`/digital-twin`, `src/pages/digitalTwin/`, three.js via `@react-three/fiber`): the scene document is validated on
@@ -248,10 +250,15 @@ There is no MERLIC software on site, so `python -m digi_twin.simulate_device see
   image folder under `DIGI_TWIN_IMAGE_ROOT` (`options.imageFolder`, read only by `digi_twin/live_images.py` — never writes or deletes,
   so image history is kept); Pass/Fail/Cycle come from bound columns (`passBinding`/`failBinding`/`cycleBinding`) or the linked
   device. Routes `/api/digital-twin/image-folders/*`; the folder list is admin-only.
+- **Sub-pages** (`/digital-twin/stations|alerts|setup`; scene in `?layout=&line=`): Live Stations (a card per camera), Alerts
+  (**a mock** with sample rows, no API — live alarms stay on `/alarms`), Config & setup (SKUs, connection, recipes, definitions,
+  values). Config & setup can mirror a camera's values into **one row of one table of a saved data source**: `plant_write.py` is the
+  only twin code that writes to a plant — admin-only, one guarded `UPDATE` after a confirmed preview, never the portal's own database
+  or a `SENSITIVE_TABLES` table, rolled back unless exactly one row matches, every attempt logged in `setup_writes`.
 - **Degrades alone**: schema init at boot never aborts startup; every twin route answers 503 until the schema exists and
   retries it (at most every 10 s), while the rest of the portal is unaffected. Inserts also `pg_notify('digi_twin_events')`
   for the real-time (SSE) stream, which is not wired yet.
-- Tests: `tests/test_digi_twin_db.py` / `test_digi_twin_api.py` create a throwaway database (skipped when no PostgreSQL
+- Tests: `tests/test_digi_twin_db.py` / `test_digi_twin_api.py` / `test_digi_twin_setup.py` / `test_digi_twin_plant_write.py` create a throwaway database (skipped when no PostgreSQL
   is reachable with the configured credentials).
 
 ### Reports
