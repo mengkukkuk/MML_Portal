@@ -46,10 +46,17 @@ export default function TwinScene({
   controlsEnabled = true, probeRef, children,
 }) {
   const controls = useRef(null)
+  const enabledRef = useRef(controlsEnabled)
+  enabledRef.current = controlsEnabled
   const down = onObjectDown && ((o, e) => {
     // Orbit's own pointerdown has already run (the canvas sees it before the
     // scene does); switching it off here stops it rotating on the moves that follow.
     if (controls.current) controls.current.enabled = false
+    // However the press ends - even if the caller declines to start a drag - the camera
+    // gets its say again, so a refused press can never leave the view locked.
+    window.addEventListener('pointerup', () => {
+      if (controls.current) controls.current.enabled = enabledRef.current
+    }, { once: true })
     onObjectDown(o, e)
   })
   const byId = new Map(scene.objects.map((o) => [o.id, o]))
