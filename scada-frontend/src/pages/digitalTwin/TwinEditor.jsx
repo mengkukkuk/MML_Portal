@@ -16,7 +16,7 @@ import useImageFolders from './useImageFolders'
 import TwinPalette, { DRAG_TYPE } from './TwinPalette'
 import TwinScene from './TwinScene'
 import {
-  addObject, moveObject, newObject, patchObject, removeObject, rotateObject, snapPoint,
+  TYPES, VARIANTS, addObject, moveObject, newObject, patchObject, removeObject, rotateObject, snapPoint,
 } from './twinDoc'
 import styles from './TwinEditor.module.css'
 
@@ -192,7 +192,7 @@ export default function TwinEditor({
             onDrop={(e) => {
               setDropActive(false)
               const type = e.dataTransfer.getData(DRAG_TYPE)
-              if (!type || busy) return
+              if (busy || !(TYPES.includes(type) || VARIANTS.some((v) => v.key === type))) return
               e.preventDefault()
               addAt(type, probeRef.current?.(e.clientX, e.clientY) ?? [0, 0])
             }}

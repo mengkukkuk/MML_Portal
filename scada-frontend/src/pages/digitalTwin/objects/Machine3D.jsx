@@ -1,3 +1,5 @@
+import { VARIANTS } from '../twinDoc'
+import { SymbolModel } from './SymbolModel'
 import { Beacon, SelectionEdges, Tag, pointerHandlers, toRad } from './parts'
 
 /** A machine (oven, press, printer…): a body with a status beacon on top. */
@@ -5,15 +7,21 @@ export default function Machine3D({ obj, tone, selected, onSelect, onObjectDown 
   const [w, h, d] = obj.size
   return (
     <group position={obj.position} rotation-y={toRad(obj.rotY)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
-      <mesh>
-        <boxGeometry args={[w, h, d]} />
-        <meshStandardMaterial color={obj.color ?? '#566a8f'} />
-        <SelectionEdges selected={selected} />
-      </mesh>
-      <mesh position={[0, h / 2 + 0.05, 0]}>
-        <boxGeometry args={[w * 0.9, 0.1, d * 0.9]} />
-        <meshStandardMaterial color="#8896b3" />
-      </mesh>
+      {VARIANTS.some(v => v.type === obj.type && v.key === obj.options?.variant) ? (
+        <SymbolModel obj={obj} selected={selected} />
+      ) : (
+        <>
+          <mesh>
+            <boxGeometry args={[w, h, d]} />
+            <meshStandardMaterial color={obj.color ?? '#566a8f'} />
+            <SelectionEdges selected={selected} />
+          </mesh>
+          <mesh position={[0, h / 2 + 0.05, 0]}>
+            <boxGeometry args={[w * 0.9, 0.1, d * 0.9]} />
+            <meshStandardMaterial color="#8896b3" />
+          </mesh>
+        </>
+      )}
       <Beacon tone={tone} position={[0, h / 2 + 0.25, 0]} />
       <Tag position={[0, h / 2 + 0.8, 0]} label={obj.label} />
     </group>

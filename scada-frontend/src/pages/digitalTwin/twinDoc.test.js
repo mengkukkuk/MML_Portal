@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  GRID, MAX_OBJECTS, addObject, attachTarget, beltFrame, beltOffset, emptyScene, moveObject,
+  GRID, MAX_OBJECTS, VARIANTS, addObject, attachTarget, beltFrame, beltOffset, emptyScene, moveObject,
   newObject, normalizeScene, patchObject, removeObject, rotateObject, snapPoint,
 } from './twinDoc.js'
 
@@ -138,4 +138,20 @@ test('starterScene is a drawable line: belt, products riding it, a camera and a 
     assert.equal(p.options.speed.mode, 'inherit')
   }
   assert.equal(scene.version, 1)
+})
+
+test('symbol designs survive saving, including belt attachment and speed', () => {
+  for (const { key, type, size } of VARIANTS) {
+    const scene = belt(emptyScene())
+    const obj = newObject(key, [0, 0], scene)
+    assert.equal(obj.type, type)
+    assert.deepEqual(obj.size, size)
+    const saved = JSON.stringify(addObject(scene, obj))
+    const restored = normalizeScene(JSON.parse(saved)).objects[1]
+    assert.equal(restored.options.variant, key)
+    if (type === 'product') {
+      assert.equal(restored.options.conveyorId, 'conv-1')
+      assert.equal(restored.options.speed.mode, 'inherit')
+    }
+  }
 })

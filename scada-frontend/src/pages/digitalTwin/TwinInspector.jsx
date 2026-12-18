@@ -1,3 +1,4 @@
+import { VARIANTS } from './twinDoc'
 import SpeedSection from './SpeedSection'
 import { BoundValue, NumberField, TextField } from './fields'
 import styles from './TwinEditor.module.css'
@@ -76,6 +77,18 @@ export default function TwinInspector({
     <div className={styles.inspector}>
       <section className={styles.group}>
         <h4>{TYPE_TEXT[obj.type]}</h4>
+        {obj.type !== 'conveyor' && (
+          <label className={styles.field}>
+            <span>Design</span>
+            <select value={obj.options?.variant ?? ''}
+              onChange={(e) => onPatch({ options: { variant: e.target.value || undefined } })}>
+              <option value="">{obj.type === 'camera' ? 'Downward camera' : TYPE_TEXT[obj.type]}</option>
+              {VARIANTS.filter((v) => v.type === obj.type).map((v) => (
+                <option key={v.key} value={v.key}>{v.label}</option>
+              ))}
+            </select>
+          </label>
+        )}
         <TextField label="Name" value={obj.label} onCommit={(v) => onPatch({ label: v.trim() || obj.label })} />
         <label className={styles.field}>
           <span>Linked device</span>

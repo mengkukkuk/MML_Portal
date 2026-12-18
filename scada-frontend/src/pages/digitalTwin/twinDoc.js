@@ -45,6 +45,18 @@ function defaultOptions(type) {
 
 const LABEL = { conveyor: 'Conveyor', machine: 'Machine', camera: 'Camera', product: 'Product' }
 
+export const VARIANTS = [
+  { type: 'machine', key: 'control', label: 'Electric control box', size: [1, 1.8, 0.6] },
+  { type: 'machine', key: 'filler', label: 'Bottle filler', size: [2, 1.9, 1] },
+  { type: 'machine', key: 'packer', label: 'Packing machine', size: [2.4, 1.6, 1.2] },
+  { type: 'machine', key: 'palletizer', label: 'Palletizer', size: [2.4, 2, 1.6] },
+  { type: 'camera', key: 'horizontal', label: 'Horizontal camera', size: [0.5, 0.85, 0.6] },
+  { type: 'product', key: 'bottle', label: 'Bottle', size: [0.16, 0.4, 0.16] },
+  { type: 'product', key: 'can', label: 'Can', size: [0.18, 0.28, 0.18] },
+  { type: 'product', key: 'glass', label: 'Glass', size: [0.2, 0.25, 0.2] },
+  { type: 'product', key: 'carton', label: 'Carton box', size: [0.6, 0.4, 0.45] },
+]
+
 function freeId(type, taken) {
   for (let n = taken.size + 1; ; n += 1) {
     const id = `${type}-${n}`
@@ -53,18 +65,20 @@ function freeId(type, taken) {
 }
 
 /** A fresh object at floor point [x, z], not yet in the scene (see addObject). */
-export function newObject(type, [x, z], scene) {
+export function newObject(symbol, [x, z], scene) {
+  const variant = VARIANTS.find((v) => v.key === symbol)
+  const type = variant?.type ?? symbol
   const taken = new Set((scene?.objects ?? []).map((o) => o.id))
   const id = freeId(type, taken)
-  const size = [...DEFAULT_SIZE[type]]
+  const size = [...(variant?.size ?? DEFAULT_SIZE[type])]
   return {
     id,
     type,
-    label: `${LABEL[type]} ${id.split('-').pop()}`,
+    label: `${variant?.label ?? LABEL[type]} ${id.split('-').pop()}`,
     position: [x, size[1] / 2, z],
     rotY: 0,
     size,
-    options: defaultOptions(type),
+    options: variant ? { ...defaultOptions(type), variant: variant.key } : defaultOptions(type),
   }
 }
 
