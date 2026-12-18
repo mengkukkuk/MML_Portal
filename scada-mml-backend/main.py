@@ -20,6 +20,7 @@ import config
 import dashboards
 import datasources
 import db
+import digi_twin
 import events
 import kpi
 import licensing
@@ -74,6 +75,7 @@ app.include_router(camera_archive.router)
 app.include_router(analysis.router)
 app.include_router(system.router)
 app.include_router(licensing.router)
+digi_twin.register(app)  # self-contained module: own DB schema, own pool, /api/digital-twin/*
 
 
 def _create_tables() -> bool:
@@ -188,6 +190,11 @@ def _check_secure_config() -> None:
 @app.on_event("startup")
 def _ensure_tables() -> None:
     _create_tables()
+
+
+@app.on_event("startup")
+def _init_digi_twin() -> None:
+    digi_twin.init()  # never raises; the twin routes answer 503 until its schema exists
 
 
 @app.on_event("startup")
@@ -412,6 +419,7 @@ async def _stop_background_tasks() -> None:
         if task:
             task.cancel()
     access.stop_monitor()
+    digi_twin.shutdown()
     db.close_all_pools()
 
 @app.exception_handler(psycopg.OperationalError)

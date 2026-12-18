@@ -153,6 +153,7 @@ The single most important split in this codebase.
 | `simulate_events.py` | Standalone CLI that writes machine state transitions and alarms into a plant's `event_logs`/`alarm_logs` for report demos |
 | `access.py` / `access_monitor.py` / `access_log.py` / `access_names.py` | Network access monitor (admin-only; the "Access" view of the Accounts page, `/accounts?view=access`): polls inbound TCP on this host (IIS 443/80, RDP 3389) inside the API process, turns it into sessions with a per-port grace, appends one line per ended session to `logs\conn_monitor\YYYY-MM-DD\conn_monitor.log`, and serves active/history via `/api/access/*`. Configured by `NETACCESS_*` in `.env` (not `ACCESS_*`, which is the JWT lifetime) |
 | `sch_vision_data.sql` | Reference DDL for a **camera datasource's** schema: `cameras` (`defect_labels text[]`), `camera_defect` (`defect_array integer[]`), the `camera_defect_logs` historian and its batch-rollover trigger, plus a `v_camera_defect_live` view. Run by an operator against the vision database, never by the app. Its `vision_data2` schema name is only an example — the app reads whatever `datasources.db_schema` says |
+| `digi_twin/` + `sch_digi_twin.sql` | **Digital twin module**, self-contained: own config (`settings.py`, `DIGI_TWIN_DB_*`), own pool (`pool.py`) onto the `digi_twin` schema of `mmldata` (not the app DB, not `datasources`), data layer (`devices`, `skus`, `results`, `events`, `layouts`, `overview` — each function takes the caller's connection), request models, three routers under `/api/digital-twin` (`ingest` device-key auth, `read` JWT, `admin` admin-only) and `simulate_device.py` (stand-in devices). `main.py` only calls `digi_twin.register(app)`, `digi_twin.init()` and `digi_twin.shutdown()`. `sch_digi_twin.sql` is idempotent and applied at boot; an operator may also run it with psql |
 
 Password hash format: `scrypt$<salt_hex>$<digest_hex>` (no third-party wheel needed for Python 3.14).
 
@@ -216,6 +217,31 @@ and `SymbolBindingDialog.jsx` (resolved to column paths by `deriveTag.js`). Edge
 nodes and are inspected/bound via `EdgeInspector.jsx` — wire styling is defined
 in `wireTypes.jsx`. Custom symbols can be uploaded as SVG/PNG via `CustomSymbolDialog.jsx` —
 assets are stored server-side and retrieved via `mimicAssets.js` API and `useAssetUrl.js` hook.
+
+### Digital twin (`/api/digital-twin`)
+A separate module (backend package `digi_twin/`) for the MERLIC-style 3D line + live inspection + engineering setup.
+**Devices POST, the portal GETs**: cameras / sensors / gateways send results to `ingest` with a per-device
+key (`X-Device-Key`, only its sha256 is stored, shown once when the device is created or its key rotated);
+the backend writes the `digi_twin` schema (`sch_digi_twin.sql`) and every page only reads through `/api/digital-twin/*`.
+There is no MERLIC software on site, so `python -m digi_twin.simulate_device seed|run` stands in for the devices.
+- **Separate from everything else**: its own settings (`DIGI_TWIN_DB_HOST/PORT/NAME/USER/PASSWORD`, default DB `mmldata`,
+  schema fixed `digi_twin`), its own pool, no `datasources`/fan-out, no header selection. Image frames are files under
+  `DIGI_TWIN_IMAGE_ROOT/<device code>/<yyyymmdd>/`, addressed by result id and layer, never by filename.
+- **Ingest** (not licence-gated, so recording survives a licence problem): `POST /ingest/inspection` (idempotent on
+  `(device, seq)`: 201 new, 200 retry; optional base64 frames), `PUT /ingest/inspection/{seq}/image` (raw JPEG/PNG/BMP body),
+  `POST /ingest/readings` (typed sensor values), `GET /ingest/config` (SKU, recipe, parameters + `config_version`; also the heartbeat).
+- **One transaction per result**: row + frames + `device_state` upsert (counters, latest result) + an NG alert. The alert is
+  `warning`, or `critical` once `DIGI_TWIN_CRITICAL_NG_STREAK` (3) NG in a row. A device is *online* if seen within
+  `DIGI_TWIN_ONLINE_WINDOW_S` (30 s).
+- **Engineering Setup**: parameter definitions per device, values per SKU; "Apply" (`PUT /devices/{code}/parameters`),
+  "Reset Defaults" and a line's active-SKU switch all bump `devices.config_version`, which is how devices learn to re-pull.
+- **3D layouts** (`twin_layouts.doc` jsonb) save with optimistic concurrency: `PUT /layouts/{id}` must carry the loaded
+  `revision`, else 409.
+- **Degrades alone**: schema init at boot never aborts startup; every twin route answers 503 until the schema exists and
+  retries it (at most every 10 s), while the rest of the portal is unaffected. Inserts also `pg_notify('digi_twin_events')`
+  for the real-time (SSE) stream, which is not wired yet.
+- Tests: `tests/test_digi_twin_db.py` / `test_digi_twin_api.py` create a throwaway database (skipped when no PostgreSQL
+  is reachable with the configured credentials).
 
 ### Reports
 The reporting feature generates OEE and production dashboards from machine state transitions

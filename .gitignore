@@ -37,3 +37,7 @@ docs/mml-runtime-architecture.html
 
 # Runtime state written by the backend
 scada-mml-backend/logs/
+
+# Digital twin simulator: per-device API keys (secrets)
+digi_twin_keys.json
+digi_twin_images/

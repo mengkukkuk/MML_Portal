@@ -1127,6 +1127,54 @@ answer_at` + `status, error, result, asked_by`); the service keeps its own copy 
 | `TOBACCO_SYNC_TOKEN` | *(unset)* | The service's `SERVICE_TOKEN` (a `dpapi:` value works). This host must be in the service's `SERVICE_ALLOWED_IPS`. |
 | `TOBACCO_SYNC_TIMEOUT` | `10` | Seconds added to a call's `wait_seconds` before giving up on the service. |
 
+### 7.19a `/api/digital-twin` — digital twin (devices POST, portal GETs)
+
+Module reference: `docs/CLAUDE.md` → "Digital twin". Data lives in the `digi_twin` schema of
+`DIGI_TWIN_DB_NAME` (default `mmldata`), DDL in `scada-mml-backend/sch_digi_twin.sql`. Every route answers
+`503` until the schema exists.
+
+**Device endpoints** — header `X-Device-Key` (401 missing/unknown, 403 disabled device); not licence-gated.
+
+| Method | Path | Notes |
+|--------|------|-------|
+| POST | `/ingest/inspection` | `{seq, ok, serial_number?, defect_class?, cycle_time_ms?, measured_at?, outputs?, frames?[{layer, data_base64}]}`. `seq` is the device's own result number and **must never repeat for a device** (persistent counter or epoch ms): 201 new, 200 an identical retry, **409** if the same `seq` arrives with a different result. 413/415 for oversize / non-image frames |
+| PUT | `/ingest/inspection/{seq}/image?layer=Station_Image` | Raw JPEG/PNG/BMP body for an existing result |
+| POST | `/ingest/readings` | `{readings:[{tag, value (number|bool|text), quality?, ts?}]}` (≤ 500) |
+| GET | `/ingest/config` | `{device, config_version, sku, recipe, parameters}`; also the heartbeat |
+
+**Portal reads** — Bearer, any role, licence required.
+
+| Method | Path | Notes |
+|--------|------|-------|
+| GET | `/overview?line=&hours=12` | Line KPIs, every device's live state, hourly yield trend, latest events |
+| GET | `/lines`, `/devices?line=`, `/devices/{code}/live` | Live state: counters, yield, last result, `online` |
+| GET | `/devices/{code}/results?limit=&before_id=` | Newest first; `layers` lists stored frames |
+| GET | `/results/{id}/image?layer=` | Frame bytes (`Cache-Control: private`) |
+| GET | `/devices/{code}/readings?tag=&start=&end=&limit=` | Sensor history |
+| GET | `/events?line=&device=&open_only=&limit=` | Alerts; `POST /events/{id}/ack` (operator/admin) |
+| POST | `/devices/{code}/reset-counters` | Operator/admin; history is kept |
+| GET | `/skus`, `/devices/{code}/recipes`, `/devices/{code}/parameters?sku=` | Engineering Setup reads |
+| GET | `/lines/{line}/layouts`, `/layouts/{id}` | 3D scene documents |
+
+**Configuration** — admin only.
+
+| Method | Path | Notes |
+|--------|------|-------|
+| POST | `/lines`, `/devices` | `/devices` returns `api_key` once |
+| PATCH / DELETE | `/devices/{code}` | name, type, enabled, ip/port, meta |
+| POST | `/devices/{code}/rotate-key` | Old key stops working immediately |
+| POST / PATCH / DELETE | `/skus`, `/skus/{code}` | |
+| PUT | `/lines/{line}/active-sku` | `{sku}` or `null`; bumps every device's `config_version` |
+| PUT | `/devices/{code}/recipes/{sku}` | `{recipe_id, recipe_label?}` |
+| PUT | `/devices/{code}/parameters/defs` | Replace definitions (min/max/step/default) |
+| PUT | `/devices/{code}/parameters` | `{sku, values}` — "Apply"; 422 outside min..max |
+| POST | `/devices/{code}/parameters/reset?sku=` | "Reset Defaults" |
+| POST / PUT / DELETE | `/lines/{line}/layouts`, `/layouts/{id}` | PUT needs `{revision, doc, name?}`; stale revision → 409 |
+
+Try it without hardware: `python -m digi_twin.simulate_device seed --keys-file digi_twin_keys.json`, then
+`python -m digi_twin.simulate_device run --url http://127.0.0.1:8088 --keys-file digi_twin_keys.json`
+(the keys file holds device secrets — it is git-ignored).
+
 ### 7.20 Errors
 
 - Bad credentials → `401 {"message": "Invalid username or password"}`.
