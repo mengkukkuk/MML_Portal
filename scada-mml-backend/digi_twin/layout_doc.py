@@ -6,6 +6,7 @@ stale or hand-edited save must not be able to store a scene the viewer cannot dr
 whether a binding's table exists is the binding dialog's business, not stored state.
 """
 import math
+import re
 from typing import Any
 
 from .errors import Invalid
@@ -15,6 +16,10 @@ MAX_OBJECTS = 500
 TYPES = ("conveyor", "machine", "camera", "product")
 SPEED_MODES = ("fixed", "binding", "inherit")
 MAX_EXPR_CHARS = 200
+MAX_FOLDER_CHARS = 128
+CAMERA_BINDINGS = ("passBinding", "failBinding", "cycleBinding")
+# A folder *name* (never a path), the same alphabet live_images accepts in a listing.
+_FOLDER_RE = re.compile(r"^[A-Za-z0-9_. -]+$")
 
 
 def _num(v: Any) -> bool:
@@ -51,6 +56,29 @@ def _check_speed(where: str, speed: Any, obj_type: str) -> None:
                 raise Invalid(f"{where}: binding needs a {field}")
 
 
+def _check_binding(where: str, field: str, b: Any) -> None:
+    if not isinstance(b, dict):
+        raise Invalid(f"{where}: {field} must be a binding")
+    for part in ("table", "value_col"):
+        if not isinstance(b.get(part), str) or not b[part].strip():
+            raise Invalid(f"{where}: {field} needs a {part}")
+
+
+def _check_camera_options(where: str, options: dict, obj_type: str) -> None:
+    """The camera's live image folder and the data columns behind its station panel."""
+    present = [k for k in ("imageFolder", *CAMERA_BINDINGS) if k in options]
+    if present and obj_type != "camera":
+        raise Invalid(f"{where}: {present[0]} belongs to a camera")
+    if "imageFolder" in options:
+        f = options["imageFolder"]
+        if (not isinstance(f, str) or not 0 < len(f) <= MAX_FOLDER_CHARS or not _FOLDER_RE.match(f)
+                or f in (".", "..") or f.endswith((".", " "))):
+            raise Invalid(f"{where}: imageFolder must be a folder name of letters, digits, _ . - and spaces")
+    for field in CAMERA_BINDINGS:
+        if field in options:
+            _check_binding(where, field, options[field])
+
+
 def validate(doc: Any) -> None:
     """Raise ``Invalid`` naming the offending object, or return None."""
     if not isinstance(doc, dict) or doc.get("version") != VERSION:
@@ -85,3 +113,4 @@ def validate(doc: Any) -> None:
             raise Invalid(f"{where}: options must be an object")
         if "speed" in options:
             _check_speed(where, options["speed"], o["type"])
+        _check_camera_options(where, options, o["type"])

@@ -122,3 +122,39 @@ def test_starter_scene_links_objects_to_devices_at_the_top_level():
     assert linked["conv-1"] == "CV-01" and linked["conv-2"] == "CV-02" and linked["oven-1"] == "OV-01"
     assert [linked[f"st-{i}"] for i in range(1, 5)] == ["ST-01", "ST-02", "ST-03", "ST-04"]
     assert all("device_code" not in o["options"] for o in doc["objects"])
+
+
+# --- camera options: image folder and inspection data ---------------------------
+def cam(**options):
+    return obj("cam-1", "camera", size=[0.6, 2.4, 0.6], options=options)
+
+
+def test_a_camera_with_an_image_folder_and_inspection_bindings_passes():
+    layout_doc.validate(scene(cam(
+        imageFolder="ST-01", passBinding=BINDING, failBinding=BINDING, cycleBinding=BINDING,
+    )))
+    layout_doc.validate(scene(cam(imageFolder="Line 2 cam_3.v2")))
+    layout_doc.validate(scene(cam()))  # every option stays optional
+
+
+@pytest.mark.parametrize(
+    "folder", ["../x", "a/b", "a\\b", "", "..", ".", "x" * 129, 7, "CON:", "a.", "a "],
+    ids=["up", "slash", "backslash", "empty", "dotdot", "dot", "long", "number", "colon", "trailing-dot", "trailing-space"],
+)
+def test_an_unusable_image_folder_is_rejected(folder):
+    bad(scene(cam(imageFolder=folder)), "cam-1", "imageFolder")
+
+
+def test_image_folder_is_only_for_cameras():
+    bad(scene(obj("m-1", "machine", options={"imageFolder": "ST-01"})), "m-1", "imageFolder")
+
+
+@pytest.mark.parametrize("field", ["passBinding", "failBinding", "cycleBinding"])
+def test_an_inspection_binding_needs_a_table_and_a_column(field):
+    bad(scene(cam(**{field: {"value_col": "x"}})), "cam-1", field, "table")
+    bad(scene(cam(**{field: {"table": "t"}})), "cam-1", field, "value_col")
+    bad(scene(cam(**{field: "nope"})), "cam-1", field)
+
+
+def test_inspection_bindings_are_only_for_cameras():
+    bad(scene(obj("m-1", "machine", options={"passBinding": BINDING})), "m-1", "passBinding")
