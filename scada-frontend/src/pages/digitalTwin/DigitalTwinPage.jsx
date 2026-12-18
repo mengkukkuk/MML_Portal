@@ -5,7 +5,7 @@ import Alert from '@mui/material/Alert'
 import Snackbar from '@mui/material/Snackbar'
 import { apiErrorMessage } from '@/api/client'
 import {
-  createTwinLayout, fetchTwinLayouts, fetchTwinLines, fetchTwinOverview,
+  createTwinLayout, createTwinLine, fetchTwinLayouts, fetchTwinLines, fetchTwinOverview,
 } from '@/api/digitalTwin'
 import { useAuthStore } from '@/stores/auth'
 import useNotify from '../monitor/hooks/useNotify'
@@ -14,7 +14,8 @@ import TwinEditor from './TwinEditor'
 import TwinViewer from './TwinViewer'
 import useTwinDocument from './useTwinDocument'
 import useTwinLive from './useTwinLive'
-import { starterScene } from './twinDoc'
+import TwinSetup from './TwinSetup'
+import { emptyScene, starterScene } from './twinDoc'
 import styles from './DigitalTwin.module.css'
 
 const POLL_MS = 2000
@@ -72,13 +73,38 @@ export default function DigitalTwinPage() {
   ))
   useEffect(() => { if (!editing) setConflictOpen(false) }, [editing])
 
-  const createMain = async () => {
+  const [setupBusy, setSetupBusy] = useState(false)
+  const [setupError, setSetupError] = useState('')
+
+  const createLine = async ({ code, name }) => {
+    setSetupBusy(true)
+    setSetupError('')
     try {
-      const row = await createTwinLayout(line.code, { name: 'Main', doc: starterScene() })
+      const row = await createTwinLine({ code, name })
+      await queryClient.invalidateQueries({ queryKey: ['twin-lines'] })
+      setLineCode(row.code)
+    } catch (e) {
+      setSetupError(apiErrorMessage(e, 'Could not create the line.'))
+    } finally {
+      setSetupBusy(false)
+    }
+  }
+
+  const createScene = async (kind) => {
+    setSetupBusy(true)
+    setSetupError('')
+    try {
+      const row = await createTwinLayout(line.code, {
+        name: 'Main', doc: kind === 'sample' ? starterScene() : emptyScene(),
+      })
       await queryClient.invalidateQueries({ queryKey: ['twin-layouts', line.code] })
       setLayoutId(row.id)
+      // An empty scene has nothing to look at: open it ready to place the first symbol.
+      if (kind === 'empty') setEditing(true)
     } catch (e) {
-      notify(apiErrorMessage(e, 'Could not create the layout.'), 'error')
+      setSetupError(apiErrorMessage(e, 'Could not create the scene.'))
+    } finally {
+      setSetupBusy(false)
     }
   }
 
@@ -88,15 +114,17 @@ export default function DigitalTwinPage() {
   } else if (linesQuery.isPending) {
     body = <p className={styles.empty}>Loading the production line…</p>
   } else if (!line) {
-    body = <p className={styles.empty}>No production line yet. A line appears here once it is created for the digital twin.</p>
+    body = (
+      <TwinSetup
+        stage="line" canEdit={canEdit} busy={setupBusy} error={setupError} onCreateLine={createLine}
+      />
+    )
   } else if (layoutsQuery.isSuccess && layouts.length === 0) {
     body = (
-      <p className={styles.empty}>
-        This line has no 3D scene yet.{' '}
-        {canEdit
-          ? <button type="button" className={styles.button} onClick={createMain}>Create the main scene</button>
-          : 'Ask an administrator to create one.'}
-      </p>
+      <TwinSetup
+        stage="scene" lineName={line.name} canEdit={canEdit} busy={setupBusy} error={setupError}
+        onCreateScene={createScene}
+      />
     )
   } else if (doc.scene && editing && canEdit) {
     body = (
@@ -142,7 +170,7 @@ export default function DigitalTwinPage() {
           </label>
         )}
         <span className={styles.spacer} />
-        <span className={styles.hint}>Drag to orbit · right-drag to pan · scroll to zoom · click an object for details</span>
+        {doc.scene && <span className={styles.hint}>Drag to orbit · right-drag to pan · scroll to zoom · click an object for details</span>}
         {doc.scene && canEdit && !editing && (
           <button type="button" className={styles.button} onClick={() => setEditing(true)}>Edit scene</button>
         )}

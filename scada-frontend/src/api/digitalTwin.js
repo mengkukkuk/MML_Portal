@@ -45,3 +45,9 @@ export async function fetchTwinOverview(line) {
   })
   return data // { line, kpi, devices: [...v_device_live + online], yield_trend, events }
 }
+
+/** Admin: create a production line. 409 when the code is taken, 422 for a bad code. */
+export async function createTwinLine({ code, name }) {
+  const { data } = await apiClient.post('/digital-twin/lines', { code, name })
+  return data // { id, code, name, active_sku_id }
+}
