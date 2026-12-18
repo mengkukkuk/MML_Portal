@@ -340,3 +340,29 @@ def test_results_page_by_id(conn):
     page1 = results.list_results(conn, "ST-01", 2, None)
     page2 = results.list_results(conn, "ST-01", 2, page1[-1]["id"])
     assert [r["seq"] for r in page1] == [5, 4] and [r["seq"] for r in page2] == [3, 2]
+
+
+# --- reading_key: a bindable single-column key for the long readings table -----
+def test_insert_readings_sets_reading_key(conn):
+    dev, _ = make_device(conn, "ST-01", device_type="conveyor")
+    results.insert_readings(conn, dev["id"], [{"tag": "speed", "value_num": 1.2, "ts": NOW}])
+    key = conn.execute("SELECT reading_key FROM device_readings").fetchone()["reading_key"]
+    assert key == "ST-01.speed"
+
+
+def test_reading_key_backfilled_for_existing_rows(conn):
+    from digi_twin import ddl
+    dev, _ = make_device(conn, "CV-01", device_type="conveyor")
+    results.insert_readings(conn, dev["id"], [{"tag": "speed", "value_num": 1.0, "ts": NOW}])
+    conn.execute("UPDATE device_readings SET reading_key = NULL")
+    # the DDL file is idempotent; re-applying it is what a boot after an upgrade does
+    with open(ddl.SQL_PATH, encoding="utf-8") as fh:
+        conn.execute(fh.read())
+    assert conn.execute("SELECT reading_key FROM device_readings").fetchone()["reading_key"] == "CV-01.speed"
+
+
+def test_reading_key_index_exists(conn):
+    row = conn.execute(
+        "SELECT 1 FROM pg_indexes WHERE schemaname = 'digi_twin' "
+        "AND indexname = 'idx_device_readings_key_ts'").fetchone()
+    assert row is not None

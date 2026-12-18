@@ -174,6 +174,15 @@ CREATE TABLE IF NOT EXISTS device_readings (
 CREATE INDEX IF NOT EXISTS idx_device_readings_dev_tag_ts
     ON device_readings (device_id, tag, ts DESC);
 
+-- "<device code>.<tag>" - the one-column key the portal's data-source bindings filter on
+-- (a binding is table + value column + ONE filter column), so a reading can be bound
+-- with the same dialog Monitor uses. Filled by ingest; the backfill covers older rows.
+ALTER TABLE device_readings ADD COLUMN IF NOT EXISTS reading_key text;
+CREATE INDEX IF NOT EXISTS idx_device_readings_key_ts
+    ON device_readings (reading_key, ts DESC);
+UPDATE device_readings r SET reading_key = d.code || '.' || r.tag
+    FROM devices d WHERE d.id = r.device_id AND r.reading_key IS NULL;
+
 -- Latest snapshot per device, upserted in the same transaction as every ingest, so
 -- the live views never scan the history tables.
 CREATE TABLE IF NOT EXISTS device_state (

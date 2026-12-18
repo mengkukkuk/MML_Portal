@@ -31,7 +31,8 @@ STATIONS = {
     "ST-03": ("Post-Reflow Solder AOI", ["Solder_Bridge", "Insufficient_Fillet"]),
     "ST-04": ("Final Assembly & Outgoing QA", ["Missing_Screw", "Label_Unreadable"]),
 }
-SENSORS = {"CV-01": ("Main conveyor", "conveyor"), "OV-01": ("Reflow oven", "oven")}
+SENSORS = {"CV-01": ("Main conveyor", "conveyor"), "CV-02": ("Output conveyor", "conveyor"),
+           "OV-01": ("Reflow oven", "oven")}
 
 PARAMS = {
     "ST-01": [("Min_Score_Pct", "Min Confidence Score", "%", 50, 100, 1, 90),

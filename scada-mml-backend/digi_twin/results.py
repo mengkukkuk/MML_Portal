@@ -157,10 +157,11 @@ def insert_readings(conn, device_id: int, rows: list[dict[str, Any]]) -> int:
     with conn.cursor() as cur:
         cur.executemany(
             """INSERT INTO device_readings
-                   (device_id, tag, value_num, value_text, value_bool, quality, ts)
-               VALUES (%s, %s, %s, %s, %s, %s, %s)""",
+                   (device_id, tag, reading_key, value_num, value_text, value_bool, quality, ts)
+               VALUES (%s, %s, (SELECT code FROM devices WHERE id = %s) || '.' || %s,
+                       %s, %s, %s, %s, %s)""",
             [
-                (device_id, r["tag"], r.get("value_num"), r.get("value_text"), r.get("value_bool"),
+                (device_id, r["tag"], device_id, r["tag"], r.get("value_num"), r.get("value_text"), r.get("value_bool"),
                  r.get("quality", "good"), r.get("ts") or now)
                 for r in rows
             ],
