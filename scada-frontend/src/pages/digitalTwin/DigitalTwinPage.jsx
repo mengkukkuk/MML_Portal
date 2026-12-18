@@ -5,7 +5,7 @@ import Alert from '@mui/material/Alert'
 import Snackbar from '@mui/material/Snackbar'
 import { apiErrorMessage } from '@/api/client'
 import {
-  createTwinLayout, createTwinLine, fetchTwinLayouts, fetchTwinLines, fetchTwinOverview,
+  createTwinLayout, createTwinLine, deleteTwinLayout, fetchTwinLayout, fetchTwinLayouts, fetchTwinLines, fetchTwinOverview, saveTwinLayout,
 } from '@/api/digitalTwin'
 import { useAuthStore } from '@/stores/auth'
 import useNotify from '../monitor/hooks/useNotify'
@@ -14,6 +14,7 @@ import TwinEditor from './TwinEditor'
 import TwinViewer from './TwinViewer'
 import useTwinDocument from './useTwinDocument'
 import useTwinLive from './useTwinLive'
+import TwinSceneSwitcher from './TwinSceneSwitcher'
 import TwinSetup from './TwinSetup'
 import { emptyScene, starterScene } from './twinDoc'
 import styles from './DigitalTwin.module.css'
@@ -90,22 +91,47 @@ export default function DigitalTwinPage() {
     }
   }
 
+  // One scene made: becomes the open one. An empty scene has nothing to look at, so it
+  // opens ready to place the first symbol.
+  const makeScene = async (name, kind) => {
+    const row = await createTwinLayout(line.code, {
+      name, doc: kind === 'sample' ? starterScene() : emptyScene(),
+    })
+    await queryClient.invalidateQueries({ queryKey: ['twin-layouts', line.code] })
+    setLayoutId(row.id)
+    setSelectedId(null)
+    if (kind === 'empty') setEditing(true)
+  }
+
   const createScene = async (kind) => {
     setSetupBusy(true)
     setSetupError('')
     try {
-      const row = await createTwinLayout(line.code, {
-        name: 'Main', doc: kind === 'sample' ? starterScene() : emptyScene(),
-      })
-      await queryClient.invalidateQueries({ queryKey: ['twin-layouts', line.code] })
-      setLayoutId(row.id)
-      // An empty scene has nothing to look at: open it ready to place the first symbol.
-      if (kind === 'empty') setEditing(true)
+      await makeScene('Main', kind)
     } catch (e) {
       setSetupError(apiErrorMessage(e, 'Could not create the scene.'))
     } finally {
       setSetupBusy(false)
     }
+  }
+
+  const renameScene = async (layout, name) => {
+    // A rename is a save, so it carries the scene back with the revision it was read at.
+    const current = await fetchTwinLayout(layout.id)
+    await saveTwinLayout(layout.id, { revision: current.revision, doc: current.doc, name })
+    await queryClient.invalidateQueries({ queryKey: ['twin-layouts', line.code] })
+    // The open draft now holds an older revision: take the server's.
+    if (layout.id === activeLayoutId) {
+      await queryClient.invalidateQueries({ queryKey: ['twin-layout', layout.id] })
+      doc.reload()
+    }
+  }
+
+  const deleteScene = async (layout) => {
+    await deleteTwinLayout(layout.id)
+    queryClient.removeQueries({ queryKey: ['twin-layout', layout.id] })
+    await queryClient.invalidateQueries({ queryKey: ['twin-layouts', line.code] })
+    if (layout.id === activeLayoutId) { setLayoutId(null); setSelectedId(null) }
   }
 
   let body
@@ -162,12 +188,17 @@ export default function DigitalTwinPage() {
             </select>
           </label>
         )}
-        {layouts.length > 1 && (
-          <label className={styles.field}>Scene
-            <select className={styles.select} value={activeLayoutId ?? ''} onChange={(e) => { setLayoutId(Number(e.target.value)); setSelectedId(null) }}>
-              {layouts.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
-            </select>
-          </label>
+        {line && (
+          <TwinSceneSwitcher
+            layouts={layouts}
+            activeId={activeLayoutId}
+            canManage={canEdit}
+            disabled={editing}
+            onSelect={(id) => { setLayoutId(id); setSelectedId(null) }}
+            onCreate={makeScene}
+            onRename={renameScene}
+            onDelete={deleteScene}
+          />
         )}
         <span className={styles.spacer} />
         {doc.scene && <span className={styles.hint}>Drag to orbit · right-drag to pan · scroll to zoom · click an object for details</span>}

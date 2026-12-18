@@ -51,3 +51,7 @@ export async function createTwinLine({ code, name }) {
   const { data } = await apiClient.post('/digital-twin/lines', { code, name })
   return data // { id, code, name, active_sku_id }
 }
+
+export async function deleteTwinLayout(id) {
+  await apiClient.delete(`/digital-twin/layouts/${id}`)
+}
