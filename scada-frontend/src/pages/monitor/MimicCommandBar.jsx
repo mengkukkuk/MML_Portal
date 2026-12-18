@@ -24,8 +24,8 @@ export default function MimicCommandBar({
         <Command label="Rotate 90°" icon={<RotateRightOutlined fontSize="small" />} disabled={saving || !canRotate} onClick={onRotate} />
         <Command label="Delete" icon={<DeleteOutlineOutlined fontSize="small" />} disabled={saving || !hasSelection} onClick={onDelete} />
         <Command label="Reset" icon={<RestartAltOutlined fontSize="small" />} disabled={saving} onClick={onReset} />
-        <Command label="Import" icon={<FileUploadOutlined fontSize="small" />} disabled={saving} onClick={onImport} />
-        <Command label="Export" icon={<FileDownloadOutlined fontSize="small" />} disabled={saving} onClick={onExport} />
+        {onImport && <Command label="Import" icon={<FileUploadOutlined fontSize="small" />} disabled={saving} onClick={onImport} />}
+        {onExport && <Command label="Export" icon={<FileDownloadOutlined fontSize="small" />} disabled={saving} onClick={onExport} />}
       </div>
       <div className={styles.saveCluster}>
         <span className={`${styles.dirtyState} ${dirty ? styles.dirtyStateOn : ''}`}>

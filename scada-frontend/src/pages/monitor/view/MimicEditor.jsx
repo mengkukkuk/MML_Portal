@@ -4,7 +4,7 @@ import MimicEditorToolbar from '../MimicEditorToolbar'
 import SymbolPalette from '../SymbolPalette'
 import { sheetOf } from '../sheet'
 import EditorInspector from './EditorInspector'
-import styles from '../MonitorPage.module.css'
+import EditorShell from './EditorShell'
 
 /**
  * Edit mode: palette on the left, the sheet and its drafting toolbar in the
@@ -25,36 +25,21 @@ export default function MimicEditor({
   const { selectedId, selectedEdgeId, groupIds, selectedNode, selectedEdge } = selection
 
   return (
-    <div
-      className={`${styles.editorWorkspace} ${saving ? styles.editorWorkspaceSaving : ''}`}
-      aria-busy={saving}
-      inert={saving ? true : undefined}
-      ref={stageRef}
-    >
-      <aside className={`${styles.editorPaletteRail} ${chrome.paletteOpen ? '' : styles.editorRailClosed}`}>
-        <button
-          type="button"
-          className={styles.editorRailToggle}
-          aria-expanded={chrome.paletteOpen}
-          onClick={chrome.togglePalette}
-        >
-          {chrome.paletteOpen ? 'Hide symbols' : 'Symbols'}
-        </button>
-        {chrome.paletteOpen && (
-          <div className={styles.editorRailBody}>
-            <SymbolPalette
-              onAdd={edits.addSymbol}
-              customSymbols={customSymbols}
-              onAuthorSymbol={onAuthorSymbol}
-            />
-          </div>
-        )}
-      </aside>
-
-      <main className={styles.editorCenter}>
-        {/* No tools argument: edit mode has its own drafting toolbar
-          * immediately below, which already carries these controls. */}
-        {head}
+    <EditorShell
+      stageRef={stageRef}
+      saving={saving}
+      chrome={chrome}
+      palette={(
+        <SymbolPalette
+          onAdd={edits.addSymbol}
+          customSymbols={customSymbols}
+          onAuthorSymbol={onAuthorSymbol}
+        />
+      )}
+      // No tools argument: edit mode has its own drafting toolbar
+      // immediately below, which already carries these controls.
+      head={head}
+      toolbar={(
         <MimicEditorToolbar
           toolMode={chrome.toolMode}
           onToolMode={chrome.setToolMode}
@@ -83,40 +68,42 @@ export default function MimicEditor({
           }))}
           onSheetSize={edits.setSheetSize}
         />
-        <div className={styles.editorCanvas}>
-          <MimicCanvas
-            ref={canvasRef}
-            layout={layout}
-            tags={tags}
-            selectedId={selectedId}
-            onSelect={selection.selectNode}
-            groupIds={groupIds}
-            onSelectMany={selection.selectMany}
-            onMoveNodes={edits.moveNodes}
-            onNudgeNodes={edits.nudgeNodes}
-            onDeleteNodes={edits.deleteNodes}
-            selectedEdgeId={selectedEdgeId}
-            onSelectEdge={selection.selectEdge}
-            editMode={!saving}
-            wirePen={chrome.wirePen}
-            toolMode={chrome.toolMode}
-            gridVisible={chrome.gridVisible}
-            snapEnabled={chrome.snapEnabled}
-            onViewportChange={setViewport}
-            onGestureStart={doc.beginGesture}
-            onGestureEnd={doc.endGesture}
-            onGestureCancel={doc.abortGesture}
-            onMoveNode={edits.moveNode}
-            onNudgeNode={edits.nudgeNode}
-            onResizeNode={edits.resizeNode}
-            onDeleteNode={edits.deleteNode}
-            onAddEdge={edits.addEdge}
-            onDeleteEdge={edits.deleteEdge}
-            onMoveBubble={edits.moveBubble}
-            onOpenBinding={onOpenBinding}
-            onDropSymbol={({ type, symbolId }, point) => edits.addSymbol(type, symbolId, point)}
-          />
-        </div>
+      )}
+      canvas={(
+        <MimicCanvas
+          ref={canvasRef}
+          layout={layout}
+          tags={tags}
+          selectedId={selectedId}
+          onSelect={selection.selectNode}
+          groupIds={groupIds}
+          onSelectMany={selection.selectMany}
+          onMoveNodes={edits.moveNodes}
+          onNudgeNodes={edits.nudgeNodes}
+          onDeleteNodes={edits.deleteNodes}
+          selectedEdgeId={selectedEdgeId}
+          onSelectEdge={selection.selectEdge}
+          editMode={!saving}
+          wirePen={chrome.wirePen}
+          toolMode={chrome.toolMode}
+          gridVisible={chrome.gridVisible}
+          snapEnabled={chrome.snapEnabled}
+          onViewportChange={setViewport}
+          onGestureStart={doc.beginGesture}
+          onGestureEnd={doc.endGesture}
+          onGestureCancel={doc.abortGesture}
+          onMoveNode={edits.moveNode}
+          onNudgeNode={edits.nudgeNode}
+          onResizeNode={edits.resizeNode}
+          onDeleteNode={edits.deleteNode}
+          onAddEdge={edits.addEdge}
+          onDeleteEdge={edits.deleteEdge}
+          onMoveBubble={edits.moveBubble}
+          onOpenBinding={onOpenBinding}
+          onDropSymbol={({ type, symbolId }, point) => edits.addSymbol(type, symbolId, point)}
+        />
+      )}
+      commandBar={(
         <MimicCommandBar
           canUndo={editorSession.past.length > 0}
           canRedo={editorSession.future.length > 0}
@@ -134,29 +121,16 @@ export default function MimicEditor({
           onCancel={lifecycle.requestCancel}
           onSave={lifecycle.handleSave}
         />
-      </main>
-
-      <aside className={`${styles.editorInspectorRail} ${chrome.inspectorOpen ? '' : styles.editorRailClosed}`}>
-        <button
-          type="button"
-          className={styles.editorRailToggle}
-          aria-expanded={chrome.inspectorOpen}
-          onClick={chrome.toggleInspector}
-        >
-          {chrome.inspectorOpen ? 'Hide inspector' : 'Inspector'}
-        </button>
-        {chrome.inspectorOpen && (
-          <div className={styles.editorRailBody}>
-            <EditorInspector
-              layout={layout}
-              datasources={datasources}
-              selection={selection}
-              edits={edits}
-              onConnect={onOpenBinding}
-            />
-          </div>
-        )}
-      </aside>
-    </div>
+      )}
+      inspector={(
+        <EditorInspector
+          layout={layout}
+          datasources={datasources}
+          selection={selection}
+          edits={edits}
+          onConnect={onOpenBinding}
+        />
+      )}
+    />
   )
 }
