@@ -1,145 +1,145 @@
-# Digital twin phases 4 and 5 — Engineering Setup, then Overview and Alerts (design, for revision)
+# Digital twin phases 4 and 5 — Engineering Setup, then Live Stations / Alerts / Config & Setup (revision 2, for approval)
 
-Date: 2026-12-18. Status: **draft for your revision — nothing approved, nothing built.**
-Builds on phases 1–3 (`…-3d-line-design.md`, `…-station-panel-design.md`). Sources: the six MERLIC photos in
-`C:\dev\digi_twin\images` and the backend that already exists.
+Date: 2026-12-18. Status: **revised from your instructions — nothing approved, nothing built.**
+Builds on phases 1–3 (`…-3d-line-design.md`, `…-station-panel-design.md`). Sources: the MERLIC photos in
+`C:\dev\digi_twin\images`, your screenshot of the twin toolbar with three buttons, and the backend that exists.
 
-> **You did not define phase 5.** I assumed it is what the photos show and phases 1–4 leave out: the **Overview dashboard**
-> (OK/NG donut, yield trend, totals), the **Alerts list**, the **Production Run station grid**, search, and live push (SSE).
-> If you meant something else, say so and I will rewrite section B.
-
-## What the photos show (and what already exists)
-
-| Photo | MERLIC screen | Backend today | Missing |
-|---|---|---|---|
-| 3 (`…557`) | **Production Run**: four station cards — big OK·PASS / NG·REJECT verdict, serial, defect, Pass / Fail / First-pass yield / Cycle, layer picker, reset | `v_device_live`, `/devices/{code}/live`, `reset-counters`, images | the page |
-| 4 (`…558`) | **Engineering Setup**: per station, "MVApp Tolerance Parameters" sliders (e.g. Min_Score_Pct 90 %), **Write Access: LOCKED**, *Apply Parameters*, *Reset Defaults*, and "Live REST interface outputs" (`Part_OK, Serial_Number, Defect_Class, Cycle_Time_Ms, Station_Image 1280×960`) | `parameter_defs/values`, `PUT …/parameters` (bumps `config_version`), `POST …/parameters/reset`, last result `outputs` | the page; "did the device take it?" status; stale-edit protection |
-| 5 (`…559`) | **Alerts**: message, station, time, Warning/Critical, Active, **Inspect 3D**; red badge "40" | `twin_events`, `GET /events`, `POST /events/{id}/ack`, NG streak → critical | page, badge count, search, deep link |
-| 6 (`…560`) | **Recipes, MVApp & Station Connection Settings**: station name, IP, port, connection mode, default recipe id, recipe label, *Save & Apply*, *Test & Fetch /api/v1/recipes* | `devices` PATCH (name, ip, port, enabled), `PUT /devices/{code}/recipes/{sku}` | page; *Test & Fetch* needs a decision (D2) |
-| 1 (`…553`) | **Overview**: OK/NG donut, first-pass-yield trend, total inspected, rejects, avg latency, auto-tour | `/overview` (KPIs, yield trend, events) | the page; auto-tour not planned |
-
-Almost all backend exists. Phase 4 adds a small amount; phase 5 adds search/count endpoints and the push stream.
+## What changed since revision 1
+- Phase 4 comes **first** and sits **beside the live inspection**, not on a separate page.
+- Phase 5 is **three sub-pages** opened from three buttons on the twin toolbar: **Live Stations**, **Alerts**, **Config & setup**.
+- **Alerts is a mock** for now (real alerts stay on the existing `/alarms` page).
+- **Config & setup writes** camera parameters and SKU recipes **into a table of a selected data source**.
+- Dropped from revision 1: Overview dashboard, global search, SSE push, parameter history, Pause Line / Sync RTE, auto-tour.
 
 ---
 
-# A. Phase 4 — Engineering Setup
+# Phase 4 — Engineering Setup beside the live inspection
 
 ## Intent
-An admin sets what each station **inspects against** — tolerance parameters per product (SKU), the station's name, address and
-recipe — and sees whether the device **took the change**. Operators and viewers can look but not change.
+When you click a camera you already get the live inspection (image, verdict, counts). Engineering Setup is the **second tab of
+that same panel**: *Live inspection | Engineering setup*. An admin sets what this camera inspects against (tolerance
+parameters per SKU) and sees whether the device took the change. Operators and viewers see the values read-only.
 
 ## Goals / non-goals / anti-goals
-- Goals: per-station parameter sliders with Apply and Reset Defaults; a write lock that must be opened on purpose; a visible
-  *Pending / Applied* status per station; station connection settings; defining the parameters a station has; the line's active
-  SKU and each station's recipe per SKU; the live "outputs" block from the last result.
-- Non-goals: the portal calling cameras (D2); a MERLIC protocol; parameter change history table (D6); Pause Line / Sync RTE buttons (D8).
-- Anti-goals: a slider that looks saved but isn't; two admins silently overwriting each other; a device key shown twice;
-  any non-admin write path.
-
-## Approach (my pick, others rejected)
-1. **A new page `/digital-twin/setup`, reached from tabs at the top of the twin pages (`3D line · Setup · …`) — chosen.**
-   Keeps the 3D page untouched; every tab shares the same line/scene header pattern.
-2. Setup inside the 3D inspector — rejected: tolerance sliders for four stations need room and a side-by-side view like the photo.
-3. A modal per station — rejected: no way to compare stations.
-
-## Design
-**Page.** One card per station (like photo 4): header (code, name, address chip, recipe, *Running/Offline*, **Pending/Applied**),
-left *Tolerance parameters* (label, key, unit; slider + number box bound to `min/max/step`; dirty values highlighted),
-right *Live outputs* (from `/devices/{code}/live`: Part_OK, Serial_Number, Defect_Class, Cycle_Time_Ms, image size).
-Buttons: **Apply parameters** (disabled until something changed), **Reset defaults** (confirm dialog). A second tab on each card
-or a dialog holds *Connection* (name, IP, port, enabled, recipe id + label for the selected SKU) and *Define parameters*
-(admin: add / edit / remove a parameter with key, label, unit, min, max, step, default).
-A **SKU selector** at the top shows the line's active SKU (admin can switch it; confirm, because it changes every station's values).
-
-**Write lock.** A "Write access: LOCKED / UNLOCKED" button (admin only). Locked = every control read-only. Unlocking is a click
-plus confirmation; it **relocks after 5 minutes without edits** and when you leave the page. This is a safeguard against
-accidents, **not security**: the server enforces admin on every write regardless (D3).
-
-**Apply semantics.** *Apply* = one request that saves the values for the active SKU and bumps `devices.config_version`.
-The portal never pushes to a device; devices pull `GET /ingest/config` and see the new version (existing behaviour).
-New: the backend records **which version the device last pulled** (`devices.config_pulled_version`, `config_pulled_at`, set in
-`GET /ingest/config`), so the card shows *Pending* (device has not pulled the latest) or *Applied · 12 s ago*, and *Not seen yet*.
-
-**Stale-edit protection.** *Apply* carries the `config_version` the page loaded; if it changed meanwhile → **409** and the card
-offers "Reload values" (same idea as scene revision). Values outside `min/max` are already refused server-side (422); the **`step`** check is new, so a slider is not the only guard.
-
-**Backend changes (small).** Add the two `devices` columns (idempotent DDL); `GET /ingest/config` records them;
-`PUT /devices/{code}/parameters` takes `expected_version` and checks `step` (bounds already checked); `/devices` and `/devices/{code}/live`
-return `config_version`, `config_pulled_version`, `config_pulled_at`. Everything else is reused.
-
-## Tasks (outline — the detailed test-first plan is written after you approve)
-1. Backend: pulled-version tracking, `expected_version` 409, `step` validation (+ tests).
-2. Frontend api + pure logic: parameter form model (dirty diff, clamp/snap to step), lock timer, Pending/Applied label (`node --test`).
-3. Setup page shell: route, tab bar shared with the 3D page, line/SKU header.
-4. Station card: sliders, Apply / Reset, lock, 409 handling.
-5. Live outputs block and Connection form (name, IP, port, enabled, recipe).
-6. Define-parameters editor; active-SKU switch.
-7. Browser verification with the simulator (change a slider, see Pending, simulator pulls, see Applied), docs, memory.
-
----
-
-# B. Phase 5 — Overview and Alerts (assumed scope)
-
-## Intent
-See the whole line at a glance and deal with problems: what is the yield, which station is failing, which alerts are open,
-and jump from an alert to the station in 3D.
-
-## Goals / non-goals / anti-goals
-- Goals: **Overview** (OK/NG donut, first-pass-yield trend, total inspected, rejects, average cycle time); **Alerts** page with
-  filters, acknowledge, and **Inspect 3D**; an alert **count badge** on the Digital Twin sidebar entry; the **Production Run**
-  grid of station cards (verdict, serial, defect, counters); a **search** box (station, recipe, result id / serial); live updates by push.
-- Non-goals: auto-tour; exporting reports; Thai translation (D9); retention/purge (you said never delete images — disk growth is yours to watch).
-- Anti-goals: an alert that cannot be acknowledged by an operator; a count that disagrees with the list; a dashboard that freezes
-  silently when the push stream drops.
+- Goals: sliders + number boxes per parameter for the line's active SKU; **Apply parameters** and **Reset defaults**; a
+  **Write access: LOCKED/UNLOCKED** switch; a **Pending / Applied · 12 s ago / Not seen yet** status; the **live outputs** block
+  (Part_OK, Serial_Number, Defect_Class, Cycle_Time_Ms, image size) from the last result; the camera's recipe for the SKU.
+- Non-goals: the portal calling cameras; defining new parameters (done in phase 5 Config & setup); change history.
+- Anti-goals: a slider that looks saved but isn't; two admins silently overwriting each other; any non-admin write.
 
 ## Approach
-Same shell as phase 4: new tabs **Overview · Stations · Alerts** next to **3D line · Setup**. Charts use the existing ECharts
-wrapper (`components/charts/EChart.jsx`), no new dependency.
-- **Live updates: polling now, push (SSE) as a separable last task** (D7). Polling already works (2–5 s). SSE adds: a single
-  Postgres `LISTEN digi_twin_events` thread fanning out to subscribers; the browser reads it with `fetch` + a stream reader so it can send the Bearer
-  token (`EventSource` cannot); automatic fallback to polling when the stream drops. **Risk:** IIS/ARR buffers responses by default, so
-  the stream must be tested through IIS before it is trusted; polling remains the safety net.
+1. **Tab inside the station panel — chosen.** It is literally "beside the live inspection": one click on a camera, two tabs,
+   same header (code, name, online chip). Reuses the panel shell and live hooks from phase 3.
+2. A separate page per camera — rejected: duplicates the Config & setup page (phase 5) and loses the 3D context.
 
 ## Design
-- **Overview:** `GET /overview` already returns line KPIs, device live state, hourly yield trend and recent events. Donut = pass vs fail
-  counters; trend = `yield_trend` with the SLA line (default 98 %, setting on the line is out of scope — constant first);
-  tiles = total, rejects, first-pass yield, average cycle ms.
-- **Stations (Production Run):** four-up (or N-up) cards: image (phase 3 reader), verdict panel (OK·PASS green / NG·REJECT red with defect
-  class, text not colour alone), Pass / Fail / Yield / Cycle, reset-counters (operator/admin, confirm).
-- **Alerts:** table (message, station, time, severity, state **Active** = unacknowledged / **Acknowledged by …**), filters
-  (open only, severity, station), paging, per-row **Acknowledge** (operator/admin) and **Inspect 3D** →
-  `/digital-twin?station=ST-02` selects that camera and opens its panel. New `GET /events/count` for the badge (open, per severity);
-  `GET /events` gains severity / text filters and `before_id` paging.
-- **Search:** `GET /search?q=` → stations (code/name), recipes (label), results (id or serial), each with a deep link.
-- **Push (last task):** `GET /events/stream` (Bearer, `text/event-stream`, heartbeat every 15 s); client hook with backoff and a visible
-  "Live / Reconnecting / Polling" chip.
+- **Setup tab** (`StationSetup.jsx`): left *Tolerance parameters* (label, key, unit; slider + number box from `min/max/step`;
+  changed values highlighted, "was 90"); right *Live outputs*. Buttons **Apply parameters** (disabled until something changed)
+  and **Reset defaults** (confirm). A camera with no parameter definitions shows "No parameters defined — add them in Config & setup".
+- **Write lock:** admin-only button; unlocking asks for a click-confirm, re-locks after 5 minutes without edits or on leaving.
+  It guards against accidents; **the server enforces admin on every write regardless.**
+- **Apply:** one request saves the values for the active SKU and bumps `config_version` (existing behaviour); devices pull it.
+  New backend: `devices.config_pulled_version` / `config_pulled_at`, set when the device calls `GET /ingest/config`, so the UI can
+  say *Pending* (device has not pulled the latest) or *Applied*.
+- **Stale edits:** `PUT …/parameters` takes `expected_version`; a mismatch returns **409** and the tab offers "Reload values".
+  Server also checks the `step` (min/max are already checked).
+- **Backend changes (small):** two device columns (idempotent DDL), `/ingest/config` records them, `expected_version`, step
+  check, and `/devices*` returns `config_version` + pulled fields. Everything else reused.
 
-## Tasks (outline)
-1. Backend: `events/count`, event filters + paging, `search` (+ tests).
-2. Overview page: KPI tiles, donut, yield trend; pure helpers tested.
-3. Alerts page: table, filters, acknowledge, badge, **Inspect 3D** deep link (`?station=` handled by the 3D page).
-4. Stations grid (Production Run) with reset-counters.
-5. Search box in the shared tab header.
-6. (Separable) SSE hub + client hook + fallback; test through IIS before enabling by default.
-7. Verification (simulator with an NG rate), docs, memory.
+## Tasks (detailed test-first plan written after you approve)
+1. Backend: pulled-version tracking, `expected_version` 409, step validation (+ tests).
+2. Frontend api + pure logic (`setupForm.js`: dirty diff, clamp/snap, lock timer, Pending/Applied label) with `node --test`.
+3. Station panel gets tabs; `StationSetup` with sliders, Apply / Reset, lock, 409 handling.
+4. Live outputs block + recipe line; read-only view for non-admins.
+5. Browser verification with the simulator (change slider → Pending → simulator pulls → Applied), docs, memory.
 
 ---
 
-# Decisions for you — change any of these (my recommendation first)
+# Phase 5 — three sub-pages
+
+## Shell and navigation
+Three buttons added to the twin toolbar, next to the scene picker (as in your screenshot): **Live Stations · Alerts · Config & setup**.
+Each opens a sub-page under `/digital-twin/…` with the same header and a **← 3D line** button back to the scene.
+
+| Button | Route | Page |
+|---|---|---|
+| Live Stations | `/digital-twin/stations` | live camera panels only, full detail |
+| Alerts | `/digital-twin/alerts` | **mock**, shaped like photo 5 |
+| Config & setup | `/digital-twin/setup` | all cameras' parameters + SKU recipes, written to a data-source table |
+
+Same shell as phases 2–3 (React Router nested routes, MUI + CSS Modules); no new dependency.
+
+## 5a. Live Stations
+**Intent:** a wall-board of every camera: nothing but the live inspection, larger and with more detail than the 3D popup.
+- One card per **camera object of the selected scene** (so scene and board always agree), laid out as photo 3: station code + name +
+  address chip, the **newest image** (phase 3 reader), big **OK·PASS / NG·REJECT** verdict with defect class and serial,
+  **Pass / Fail / First-pass yield / Cycle** tiles, state line (recipe, last seen, "x s ago"), **Earlier images**
+  (phase 3 history) and enlarge.
+- Reuses `useStationImage`, `stationFigures`, `StationHistory`; adds `serial`/`defect_class` from the latest result.
+- 1–4 cameras: 2×2 grid; more: scrolls. Offline camera: card dimmed with "Offline since …", never a stale verdict as if live.
+- Read-only for everyone; reset-counters is not included (not requested).
+
+## 5b. Alerts (mock — future implementation)
+- Static, clearly **labelled "Preview — sample data"**, laid out as photo 5: message + detail, station, time, severity chip
+  (Warning/Critical), device status, **Inspect 3D** button.
+- Sample rows come from a local fixture file (`alertsFixture.js`, like `apFixtures.js`); **no API calls, no data written, no
+  badge counts.** *Inspect 3D* navigates to `/digital-twin?station=<code>`, which the 3D page does **not** act on yet.
+- A link "Open live alarms" goes to the existing `/alarms` page. The row/column model is written so the real
+  `GET /events` (already exists) can replace the fixture later.
+
+## 5c. Config & setup
+**Intent:** one admin page to define **how each camera inspects** (parameters and SKU recipes) and to push those values
+**into a table of a selected data source**, so the plant's own system sees them.
+
+### Content (admin edits, others read-only)
+- **SKU bar:** choose / create / edit SKUs; set the line's active SKU (confirm — it changes every camera).
+- **Per camera card** (like photo 6 + 4): name, IP, port, enabled; recipe id + label for the selected SKU;
+  **parameter definitions** (key, label, unit, min, max, step, default) and the **values for this SKU**.
+- **Save** = stored in `digi_twin` (devices pull as today). **Save & write to data source** additionally mirrors to the plant table.
+
+### Write to a selected data source (the part that needs your review)
+- **Target mapping** per camera, set once by an admin: **data source** (from the existing `datasources` list) → **table** (from
+  the schema browser the app already has) → **key column + key value** (identifies the one row for this camera) → **column for
+  each parameter, plus optional columns for SKU code and recipe id/label**.
+- **Write = `UPDATE <table> SET <mapped columns> WHERE <key col> = <key value>` — nothing else.** Safeguards:
+  - admin only, server-side; licence-gated like other data routes;
+  - table and column names are **checked against the datasource's real schema** (`information_schema`) and quoted as
+    identifiers; values are bound parameters and must be numbers for parameters; no free-text SQL anywhere;
+  - the statement must change **exactly one row**, otherwise it is rolled back and the page says "key matched N rows";
+  - a **Preview** shows the exact table, key and values before writing, and a confirm dialog repeats them;
+  - **never INSERT, DELETE or DDL**; never fans out to more than the one chosen source; the datasource account must itself
+    be allowed to UPDATE that table (a refusal is shown as the database's own message);
+  - each write is logged in a new `digi_twin.setup_writes` table (who, when, camera, source, table, key, old → new values, result).
+- Stored in a new `digi_twin.setup_targets` table (`device_id`, `datasource_id`, `table_name`, `key_col`, `key_val`,
+  `columns jsonb`). Datasource ids live in the app database, so no foreign key; a deleted source shows as "source missing".
+- If the plant write fails after the `digi_twin` save succeeded, the save **stays** and the page shows "Saved here, not written to
+  <source>: <reason> — Retry". The two stores are not transactional with each other; the log records the true state.
+
+## Tasks (outline)
+1. Shell: toolbar buttons, nested routes, back button, shared header.
+2. Live Stations page (+ serial/defect in the latest-result payload if missing).
+3. Alerts mock page + fixture + labelling.
+4. Backend: `setup_targets`, `setup_writes`, mapping validation (against real schema), guarded single-row UPDATE, preview endpoint (+ tests, including injection, wrong table/column, 0 and 2 matched rows, read-only account).
+5. Config & setup page: SKU bar, camera cards, parameter definitions editor.
+6. Mapping dialog, Preview, Save & write, error/Retry states.
+7. Browser verification against a scratch plant database (write succeeds, wrong key refused, read-only account refused), docs, memory.
+
+---
+
+# Decisions for you — change any (my recommendation first)
 
 | # | Question | Recommendation | Alternative |
 |---|---|---|---|
-| D1 | Is phase 5 = Overview + Alerts + Stations grid + search + push? | Yes | tell me what you meant |
-| D2 | *Test & Fetch /api/v1/recipes*: should the portal call the camera's IP:port? | **No** in phase 4: devices pull config; the card shows Pending/Applied and "last seen". Safer: no server-side requests to arbitrary addresses | Later add an admin-only *Test connection* (TCP/HTTP probe, private ranges only, short timeout) — an SSRF-style risk to review |
-| D3 | Write lock | Admin-only click + confirm, relocks after 5 min idle; server still enforces admin | No lock at all, or a re-type-password step |
-| D4 | Apply = save + version bump, devices pull (no push to the device) | Yes (matches the existing contract) | Add a push/webhook to devices (needs a device-side listener — not available today) |
-| D5 | Stale-edit protection on Apply (409 when someone else changed it) | Yes | Last write wins |
-| D6 | Parameter change history (who changed what, when) | Out for now; the current row shows `updated_by/at` | Add a `parameter_history` table and a History dialog |
-| D7 | Live updates | Polling first; SSE as the last, optional task | SSE in this phase |
-| D8 | *Pause Line* and *Sync RTE* buttons from the photos | Dropped (no meaning without MERLIC). If you want *Pause*, it would flag the line so devices stop sending | Include *Pause Line* |
-| D9 | Language | English only, like the existing twin pages | EN/TH via the app's i18n |
+| A | "Engineering setup beside live inspection" = second tab in the camera panel? | Yes | a side-by-side layout in the same panel, or a separate page |
+| B | Phase 4 vs Config & setup overlap: phase 4 edits **values for the active SKU on one camera**; Config & setup edits **definitions, SKUs, recipes, connection and the data-source mirror** for all cameras | Keep the split | Phase 4 tab also mirrors to the data source |
+| C | Data-source write: **UPDATE of one mapped row only**, preview + confirm, logged, rolled back unless exactly 1 row | Yes | allow INSERT-if-missing (upsert) — needs a unique key and a stronger review |
+| D | Write only when the admin presses **Save & write**, never automatically on every Apply | Yes | auto-mirror on every Apply |
+| E | Alerts mock: sample fixture, no API | Yes | read the real `/events` (read-only) behind the same layout |
+| F | Live Stations shows the cameras of the **selected scene** | Yes | all cameras of the line |
+| G | English only, like the other twin pages | Yes | EN/TH |
 
 ## Constraints (all phases)
 Separate module (own settings, pool, schema `digi_twin`); Monitor, `datasources` fan-out and `SymbolBindingDialog.jsx` untouched;
-no new dependency; images are never deleted; admin-only writes enforced server-side; device keys shown once and never logged.
+no new dependency; images are never deleted; admin-only writes enforced server-side; device keys shown once and never logged;
+the data-source write path is the **only** new write into a plant database and is limited as described above.
 Execution as before: test first, one commit per task, verification in the browser against scratch databases.
