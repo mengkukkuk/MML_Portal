@@ -48,6 +48,13 @@ def test_list_folders_returns_real_directory_names_sorted(root):
     assert live_images.list_folders() == ["empty", "ST-01", "ST-02"]
 
 
+def test_list_folders_offers_only_names_a_scene_can_store(root):
+    (root / ("x" * 129)).mkdir()      # too long to store
+    (root / "ST-09 (copy)").mkdir()  # perfectly normal on Windows
+    names = live_images.list_folders()
+    assert "ST-09 (copy)" in names and "x" * 129 not in names
+
+
 def test_latest_is_the_newest_file_in_the_newest_day(root):
     f = live_images.latest("ST-01")
     assert (f.folder, f.day, f.name) == ("ST-01", "20261218", "c.jpg")

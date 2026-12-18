@@ -134,6 +134,9 @@ def test_a_camera_with_an_image_folder_and_inspection_bindings_passes():
         imageFolder="ST-01", passBinding=BINDING, failBinding=BINDING, cycleBinding=BINDING,
     )))
     layout_doc.validate(scene(cam(imageFolder="Line 2 cam_3.v2")))
+    # Windows folder names people really use: parentheses, other scripts.
+    for ok in ("ST-01 (copy)", "ST-01 - Copy", "กล้อง 1", "カメラ1", "Cam #2"):
+        layout_doc.validate(scene(cam(imageFolder=ok)))
     layout_doc.validate(scene(cam()))  # every option stays optional
 
 

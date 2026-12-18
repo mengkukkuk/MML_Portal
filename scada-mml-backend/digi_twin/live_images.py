@@ -79,6 +79,8 @@ def _clean(wanted) -> bool:
         isinstance(wanted, str)
         and 0 < len(wanted) <= _MAX_NAME
         and not (_BAD_CHARS & set(wanted))
+        and all(ord(c) >= 32 for c in wanted)
+        and wanted not in (".", "..")
         and not wanted.endswith((".", " "))
     )
 
@@ -208,7 +210,9 @@ def list_folders() -> list[str]:
     root = _root()
     if root is None:
         return []
-    return sorted((e.name for e in _scan(root) if _is_dir(e)), key=lambda n: (n.casefold(), n))
+    # Only names a scene can store and `_match` will accept: never offer what cannot be chosen.
+    return sorted((e.name for e in _scan(root) if _is_dir(e) and _clean(e.name)),
+                  key=lambda n: (n.casefold(), n))
 
 
 def resolve_folder(name: str) -> str | None:

@@ -6,7 +6,6 @@ stale or hand-edited save must not be able to store a scene the viewer cannot dr
 whether a binding's table exists is the binding dialog's business, not stored state.
 """
 import math
-import re
 from typing import Any
 
 from .errors import Invalid
@@ -18,8 +17,17 @@ SPEED_MODES = ("fixed", "binding", "inherit")
 MAX_EXPR_CHARS = 200
 MAX_FOLDER_CHARS = 128
 CAMERA_BINDINGS = ("passBinding", "failBinding", "cycleBinding")
-# A folder *name* (never a path), the same alphabet live_images accepts in a listing.
-_FOLDER_RE = re.compile(r"^[A-Za-z0-9_. -]+$")
+# A folder *name*, never a path: any real Windows folder name, so no separators, drive
+# colon, control characters, "."/".." or trailing dot/space (same rule as live_images).
+_FOLDER_BAD = frozenset('/\\:')
+
+
+def _folder_name_ok(f: Any) -> bool:
+    return (
+        isinstance(f, str) and 0 < len(f) <= MAX_FOLDER_CHARS
+        and not (_FOLDER_BAD & set(f)) and all(ord(c) >= 32 for c in f)
+        and f not in (".", "..") and not f.endswith((".", " "))
+    )
 
 
 def _num(v: Any) -> bool:
@@ -70,10 +78,8 @@ def _check_camera_options(where: str, options: dict, obj_type: str) -> None:
     if present and obj_type != "camera":
         raise Invalid(f"{where}: {present[0]} belongs to a camera")
     if "imageFolder" in options:
-        f = options["imageFolder"]
-        if (not isinstance(f, str) or not 0 < len(f) <= MAX_FOLDER_CHARS or not _FOLDER_RE.match(f)
-                or f in (".", "..") or f.endswith((".", " "))):
-            raise Invalid(f"{where}: imageFolder must be a folder name of letters, digits, _ . - and spaces")
+        if not _folder_name_ok(options["imageFolder"]):
+            raise Invalid(f"{where}: imageFolder must be a folder name (no slashes or colons, at most {MAX_FOLDER_CHARS} characters)")
     for field in CAMERA_BINDINGS:
         if field in options:
             _check_binding(where, field, options[field])
