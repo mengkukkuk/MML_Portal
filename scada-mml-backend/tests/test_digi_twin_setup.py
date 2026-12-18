@@ -224,3 +224,175 @@ def test_deleting_the_device_removes_target_and_log(conn):
     devices.delete_device(conn, "ST-01")
     assert conn.execute("SELECT count(*) AS n FROM setup_targets").fetchone()["n"] == 0
     assert conn.execute("SELECT count(*) AS n FROM setup_writes").fetchone()["n"] == 0
+
+
+# --- setup-target routes -------------------------------------------------------
+import psycopg  # noqa: E402
+
+import auth  # noqa: E402
+from digi_twin import plant_write  # noqa: E402
+from digi_twin.errors import NotFound, WriteFailed  # noqa: E402
+from digi_twin.routers import admin  # noqa: E402
+from test_digi_twin_plant_write import _connect, plant  # noqa: E402,F401
+from test_digi_twin_api import _dep_callables  # noqa: E402
+
+ADMIN = {"username": "admin"}
+_PLANT_DS = {"id": 5, "host": "plant.example", "port": 5432, "database": "plant_a"}
+
+
+@pytest.fixture
+def wired(station, plant, monkeypatch):
+    """ST-01 applied to 91 for PCB-A, a plant table, a saved target, and a fake data source."""
+    monkeypatch.setattr(plant_write, "_datasource", lambda _id: dict(_PLANT_DS))
+    plant.table("recipe_cfg", cols={"id": "integer", "min_score": "numeric(6,2)", "sku": "text"},
+                rows=[{"id": 7, "min_score": 80}, {"id": 8, "min_score": 70}])
+    admin.apply_parameters("ST-01", models.ParamValuesIn(sku="PCB-A", values={"min_score": 91}), ADMIN)
+    admin.put_setup_target("ST-01", models.SetupTargetIn(**_spec(
+        datasource_id=5, table_name="recipe_cfg", key_col="id", key_val="7",
+        param_columns={"min_score": "min_score"}, sku_col="sku")), ADMIN)
+    return plant
+
+
+def _writes(code="ST-01"):
+    return admin.get_setup_target(code, ADMIN)["writes"]
+
+
+def test_get_target_without_target_is_null(station, monkeypatch):
+    monkeypatch.setattr(plant_write, "_datasource", lambda _id: dict(_PLANT_DS))
+    assert admin.get_setup_target("ST-01", ADMIN) == {"target": None, "writes": [], "source_missing": False}
+    with pytest.raises(NotFound):
+        admin.get_setup_target("NOPE", ADMIN)
+
+
+def test_put_get_delete_target_round_trip(station, monkeypatch):
+    monkeypatch.setattr(plant_write, "_datasource", lambda _id: dict(_PLANT_DS))
+    saved = admin.put_setup_target("ST-01", models.SetupTargetIn(**_spec()), ADMIN)
+    assert saved["table_name"] == "recipe_cfg" and saved["updated_by"] == "admin"
+    got = admin.get_setup_target("ST-01", ADMIN)
+    assert got["target"]["key_val"] == "7" and got["source_missing"] is False
+    assert admin.delete_setup_target("ST-01", ADMIN).status_code == 204
+    assert admin.get_setup_target("ST-01", ADMIN)["target"] is None
+
+
+def test_put_refuses_the_portals_own_database_and_unknown_sources(station, monkeypatch):
+    import config
+    monkeypatch.setattr(plant_write, "_datasource", lambda _id: {
+        "host": "127.0.0.1", "port": config.APP_DB_PORT, "database": config.APP_DB_NAME})
+    with pytest.raises(Invalid, match="portal's own database"):
+        admin.put_setup_target("ST-01", models.SetupTargetIn(**_spec()), ADMIN)
+    monkeypatch.setattr(plant_write, "_datasource", lambda _id: None)
+    with pytest.raises(Invalid, match="Unknown data source"):
+        admin.put_setup_target("ST-01", models.SetupTargetIn(**_spec()), ADMIN)
+    assert admin.get_setup_target("ST-01", ADMIN)["target"] is None
+
+
+def test_target_for_deleted_datasource_reports_source_missing(station, monkeypatch):
+    import db
+    with monkeypatch.context() as m:
+        m.setattr(plant_write, "_datasource", lambda _id: dict(_PLANT_DS))
+        admin.put_setup_target("ST-01", models.SetupTargetIn(**_spec()), ADMIN)
+    monkeypatch.setattr(db, "get_datasource", lambda _id: None)
+    out = admin.get_setup_target("ST-01", ADMIN)
+    assert out["source_missing"] is True and out["target"]["datasource_id"] == 3
+
+
+def test_write_request_carries_nothing_but_the_sku():
+    assert set(models.WriteRequest.model_fields) == {"sku"}
+    with pytest.raises(ValidationError):
+        models.WriteRequest(sku="PCB-A", values={"min_score": 1})
+
+
+def test_preview_shows_changes_and_never_writes(wired):
+    before = wired.rows()
+    out = admin.preview_setup_target("ST-01", models.WriteRequest(sku="PCB-A"), ADMIN)
+    assert wired.rows() == before
+    assert out["matched"] == 1
+    assert {"column": "min_score", "old": 80.0, "new": 91.0} in out["changes"]
+    assert {"column": "sku", "old": None, "new": "PCB-A"} in out["changes"]
+    assert _writes() == []  # a preview is not logged
+
+
+def test_write_uses_stored_values_and_logs_success_with_old_and_new(wired):
+    out = admin.write_setup_target("ST-01", models.WriteRequest(sku="PCB-A"), ADMIN)
+    assert out["written"] is True and out["old"]["min_score"] == 80.0 and out["new"]["min_score"] == 91.0
+    rows = {r["id"]: r for r in wired.rows()}
+    assert float(rows[7]["min_score"]) == 91 and rows[7]["sku"] == "PCB-A"
+    assert float(rows[8]["min_score"]) == 70
+    (log,) = _writes()
+    assert log["ok"] is True and log["username"] == "admin" and log["sku"] == "PCB-A"
+    assert log["old_values"]["min_score"] == 80.0 and log["new_values"]["min_score"] == 91.0
+    assert (log["datasource_id"], log["table_name"], log["key_val"]) == (5, "recipe_cfg", "7")
+
+
+def test_write_refused_for_an_unknown_sku_or_without_a_target(wired, station):
+    with pytest.raises(NotFound):
+        admin.write_setup_target("ST-01", models.WriteRequest(sku="NOPE"), ADMIN)
+    admin.delete_setup_target("ST-01", ADMIN)
+    with pytest.raises(NotFound, match="no data source target"):
+        admin.write_setup_target("ST-01", models.WriteRequest(sku="PCB-A"), ADMIN)
+
+
+def test_write_logs_a_refused_write_and_twin_values_stay(wired):
+    before = wired.rows()
+    admin.put_setup_target("ST-01", models.SetupTargetIn(**_spec(
+        datasource_id=5, table_name="recipe_cfg", key_col="id", key_val="999",
+        param_columns={"min_score": "min_score"})), ADMIN)
+    with pytest.raises(Invalid, match="matched 0 rows"):
+        admin.write_setup_target("ST-01", models.WriteRequest(sku="PCB-A"), ADMIN)
+    assert wired.rows() == before
+    (log,) = _writes()
+    assert log["ok"] is False and "matched 0 rows" in log["message"]
+    with pool.connection() as c:
+        dev = devices.get_device(c, "ST-01")
+        assert skus.list_params(c, dev["id"], "PCB-A")[0]["value"] == 91
+
+
+def test_write_by_a_read_only_role_is_502_logged_and_twin_values_stay(wired, twin_database):
+    role, pw = "dt_ro9_" + twin_database[-6:], "pw-" + twin_database[-6:]
+    try:
+        wired.admin.execute(f"CREATE ROLE \"{role}\" LOGIN PASSWORD '{pw}'")
+    except psycopg.Error as e:
+        pytest.skip(f"cannot create a role: {e}")
+    try:
+        wired.admin.execute(f'GRANT SELECT ON public.recipe_cfg TO "{role}"')
+        before = wired.rows()
+        wired.use(role, pw)
+        with pytest.raises(WriteFailed, match="permission denied"):
+            admin.write_setup_target("ST-01", models.WriteRequest(sku="PCB-A"), ADMIN)
+        assert wired.rows() == before
+        (log,) = _writes()
+        assert log["ok"] is False and "permission denied" in log["message"]
+        with pool.connection() as c:
+            dev = devices.get_device(c, "ST-01")
+            assert skus.list_params(c, dev["id"], "PCB-A")[0]["value"] == 91
+    finally:
+        wired.use()
+        wired.admin.execute(f'REVOKE ALL ON public.recipe_cfg FROM "{role}"')
+        wired.admin.execute(f'DROP ROLE IF EXISTS "{role}"')
+
+
+def test_datasource_browse_routes_use_the_guarded_module(wired):
+    assert "recipe_cfg" in admin.datasource_tables(5, ADMIN)["tables"]
+    cols = admin.datasource_columns(5, "recipe_cfg", ADMIN)["columns"]
+    assert {c["name"] for c in cols} == {"id", "min_score", "sku"}
+    with pytest.raises(Invalid):
+        admin.datasource_columns(5, "users", ADMIN)
+
+
+def test_the_new_routes_exist_and_are_admin_only():
+    wanted = {
+        ("GET", "/api/digital-twin/datasources/{ds_id}/tables"),
+        ("GET", "/api/digital-twin/datasources/{ds_id}/tables/{table}/columns"),
+        ("GET", "/api/digital-twin/devices/{code}/setup-target"),
+        ("PUT", "/api/digital-twin/devices/{code}/setup-target"),
+        ("DELETE", "/api/digital-twin/devices/{code}/setup-target"),
+        ("POST", "/api/digital-twin/devices/{code}/setup-target/preview"),
+        ("POST", "/api/digital-twin/devices/{code}/setup-target/write"),
+    }
+    found = {}
+    for r in admin.router.routes:
+        for m in r.methods:
+            found[(m, r.path)] = r
+    for key in wanted:
+        assert key in found, f"missing route {key}"
+        assert auth.require_admin in _dep_callables(found[key]), f"{key} is not admin-only"

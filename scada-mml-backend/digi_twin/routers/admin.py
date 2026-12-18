@@ -2,10 +2,11 @@
 parameters ("Apply"), and the 3D layouts."""
 from fastapi import APIRouter, Depends, Response
 
-from .. import devices, keys, layout_doc, layouts, live_images, pool, skus
+from .. import devices, keys, layout_doc, layouts, live_images, plant_write, pool, setup_targets, skus
+from ..errors import Invalid, NotFound, WriteFailed
 from ..models import (
     ActiveSkuIn, DeviceIn, DevicePatch, LayoutCreate, LayoutSave, LineIn, ParamDefsIn,
-    ParamValuesIn, RecipeIn, SkuIn, SkuPatch,
+    ParamValuesIn, RecipeIn, SetupTargetIn, SkuIn, SkuPatch, WriteRequest,
 )
 from auth import require_admin
 from licensing import require_valid_license
@@ -159,3 +160,85 @@ def list_image_folders(_admin: dict = Depends(require_admin)):
     """Folder names under the image root, for the editor's picker. Names only: the root's
     own path is never sent to the browser."""
     return {"folders": live_images.list_folders()}
+
+# --- data source target (mirror a camera's values into one plant row) ---------
+@router.get("/datasources/{ds_id}/tables")
+def datasource_tables(ds_id: int, _admin: dict = Depends(require_admin)):
+    return {"tables": plant_write.list_tables(ds_id)}
+
+
+@router.get("/datasources/{ds_id}/tables/{table}/columns")
+def datasource_columns(ds_id: int, table: str, _admin: dict = Depends(require_admin)):
+    return {"columns": plant_write.list_columns(ds_id, table)}
+
+
+@router.get("/devices/{code}/setup-target")
+def get_setup_target(code: str, _admin: dict = Depends(require_admin)):
+    with pool.connection() as conn:
+        dev = devices.get_device(conn, code)
+        target = setup_targets.get_target(conn, dev["id"])
+        writes = setup_targets.list_writes(conn, dev["id"], 10)
+    missing = False
+    if target is not None:
+        try:
+            missing = plant_write._datasource(target["datasource_id"]) is None
+        except Exception:  # the app database being down is not "the source was deleted"
+            missing = False
+    return {"target": target, "writes": writes, "source_missing": missing}
+
+
+@router.put("/devices/{code}/setup-target")
+def put_setup_target(code: str, body: SetupTargetIn, admin: dict = Depends(require_admin)):
+    plant_write.check_source(body.datasource_id)
+    with pool.connection() as conn:
+        dev = devices.get_device(conn, code)
+        return setup_targets.put_target(conn, dev["id"], body.model_dump(), admin["username"])
+
+
+@router.delete("/devices/{code}/setup-target", status_code=204)
+def delete_setup_target(code: str, _admin: dict = Depends(require_admin)):
+    with pool.connection() as conn:
+        dev = devices.get_device(conn, code)
+        setup_targets.delete_target(conn, dev["id"])
+    return Response(status_code=204)
+
+
+def _write_inputs(conn, code: str, sku: str):
+    """Everything a write needs, read from the twin's own tables - never from the request."""
+    dev = devices.get_device(conn, code)
+    target = setup_targets.get_target(conn, dev["id"])
+    if target is None:
+        raise NotFound(f"Camera '{code}' has no data source target")
+    skus.get_sku(conn, sku)  # NotFound for an unknown SKU
+    values = {p["key"]: float(p["value"]) for p in skus.list_params(conn, dev["id"], sku)}
+    recipe = next(({"recipe_id": r["recipe_id"], "recipe_label": r["recipe_label"]}
+                   for r in skus.list_recipes(conn, dev["id"]) if r["sku"] == sku), None)
+    return dev, target, values, recipe
+
+
+@router.post("/devices/{code}/setup-target/preview")
+def preview_setup_target(code: str, body: WriteRequest, _admin: dict = Depends(require_admin)):
+    with pool.connection() as conn:
+        _dev, target, values, recipe = _write_inputs(conn, code, body.sku)
+    return plant_write.preview(target, values=values, sku=body.sku, recipe=recipe)
+
+
+@router.post("/devices/{code}/setup-target/write")
+def write_setup_target(code: str, body: WriteRequest, admin: dict = Depends(require_admin)):
+    """Write the SKU's stored values into the one mapped row. Logged whether it works or not."""
+    with pool.connection() as conn:
+        dev, target, values, recipe = _write_inputs(conn, code, body.sku)
+
+    def log(ok: bool, message: str, old=None, new=None) -> None:
+        with pool.connection() as c:
+            setup_targets.log_write(c, dev["id"], user=admin["username"], target=target, sku=body.sku,
+                                    old=old or {}, new=new or {}, ok=ok, message=message)
+
+    try:
+        result = plant_write.execute(target, values=values, sku=body.sku, recipe=recipe)
+    except (Invalid, WriteFailed) as e:
+        log(False, str(e))
+        raise
+    log(True, "Written", result["old"], result["new"])
+    return {"written": True, **result}
+

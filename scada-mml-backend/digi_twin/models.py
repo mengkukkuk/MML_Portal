@@ -230,6 +230,12 @@ class SetupTargetIn(_Strict):
         return v
 
 
+class WriteRequest(_Strict):
+    """Preview / write a camera's values to its data source. Only the SKU comes from the client:
+    values, recipe and target are read from the twin's own tables."""
+    sku: Code
+
+
 class _Doc(_Strict):
     doc: dict[str, Any]
 

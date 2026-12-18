@@ -69,15 +69,21 @@ def _sensitive() -> set[str]:
     return {t.lower() for t in SENSITIVE_TABLES}
 
 
-@contextmanager
-def plant_conn(datasource_id: int):
-    """Yield ``(conn, schema)`` for a saved plant data source. Tests replace this."""
+def check_source(datasource_id: Any) -> dict[str, Any]:
+    """The saved data source, or Invalid: not a real id, not saved, or the portal's own database."""
     _check_id(datasource_id)
     ds = _datasource(datasource_id)
     if ds is None:
         raise Invalid("Unknown data source")
     if _is_app_database(ds):
         raise Invalid("This data source is the portal's own database")
+    return ds
+
+
+@contextmanager
+def plant_conn(datasource_id: int):
+    """Yield ``(conn, schema)`` for a saved plant data source. Tests replace this."""
+    check_source(datasource_id)
     from db.tables import _table_source_conn
 
     try:
