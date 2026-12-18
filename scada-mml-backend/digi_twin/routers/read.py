@@ -1,10 +1,14 @@
 """Portal-facing reads (any signed-in user) and the two operator actions."""
-from datetime import datetime
+import zlib
+from datetime import datetime, timezone
+from urllib.parse import quote, urlencode
 
-from fastapi import APIRouter, Depends, Query
-from fastapi.responses import Response
+from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse, Response
 
-from .. import devices, events, layouts, overview, pool, results, skus
+import camera_thumbs
+
+from .. import devices, events, layouts, live_images, overview, pool, results, skus
 from auth import get_current_user, require_operator_or_admin
 from licensing import require_valid_license
 
@@ -125,3 +129,71 @@ def get_layouts(line: str):
 def get_layout(layout_id: int):
     with pool.connection() as conn:
         return layouts.get_layout(conn, layout_id)
+
+
+# --- camera image folders ----------------------------------------------------
+# Files a camera's own folder holds, newest first. Read-only; the client names a folder,
+# a day and a file, and live_images matches each against a real listing.
+def _frame_url(frame: live_images.Frame, *, thumb: bool = False) -> str:
+    query = {"day": frame.day, "name": frame.name, "v": frame.mtime_ns}
+    if thumb:
+        query["thumb"] = 1
+    return f"/digital-twin/image-folders/{quote(frame.folder, safe='')}/file?{urlencode(query)}"
+
+
+def _taken_at(frame: live_images.Frame) -> str:
+    return datetime.fromtimestamp(frame.mtime_ns / 1e9, tz=timezone.utc).isoformat()
+
+
+def _frame_json(frame: live_images.Frame) -> dict:
+    return {"folder": frame.folder, "day": frame.day, "name": frame.name, "size": frame.size,
+            "taken_at": _taken_at(frame), "mtime_ns": frame.mtime_ns, "url": _frame_url(frame)}
+
+
+def _folder_or_404(folder: str) -> None:
+    if live_images.resolve_folder(folder) is None:
+        raise HTTPException(404, "Image folder not found")
+
+
+@router.get("/image-folders/{folder}/latest")
+def latest_frame(folder: str):
+    """The newest usable image of a camera's folder. Never cached: this is the live picture."""
+    frame = live_images.latest(folder)
+    if frame is None:
+        raise HTTPException(404, "No image yet")
+    return JSONResponse(_frame_json(frame), headers={"Cache-Control": "no-store"})
+
+
+@router.get("/image-folders/{folder}/days")
+def image_days(folder: str):
+    _folder_or_404(folder)
+    return {"days": live_images.list_days(folder)}
+
+
+@router.get("/image-folders/{folder}/images")
+def image_frames(folder: str, day: str, limit: int = Query(50, ge=1, le=live_images.MAX_PAGE),
+                 offset: int = Query(0, ge=0)):
+    _folder_or_404(folder)
+    frames, total = live_images.list_frames(folder, day, limit, offset)
+    if total == 0:  # an unknown day, or one with nothing in it
+        raise HTTPException(404, "No images for that day")
+    return {"images": [{**_frame_json(f), "thumb_url": _frame_url(f, thumb=True)} for f in frames],
+            "total": total}
+
+
+@router.get("/image-folders/{folder}/file")
+def image_file(folder: str, day: str, name: str, thumb: bool = False,
+               width: int = Query(camera_thumbs.DEFAULT_WIDTH, ge=1, le=4096)):
+    try:
+        data, mime = live_images.read_frame(folder, day, name)
+    except live_images.FrameNotFound:
+        raise HTTPException(404, "No such image") from None
+    if not thumb:
+        return Response(content=data, media_type=mime, headers={"Cache-Control": "no-store"})
+    width = camera_thumbs.clamp_width(width)
+    # Keyed by content, so a file replaced in place under the same name is never served stale.
+    key = ("twin", folder.casefold(), day, name.casefold(), zlib.crc32(data), width)
+    small = camera_thumbs.get_or_make(key, lambda: camera_thumbs.make_thumbnail(data, width))
+    if small is None:  # no preview possible: the original is the fallback
+        return Response(content=data, media_type=mime, headers={"Cache-Control": "no-store"})
+    return Response(content=small, media_type="image/jpeg", headers={"Cache-Control": "private, max-age=3600"})

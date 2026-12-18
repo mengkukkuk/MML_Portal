@@ -2,7 +2,7 @@
 parameters ("Apply"), and the 3D layouts."""
 from fastapi import APIRouter, Depends, Response
 
-from .. import devices, keys, layout_doc, layouts, pool, skus
+from .. import devices, keys, layout_doc, layouts, live_images, pool, skus
 from ..models import (
     ActiveSkuIn, DeviceIn, DevicePatch, LayoutCreate, LayoutSave, LineIn, ParamDefsIn,
     ParamValuesIn, RecipeIn, SkuIn, SkuPatch,
@@ -144,3 +144,11 @@ def delete_layout(layout_id: int, _admin: dict = Depends(require_admin)):
     with pool.connection() as conn:
         layouts.delete_layout(conn, layout_id)
     return Response(status_code=204)
+
+
+# --- camera image folders ---------------------------------------------------
+@router.get("/image-folders")
+def list_image_folders(_admin: dict = Depends(require_admin)):
+    """Folder names under the image root, for the editor's picker. Names only: the root's
+    own path is never sent to the browser."""
+    return {"folders": live_images.list_folders()}
