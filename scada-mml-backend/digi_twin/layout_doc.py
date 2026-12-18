@@ -1,0 +1,87 @@
+"""Shape checks for the 3D scene document stored in ``twin_layouts.doc``.
+
+The editor is the only writer, but the document is what every viewer renders, so a
+stale or hand-edited save must not be able to store a scene the viewer cannot draw
+(NaN positions, a belt "inheriting" speed, 10 000 objects). Checks are structural -
+whether a binding's table exists is the binding dialog's business, not stored state.
+"""
+import math
+from typing import Any
+
+from .errors import Invalid
+
+VERSION = 1
+MAX_OBJECTS = 500
+TYPES = ("conveyor", "machine", "camera", "product")
+SPEED_MODES = ("fixed", "binding", "inherit")
+MAX_EXPR_CHARS = 200
+
+
+def _num(v: Any) -> bool:
+    return isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+
+
+def _triple(v: Any) -> bool:
+    return isinstance(v, (list, tuple)) and len(v) == 3 and all(_num(x) for x in v)
+
+
+def _check_speed(where: str, speed: Any, obj_type: str) -> None:
+    if not isinstance(speed, dict):
+        raise Invalid(f"{where}: speed must be an object")
+    mode = speed.get("mode")
+    if mode not in SPEED_MODES:
+        raise Invalid(f"{where}: speed mode must be one of {', '.join(SPEED_MODES)}")
+    if mode == "inherit" and obj_type != "product":
+        raise Invalid(f"{where}: only a product can inherit its speed")
+    value = speed.get("value", 0)
+    if not _num(value) or value < 0:
+        raise Invalid(f"{where}: speed value must be a finite number >= 0")
+    mx = speed.get("max")
+    if mx is not None and (not _num(mx) or mx < 0):
+        raise Invalid(f"{where}: speed max must be a finite number >= 0")
+    expr = speed.get("expr")
+    if expr is not None and (not isinstance(expr, str) or len(expr) > MAX_EXPR_CHARS):
+        raise Invalid(f"{where}: speed expr must be text of at most {MAX_EXPR_CHARS} characters")
+    if mode == "binding":
+        b = speed.get("binding")
+        if not isinstance(b, dict):
+            raise Invalid(f"{where}: speed mode 'binding' needs a binding")
+        for field in ("table", "value_col"):
+            if not isinstance(b.get(field), str) or not b[field].strip():
+                raise Invalid(f"{where}: binding needs a {field}")
+
+
+def validate(doc: Any) -> None:
+    """Raise ``Invalid`` naming the offending object, or return None."""
+    if not isinstance(doc, dict) or doc.get("version") != VERSION:
+        raise Invalid(f"scene version must be {VERSION}")
+    objects = doc.get("objects")
+    if not isinstance(objects, list):
+        raise Invalid("scene objects must be a list")
+    if len(objects) > MAX_OBJECTS:
+        raise Invalid(f"a scene holds at most {MAX_OBJECTS} objects")
+    seen: set[str] = set()
+    for i, o in enumerate(objects):
+        if not isinstance(o, dict):
+            raise Invalid(f"object #{i}: must be an object")
+        oid = o.get("id")
+        where = f"object '{oid}'" if isinstance(oid, str) and oid else f"object #{i}"
+        if not isinstance(oid, str) or not oid:
+            raise Invalid(f"{where}: id must be text")
+        if oid in seen:
+            raise Invalid(f"{where}: duplicate id")
+        seen.add(oid)
+        if o.get("type") not in TYPES:
+            raise Invalid(f"{where}: type must be one of {', '.join(TYPES)}")
+        if not _triple(o.get("position")):
+            raise Invalid(f"{where}: position must be three finite numbers")
+        if not _num(o.get("rotY", 0)):
+            raise Invalid(f"{where}: rotY must be a finite number")
+        size = o.get("size")
+        if not _triple(size) or any(x <= 0 for x in size):
+            raise Invalid(f"{where}: size must be three finite numbers > 0")
+        options = o.get("options") or {}
+        if not isinstance(options, dict):
+            raise Invalid(f"{where}: options must be an object")
+        if "speed" in options:
+            _check_speed(where, options["speed"], o["type"])

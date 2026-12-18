@@ -47,19 +47,32 @@ PARAMS = {
 }
 
 
+def _speed_binding(key: str) -> dict:
+    """The Monitor binding shape; datasource_id None = follow the header selection."""
+    return {"datasource_id": None, "table": "device_readings", "value_col": "value_num",
+            "filter_col": "reading_key", "filter_val": key, "ts_col": "ts"}
+
+
 def _layout_doc() -> dict:
-    """A starter 3D scene (phase 2 will refine this document's schema)."""
-    objs = [{"id": "conv-1", "type": "conveyor", "position": [0, 0, 0], "rotation": [0, 0, 0],
-             "scale": [12, 1, 1], "label": "Main conveyor", "device_code": "CV-01",
-             "bindings": [{"device_code": "CV-01", "field": "speed"}]},
-            {"id": "oven-1", "type": "oven", "position": [4, 0, 0], "rotation": [0, 0, 0],
-             "scale": [1, 1, 1], "label": "Reflow oven", "device_code": "OV-01",
-             "bindings": [{"device_code": "OV-01", "field": "temperature"}]}]
+    """A starter 3D scene: two belts driven by their speed readings, an oven, the four
+    stations as cameras, and three products riding the first belt."""
+    def obj(id, type, label, pos, size, **options):
+        return {"id": id, "type": type, "label": label, "position": pos, "rotY": 0,
+                "size": size, "options": options}
+
+    def belt(id, label, code, x, length):
+        return obj(id, "conveyor", label, [x, 0.2, 0], [length, 0.4, 1.2], device_code=code,
+                   speed={"mode": "binding", "value": 0.5, "binding": _speed_binding(f"{code}.speed")})
+
+    objs = [belt("conv-1", "Main conveyor", "CV-01", -2, 10), belt("conv-2", "Output conveyor", "CV-02", 10.5, 6),
+            obj("oven-1", "machine", "Reflow oven", [5, 0.9, 0], [2, 1.8, 1.8], device_code="OV-01")]
     for i, code in enumerate(STATIONS):
-        objs.append({"id": f"st-{i + 1}", "type": "vision_station", "position": [-5 + i * 3.5, 0, 1.5],
-                     "rotation": [0, 0, 0], "scale": [1, 1, 1], "label": STATIONS[code][0],
-                     "device_code": code, "bindings": [{"device_code": code, "field": "ok"}]})
-    return {"version": 1, "objects": objs}
+        objs.append(obj(f"st-{i + 1}", "camera", STATIONS[code][0], [-6 + i * 3, 0.7, 1.8], [0.5, 1.4, 0.5],
+                        device_code=code))
+    for i, x in enumerate((-5, -2, 1)):
+        objs.append(obj(f"p-{i + 1}", "product", f"PCB {i + 1}", [x, 0.55, 0], [0.5, 0.1, 0.4],
+                        conveyorId="conv-1", speed={"mode": "inherit", "value": 0}))
+    return {"version": 1, "units": "m", "grid": 0.5, "objects": objs}
 
 
 def seed(keys_file: str) -> None:

@@ -2,7 +2,7 @@
 parameters ("Apply"), and the 3D layouts."""
 from fastapi import APIRouter, Depends, Response
 
-from .. import devices, keys, layouts, pool, skus
+from .. import devices, keys, layout_doc, layouts, pool, skus
 from ..models import (
     ActiveSkuIn, DeviceIn, DevicePatch, LayoutCreate, LayoutSave, LineIn, ParamDefsIn,
     ParamValuesIn, RecipeIn, SkuIn, SkuPatch,
@@ -123,6 +123,7 @@ def reset_parameters(code: str, sku: str, _admin: dict = Depends(require_admin))
 # --- layouts ----------------------------------------------------------------
 @router.post("/lines/{line}/layouts", status_code=201)
 def create_layout(line: str, body: LayoutCreate, admin: dict = Depends(require_admin)):
+    layout_doc.validate(body.doc)
     with pool.connection() as conn:
         return layouts.create_layout(conn, line, body.name, body.doc, admin["username"])
 
@@ -130,6 +131,7 @@ def create_layout(line: str, body: LayoutCreate, admin: dict = Depends(require_a
 @router.put("/layouts/{layout_id}")
 def save_layout(layout_id: int, body: LayoutSave, admin: dict = Depends(require_admin)):
     """Save an edit. `revision` must be the one the editor loaded, else 409."""
+    layout_doc.validate(body.doc)
     with pool.connection() as conn:
         return layouts.update_layout(
             conn, layout_id, revision=body.revision, doc=body.doc, name=body.name,

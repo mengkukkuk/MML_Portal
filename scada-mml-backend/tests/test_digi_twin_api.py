@@ -286,15 +286,31 @@ def test_applying_parameters_validates_and_versions(clean_db):
                                {"username": "alice"})
 
 
+def _scene(*ids):
+    return {"version": 1, "objects": [
+        {"id": i, "type": "machine", "position": [0, 0, 0], "rotY": 0, "size": [1, 1, 1], "options": {}}
+        for i in ids]}
+
+
 def test_layout_save_conflict_surfaces_as_409(clean_db):
     with pool.connection() as c:
         make_device(c, "ST-01")
-    lay = admin.create_layout("LINE-A", models.LayoutCreate(name="Main", doc={"objects": []}),
-                              {"username": "a"})
-    admin.save_layout(lay["id"], models.LayoutSave(revision=1, doc={"objects": [1]}), {"username": "a"})
+    lay = admin.create_layout("LINE-A", models.LayoutCreate(name="Main", doc=_scene()), {"username": "a"})
+    admin.save_layout(lay["id"], models.LayoutSave(revision=1, doc=_scene("a")), {"username": "a"})
     with pytest.raises(Conflict):
-        admin.save_layout(lay["id"], models.LayoutSave(revision=1, doc={"objects": [2]}), {"username": "b"})
+        admin.save_layout(lay["id"], models.LayoutSave(revision=1, doc=_scene("b")), {"username": "b"})
     assert read.get_layout(lay["id"])["revision"] == 2
+
+
+def test_an_invalid_scene_is_refused_before_it_is_stored(clean_db):
+    with pool.connection() as c:
+        make_device(c, "ST-01")
+    lay = admin.create_layout("LINE-A", models.LayoutCreate(name="Main", doc=_scene()), {"username": "a"})
+    with pytest.raises(Invalid):
+        admin.save_layout(lay["id"], models.LayoutSave(revision=1, doc=_scene("a", "a")), {"username": "a"})
+    with pytest.raises(Invalid):
+        admin.create_layout("LINE-A", models.LayoutCreate(name="Other", doc={"objects": []}), {"username": "a"})
+    assert read.get_layout(lay["id"])["revision"] == 1
 
 
 def test_domain_errors_map_to_http_status():
