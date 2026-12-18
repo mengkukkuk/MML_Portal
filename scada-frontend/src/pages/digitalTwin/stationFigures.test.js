@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { bindingKey } from './speed.js'
-import { ageLabel, panelEmptyText, stationFigures } from './stationPanel.js'
+import { ageLabel, panelEmptyText, stationFigures } from './stationFigures.js'
 
 const B = (col) => ({ datasource_id: null, table: 't', value_col: col, ts_col: 'ts' })
 const NOW = 1_000_000

@@ -1,0 +1,119 @@
+import { useEffect, useState } from 'react'
+import StationHistory from './StationHistory'
+import { ageLabel, panelEmptyText, stationFigures } from './stationFigures'
+import useBlobUrl from './useBlobUrl'
+import useStationImage from './useStationImage'
+import styles from './StationPanel.module.css'
+
+const count = (v) => (v == null ? '—' : v.toLocaleString('en-US'))
+const percent = (v) => (v == null ? '—' : `${v.toFixed(1)}%`)
+const ms = (v) => (v == null ? '—' : `${v.toFixed(1)} ms`)
+
+/**
+ * What a camera sees: its newest picture, the verdict, the counts, and earlier pictures.
+ * The picture always comes from the camera's image folder; the numbers from the data
+ * columns bound in the editor (or the linked device's own counters).
+ */
+export default function StationPanel({ obj, device, live, canEdit, onClose }) {
+  const folder = obj.options?.imageFolder ?? ''
+  const { frame, src, status, folderMissing } = useStationImage({ folder })
+  const figures = stationFigures(obj, {
+    device, readings: live.readings, now: live.now, staleMs: live.staleMs,
+  })
+  const [showHistory, setShowHistory] = useState(false)
+  const [picked, setPicked] = useState(null)
+  const [zoom, setZoom] = useState(false)
+  const pickedSrc = useBlobUrl(picked?.url)
+
+  useEffect(() => {
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      if (zoom) setZoom(false)
+      else onClose()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [zoom, onClose])
+
+  const shown = picked ?? frame
+  const shownSrc = picked ? pickedSrc : src
+  const taken = shown ? Date.parse(shown.taken_at) : NaN
+  const caption = shown && Number.isFinite(taken)
+    ? [shown.name, picked ? new Date(taken).toLocaleString() : new Date(taken).toLocaleTimeString(),
+      picked ? null : ageLabel(taken, live.now)].filter(Boolean).join(' · ')
+    : ''
+
+  return (
+    <aside className={styles.panel} role="region" aria-label={`Station ${obj.label}`}>
+      <header className={styles.head}>
+        <div>
+          <h3>{obj.label}</h3>
+          {obj.device_code && <span className={styles.code}>{obj.device_code}</span>}
+        </div>
+        {device && (
+          <span className={`${styles.chip} ${device.online ? styles.chipOk : styles.chipOff}`}>
+            {device.online ? 'Running' : 'Offline'}
+          </span>
+        )}
+        <button type="button" className={styles.close} onClick={onClose} aria-label="Close station panel">×</button>
+      </header>
+
+      <div className={styles.frame}>
+        {shownSrc ? (
+          <button type="button" className={styles.imageButton} onClick={() => setZoom(true)} aria-label="Enlarge picture">
+            <img src={shownSrc} alt={`Latest picture from ${obj.label}`} />
+          </button>
+        ) : (
+          <p className={styles.empty}>
+            {status === 'loading' ? 'Loading picture…' : status === 'error'
+              ? 'The picture could not be loaded.'
+              : panelEmptyText({ folder, canEdit, folderMissing })}
+          </p>
+        )}
+        {shownSrc && !picked && figures.verdict && (
+          <span className={`${styles.badge} ${figures.verdict === 'pass' ? styles.pass : styles.fail}`}>
+            {figures.verdict === 'pass' ? 'PASS' : 'FAIL'}
+          </span>
+        )}
+        {picked && <span className={`${styles.badge} ${styles.past}`}>EARLIER</span>}
+      </div>
+      {caption && <p className={styles.caption}>{caption}</p>}
+      {picked && (
+        <button type="button" className={styles.link} onClick={() => setPicked(null)}>Back to live</button>
+      )}
+
+      <dl className={styles.tiles}>
+        <div><dt>Pass</dt><dd>{count(figures.pass)}</dd></div>
+        <div><dt>Fail</dt><dd className={figures.fail ? styles.failText : undefined}>{count(figures.fail)}</dd></div>
+        <div><dt>Yield</dt><dd>{percent(figures.yieldPct)}</dd></div>
+        <div><dt>Cycle</dt><dd>{ms(figures.cycleMs)}</dd></div>
+      </dl>
+
+      {folder && (
+        <section>
+          <button
+            type="button"
+            className={styles.link}
+            aria-expanded={showHistory}
+            onClick={() => setShowHistory((v) => !v)}
+          >
+            {showHistory ? 'Hide earlier images' : 'Earlier images'}
+          </button>
+          {showHistory && (
+            <StationHistory
+              folder={folder}
+              pickedKey={picked ? `${picked.day}/${picked.name}` : null}
+              onPick={setPicked}
+            />
+          )}
+        </section>
+      )}
+
+      {zoom && shownSrc && (
+        <div className={styles.zoom} onClick={() => setZoom(false)} role="dialog" aria-label="Picture, enlarged">
+          <img src={shownSrc} alt={`Picture from ${obj.label}, enlarged`} />
+        </div>
+      )}
+    </aside>
+  )
+}

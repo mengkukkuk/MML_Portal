@@ -34,5 +34,5 @@ export default function useTwinLive({ scene, devices = [], intervalMs = 2000, en
     return out
   }, [scene, byCode, readings, now, staleMs])
 
-  return { speeds, tones, readings, byCode, error, now }
+  return { speeds, tones, readings, byCode, error, now, staleMs }
 }

@@ -1,3 +1,4 @@
+import StationPanel from './StationPanel'
 import TwinScene from './TwinScene'
 import styles from './DigitalTwin.module.css'
 
@@ -31,7 +32,7 @@ function ObjectPanel({ obj, device, speed, onClose }) {
 }
 
 /** Read-only live view of a scene. */
-export default function TwinViewer({ scene, live, selectedId, onSelect }) {
+export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit = false }) {
   const selected = scene.objects.find((o) => o.id === selectedId) ?? null
   return (
     <div className={styles.stage}>
@@ -43,7 +44,17 @@ export default function TwinViewer({ scene, live, selectedId, onSelect }) {
         onSelect={onSelect}
         animate
       />
-      {selected && (
+      {selected?.type === 'camera' && (
+        <StationPanel
+          key={selected.id}
+          obj={selected}
+          device={live.byCode.get(selected.device_code)}
+          live={live}
+          canEdit={canEdit}
+          onClose={() => onSelect(null)}
+        />
+      )}
+      {selected && selected.type !== 'camera' && (
         <ObjectPanel
           obj={selected}
           device={live.byCode.get(selected.device_code)}

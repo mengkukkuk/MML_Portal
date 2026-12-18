@@ -1,5 +1,5 @@
 /**
- * stationPanel - the numbers and words of a camera's station panel.
+ * stationFigures - the numbers and words of a camera's station panel.
  *
  * Each figure comes from the data column the admin bound to it, while that reading is
  * fresh; otherwise from the linked device's own counters; otherwise it is unknown
