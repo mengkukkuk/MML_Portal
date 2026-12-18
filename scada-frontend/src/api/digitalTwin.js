@@ -182,3 +182,43 @@ export async function fetchDevices(line) {
   const { data } = await apiClient.get('/digital-twin/devices', { params: { line: line ?? undefined } })
   return data.devices
 }
+
+// --- Config & setup: write a camera's values into one row of a data-source table (admin)
+export async function fetchPlantTables(dsId) {
+  const { data } = await apiClient.get(`/digital-twin/datasources/${dsId}/tables`)
+  return data.tables // [name]
+}
+
+export async function fetchPlantColumns(dsId, table) {
+  const { data } = await apiClient.get(`/digital-twin/datasources/${dsId}/tables/${encodeURIComponent(table)}/columns`)
+  return data.columns // [{ name, data_type, numeric }]
+}
+
+export async function fetchSetupTarget(code) {
+  const { data } = await apiClient.get(`${dev(code)}/setup-target`)
+  return data // { target, writes: [...last 10], source_missing }
+}
+
+export async function saveSetupTarget(code, target) {
+  const { data } = await apiClient.put(`${dev(code)}/setup-target`, target)
+  return data
+}
+
+export async function deleteSetupTarget(code) {
+  await apiClient.delete(`${dev(code)}/setup-target`)
+}
+
+/** What a write would change. Read-only on the server. */
+export async function previewSetupWrite(code, sku) {
+  const { data } = await apiClient.post(`${dev(code)}/setup-target/preview`, { sku })
+  return data // { table, key_col, key_val, matched, changes: [{ column, old, new }], warnings }
+}
+
+/**
+ * Writes the stored values of `sku` into the mapped row. The server takes nothing else from the client.
+ * `_noRetry`: the client's blind retry of a 502 would send a refused write twice (and log it twice).
+ */
+export async function runSetupWrite(code, sku) {
+  const { data } = await apiClient.post(`${dev(code)}/setup-target/write`, { sku }, { _noRetry: true })
+  return data // { written: true, old, new }
+}

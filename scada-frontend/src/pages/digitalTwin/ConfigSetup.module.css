@@ -56,3 +56,10 @@
 .primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .warn { color: var(--crit, #d64545); }
 .confirm { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; }
+
+/* Data source section and its dialogs */
+.actionsRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.dialogBody { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2); }
+.subHead { margin: var(--space-2) 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
+.problems { margin: 0; padding-left: 18px; color: var(--crit, #d64545); font-size: 12px; }
+.previewList { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-family: ui-monospace, monospace; font-size: 12px; }

@@ -4,6 +4,7 @@ import { apiErrorMessage } from '@/api/client'
 import {
   applyParameters, fetchParameters, fetchRecipes, putParamDefs, setRecipe, updateDevice,
 } from '@/api/digitalTwin'
+import DataSourceSection from './DataSourceSection'
 import ParamDefsEditor from './ParamDefsEditor'
 import ParameterRow from './ParameterRow'
 import { changedValues, pullStatus } from './setupForm'
@@ -66,6 +67,13 @@ export default function CameraConfigCard({ device, sku, canEdit, notify }) {
     onError: (e, job) => notify('error', e?.response?.status === 409 && job.conflict
       ? job.conflict : apiErrorMessage(e, `Could not ${job.what}.`)),
   })
+
+  // Used by "Save & write": the values are stored first, then the preview shows what would be written.
+  const saveValuesNow = async () => {
+    await applyParameters(code, { sku, values: changes, expectedVersion: baseVersion ?? params.data.config_version })
+    setEdited({}); setBaseVersion(null)
+    await invalidate()
+  }
 
   const status = pullStatus({ ...device, config_version: version }, Date.now())
   const ro = !canEdit
@@ -169,6 +177,8 @@ export default function CameraConfigCard({ device, sku, canEdit, notify }) {
             })}>Save values</button>
         )}
       </section>
+      <DataSourceSection code={code} sku={sku} params={serverParams} canEdit={canEdit} notify={notify}
+        hasUnsavedValues={valuesDirty} saveValues={saveValuesNow} />
     </article>
   )
 }
