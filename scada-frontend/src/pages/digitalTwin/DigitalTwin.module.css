@@ -37,6 +37,12 @@
   border-radius: var(--radius-sm); padding: 4px 12px; font: inherit; font-size: 12px; cursor: pointer;
 }
 .button:disabled { opacity: 0.5; cursor: default; }
+a.button { display: inline-flex; align-items: center; text-decoration: none; }
+a.button:hover { background: var(--bg-elev); }
+.buttonOn { background: var(--accent); color: #fff; }
+.pageLinks { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.subTitle { margin: 0; font-size: 15px; font-weight: 600; color: var(--fg); }
+.subBody { flex: 1 1 auto; min-height: 0; overflow: auto; }
 
 /* The page's flexible part: the scene (and, over it, the selected object's panel). */
 .stage {

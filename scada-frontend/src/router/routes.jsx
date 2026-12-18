@@ -31,6 +31,9 @@ const AlarmsPage = lazy(() => import('../pages/AlarmsPage.jsx'))
 const LivePage = lazy(() => import('../pages/live/LivePage.jsx'))
 const MonitorPage = lazy(() => import('../pages/monitor/MonitorPage.jsx'))
 const DigitalTwinPage = lazy(() => import('../pages/digitalTwin/DigitalTwinPage.jsx'))
+const LiveStationsPage = lazy(() => import('../pages/digitalTwin/LiveStationsPage.jsx'))
+const AlertsMockPage = lazy(() => import('../pages/digitalTwin/AlertsMockPage.jsx'))
+const ConfigSetupPage = lazy(() => import('../pages/digitalTwin/ConfigSetupPage.jsx'))
 const PreviousImagesPage = lazy(() => import('../pages/monitor/previous/PreviousImagesPage.jsx'))
 const EventPage = lazy(() => import('../pages/EventPage.jsx'))
 const ReportPage = lazy(() => import('../pages/reports/ReportPage.jsx'))
@@ -105,6 +108,21 @@ export const router = createBrowserRouter(
               path: 'digital-twin',
               element: page(DigitalTwinPage, canvas),
               handle: { title: 'Digital Twin', icon: ViewInArOutlined },
+            },
+            {
+              path: 'digital-twin/stations',
+              element: page(LiveStationsPage, canvas),
+              handle: { title: 'Digital Twin · Live Stations' },
+            },
+            {
+              path: 'digital-twin/alerts',
+              element: page(AlertsMockPage, canvas),
+              handle: { title: 'Digital Twin · Alerts' },
+            },
+            {
+              path: 'digital-twin/setup',
+              element: page(ConfigSetupPage, canvas),
+              handle: { title: 'Digital Twin · Config & setup' },
             },
             {
               path: 'monitor/previous-images',

@@ -1,0 +1,38 @@
+import { Link } from 'react-router-dom'
+import { twinPath } from './twinLinks'
+import styles from './DigitalTwin.module.css'
+
+export const SUB_PAGES = [
+  { id: 'stations', label: 'Live Stations' },
+  { id: 'alerts', label: 'Alerts' },
+  { id: 'setup', label: 'Config & setup' },
+]
+
+/**
+ * The frame of a twin sub-page: a way back to the 3D line, the title, and the three
+ * sections side by side (the open one marked). Carries the scene so back and forth keep it.
+ */
+export default function TwinSubShell({ title, active, layoutId, lineCode, children }) {
+  return (
+    <div className={styles.page}>
+      <div className={styles.bar}>
+        <Link className={styles.button} to={twinPath('line', layoutId, lineCode)}>← 3D line</Link>
+        <h2 className={styles.subTitle}>{title}</h2>
+        <span className={styles.spacer} />
+        <nav className={styles.pageLinks} aria-label="Digital twin pages">
+          {SUB_PAGES.map((p) => (
+            <Link
+              key={p.id}
+              className={`${styles.button} ${p.id === active ? styles.buttonOn : ''}`}
+              to={twinPath(p.id, layoutId, lineCode)}
+              aria-current={p.id === active ? 'page' : undefined}
+            >
+              {p.label}
+            </Link>
+          ))}
+        </nav>
+      </div>
+      <div className={styles.subBody}>{children}</div>
+    </div>
+  )
+}

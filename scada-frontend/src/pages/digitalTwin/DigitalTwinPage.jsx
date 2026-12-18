@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { useBlocker } from 'react-router-dom'
+import { Link, useBlocker, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import Alert from '@mui/material/Alert'
 import Snackbar from '@mui/material/Snackbar'
@@ -17,6 +17,7 @@ import useTwinLive from './useTwinLive'
 import TwinSceneSwitcher from './TwinSceneSwitcher'
 import TwinSetup from './TwinSetup'
 import { emptyScene, starterScene } from './twinDoc'
+import { parseLayoutParam, parseLineParam, twinPath } from './twinLinks'
 import styles from './DigitalTwin.module.css'
 
 const POLL_MS = 2000
@@ -32,8 +33,10 @@ export default function DigitalTwinPage() {
   const canEdit = useAuthStore((s) => s.user?.role ?? null) === 'admin'
   const queryClient = useQueryClient()
   const { snackbar, notify, closeSnackbar } = useNotify()
-  const [lineCode, setLineCode] = useState(null)
-  const [layoutId, setLayoutId] = useState(null)
+  const [searchParams, setSearchParams] = useSearchParams()
+  // The open line and scene ride in the URL (?line=&layout=): the sub-pages read them back.
+  const [lineCode, setLineCode] = useState(() => parseLineParam(searchParams.toString()))
+  const [layoutId, setLayoutId] = useState(() => parseLayoutParam(searchParams.toString()))
   const [selectedId, setSelectedId] = useState(null)
   const [editing, setEditing] = useState(false)
   const [conflictOpen, setConflictOpen] = useState(false)
@@ -56,6 +59,14 @@ export default function DigitalTwinPage() {
     enabled: !!line,
     refetchInterval: 5000,
   })
+
+  useEffect(() => {
+    if (!line || !activeLayoutId) return
+    const next = new URLSearchParams(searchParams)
+    next.set('layout', String(activeLayoutId))
+    if (lines.length > 1) next.set('line', line.code)
+    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true })
+  }, [line, lines.length, activeLayoutId, searchParams, setSearchParams])
 
   const doc = useTwinDocument({
     layoutId: activeLayoutId, notify, onConflict: () => setConflictOpen(true),
@@ -200,6 +211,13 @@ export default function DigitalTwinPage() {
             onRename={renameScene}
             onDelete={deleteScene}
           />
+        )}
+        {line && !editing && (
+          <nav className={styles.pageLinks} aria-label="Digital twin pages">
+            <Link className={styles.button} to={twinPath('stations', activeLayoutId, lines.length > 1 ? line.code : null)}>Live Stations</Link>
+            <Link className={styles.button} to={twinPath('alerts', activeLayoutId, lines.length > 1 ? line.code : null)}>Alerts</Link>
+            <Link className={styles.button} to={twinPath('setup', activeLayoutId, lines.length > 1 ? line.code : null)}>Config &amp; setup</Link>
+          </nav>
         )}
         <span className={styles.spacer} />
         {doc.scene && <span className={styles.hint}>Drag to orbit · right-drag to pan · scroll to zoom · click an object for details</span>}
