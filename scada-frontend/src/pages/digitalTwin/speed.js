@@ -2,10 +2,8 @@
  * speed — what speed a belt or product has right now, from its settings and the
  * latest readings of the data columns it is bound to.
  *
- * The rule that matters: a bound speed whose reading is missing, null, not a number,
- * has no timestamp, or is older than `staleMs` is **no data** - stopped and flagged -
- * and never falls back to the fixed value. A belt drawn running while its data is
- * gone would be a lie on a plant display.
+ * Use the latest valid timestamped row regardless of age by default.
+ * Missing or invalid rows never fall back to a fixed speed.
  *
  * Relative imports only: this runs under `node --test`, which cannot resolve `@/`.
  */
@@ -52,18 +50,20 @@ const STOPPED = { mps: 0, state: 'stopped' }
 
 function fromBinding(spec, readings, now, staleMs) {
   const r = spec.binding && readings.get(bindingKey(spec.binding))
-  if (!r || !Number.isFinite(r.value) || !Number.isFinite(r.ts) || now - r.ts > staleMs) return NO_DATA
+  if (!r || !Number.isFinite(r.value) || !Number.isFinite(r.ts)) return NO_DATA
+  const stale = now - r.ts > staleMs
+  if (stale && spec.useLatest === false) return NO_DATA
   const compiled = exprFor(spec.expr)
   if (!compiled.ok) return NO_DATA
   const out = compiled.fn ? compiled.fn(r.value) : r.value
   if (!Number.isFinite(out)) return NO_DATA
   const max = Number.isFinite(spec.max) ? spec.max : DEFAULT_MAX_MPS
-  return { mps: clamp(out, max), state: 'live' }
+  return { mps: clamp(out, max), state: stale ? 'retained' : 'live' }
 }
 
 /**
  * `readings` is Map<bindingKey, {value, ts (ms)}>; `now` and `staleMs` are in ms.
- * Returns `{mps, state}`, state one of 'fixed' | 'live' | 'nodata' | 'stopped'.
+ * Returns `{mps, state}`, state one of 'fixed' | 'live' | 'retained' | 'nodata' | 'stopped'.
  */
 export function resolveSpeed(obj, scene, readings, now, staleMs) {
   const spec = obj.options?.speed

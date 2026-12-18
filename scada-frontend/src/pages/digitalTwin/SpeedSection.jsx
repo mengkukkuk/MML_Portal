@@ -50,6 +50,13 @@ export default function SpeedSection({ obj, onPatch, onConnect }) {
 
       {speed.mode === 'binding' && (
         <>
+          <div className={styles.radios}>
+            <label>
+              <input type="checkbox" checked={speed.useLatest !== false}
+                onChange={(e) => setSpeed({ useLatest: e.target.checked })} />
+              Use latest speed regardless of age
+            </label>
+          </div>
           <BoundValue binding={speed.binding} empty="No data column connected: the belt shows “no data”." />
           <button type="button" className={styles.smallButton} onClick={() => onConnect('speed', speed.binding)}>
             {speed.binding ? 'Change data column' : 'Connect data column'}
