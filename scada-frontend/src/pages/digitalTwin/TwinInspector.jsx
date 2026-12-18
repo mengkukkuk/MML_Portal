@@ -8,7 +8,64 @@ const TYPE_TEXT = { conveyor: 'Conveyor', machine: 'Machine', camera: 'Camera', 
  * Settings of the selected object: name, device link, placement and size, colour, its
  * speed (belts and products) and the run / status data columns.
  */
-export default function TwinInspector({ obj, devices, onPatch, onConnect }) {
+const INSPECTION_ROWS = [
+  ['passBinding', 'Pass count', 'The column that counts good parts.'],
+  ['failBinding', 'Fail count', 'The column that counts rejected parts.'],
+  ['cycleBinding', 'Cycle time (ms)', 'The column holding the last cycle time.'],
+]
+
+/** Where a camera's pictures come from, and which data columns fill its station panel. */
+function CameraSections({ obj, imageFolders, imageFoldersStatus, onPatch, onConnect }) {
+  const chosen = obj.options?.imageFolder ?? ''
+  const suggestion = !chosen && obj.device_code
+    ? imageFolders.find((f) => f.toLowerCase() === obj.device_code.toLowerCase())
+    : null
+  const setFolder = (v) => onPatch({ options: { imageFolder: v || undefined } })
+  return (
+    <>
+      <section className={styles.group}>
+        <h4>Live image</h4>
+        <label className={styles.field}>
+          <span>Image folder</span>
+          <select value={chosen} onChange={(e) => setFolder(e.target.value)}>
+            <option value="">None</option>
+            {chosen && !imageFolders.includes(chosen) && <option value={chosen}>{chosen} (not found)</option>}
+            {imageFolders.map((f) => <option key={f} value={f}>{f}</option>)}
+          </select>
+        </label>
+        {suggestion && (
+          <button type="button" className={styles.smallButton} onClick={() => setFolder(suggestion)}>
+            Use {suggestion}
+          </button>
+        )}
+        {imageFoldersStatus === 'error' && <p className={styles.note}>The image folders could not be listed.</p>}
+        {imageFoldersStatus === 'ready' && imageFolders.length === 0 && (
+          <p className={styles.note}>
+            No folders yet. Create one named after the camera (for example ST-01) in the image root.
+          </p>
+        )}
+        <p className={styles.note}>The station panel always shows the newest picture in this folder.</p>
+      </section>
+
+      <section className={styles.group}>
+        <h4>Inspection data</h4>
+        {INSPECTION_ROWS.map(([field, label, hint]) => (
+          <div key={field} className={styles.group}>
+            <span className={styles.note}>{label}</span>
+            <BoundValue binding={obj.options?.[field]} empty={`Optional. ${hint}`} />
+            <button type="button" className={styles.smallButton} onClick={() => onConnect(field, obj.options?.[field])}>
+              {obj.options?.[field] ? 'Change data column' : 'Connect data column'}
+            </button>
+          </div>
+        ))}
+      </section>
+    </>
+  )
+}
+
+export default function TwinInspector({
+  obj, devices, onPatch, onConnect, imageFolders = [], imageFoldersStatus = 'ready',
+}) {
   if (!obj) return <p className={styles.empty}>Select an object in the scene to edit it, or drag a symbol in from the left.</p>
   const [px, , pz] = obj.position
   const setSize = (i, v) => onPatch({ size: obj.size.map((s, j) => (j === i ? v : s)) })
@@ -74,6 +131,13 @@ export default function TwinInspector({ obj, devices, onPatch, onConnect }) {
             {obj.options?.runBinding ? 'Change data column' : 'Connect data column'}
           </button>
         </section>
+      )}
+
+      {obj.type === 'camera' && (
+        <CameraSections
+          obj={obj} imageFolders={imageFolders} imageFoldersStatus={imageFoldersStatus}
+          onPatch={onPatch} onConnect={onConnect}
+        />
       )}
 
       {(obj.type === 'machine' || obj.type === 'camera') && (

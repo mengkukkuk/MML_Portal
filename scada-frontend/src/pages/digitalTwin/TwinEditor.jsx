@@ -12,6 +12,7 @@ import { UnsavedChangesDialog } from '../monitor/EditorDialogs'
 import { nudgeObject } from './editing'
 import TwinBindingDialog from './TwinBindingDialog'
 import TwinInspector from './TwinInspector'
+import useImageFolders from './useImageFolders'
 import TwinPalette, { DRAG_TYPE } from './TwinPalette'
 import TwinScene from './TwinScene'
 import {
@@ -47,6 +48,7 @@ export default function TwinEditor({
   doc, devices, selectedId, onSelect, speeds, tones, head, conflictOpen, onConflictClose, onExit,
 }) {
   const chrome = useEditorChrome()
+  const { folders: imageFolders, status: imageFoldersStatus } = useImageFolders()
   const stageRef = useRef(null)
   const probeRef = useRef(null)
   const dragRef = useRef(null)
@@ -230,6 +232,8 @@ export default function TwinEditor({
             obj={selected}
             devices={devices}
             onPatch={patch}
+            imageFolders={imageFolders}
+            imageFoldersStatus={imageFoldersStatus}
             onConnect={(field, current) => selected && setBinding({ id: selected.id, field, binding: current ?? null })}
           />
         )}
