@@ -65,8 +65,8 @@ function freeId(type, taken) {
 }
 
 /** A fresh object at floor point [x, z], not yet in the scene (see addObject). */
-export function newObject(symbol, [x, z], scene) {
-  const variant = VARIANTS.find((v) => v.key === symbol)
+export function newObject(symbol, [x, z], scene, models) {
+  const variant = models?.get(symbol) ?? VARIANTS.find((v) => v.key === symbol)
   const type = variant?.type ?? symbol
   const taken = new Set((scene?.objects ?? []).map((o) => o.id))
   const id = freeId(type, taken)

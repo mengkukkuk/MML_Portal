@@ -1,3 +1,4 @@
+import { useModelLibrary } from './ModelLibraryProvider'
 import { VARIANTS } from './twinDoc'
 import SpeedSection from './SpeedSection'
 import { BoundValue, NumberField, TextField } from './fields'
@@ -67,7 +68,10 @@ function CameraSections({ obj, imageFolders, imageFoldersStatus, onPatch, onConn
 export default function TwinInspector({
   obj, devices, onPatch, onConnect, imageFolders = [], imageFoldersStatus = 'ready',
 }) {
+  const { models } = useModelLibrary()
   if (!obj) return <p className={styles.empty}>Select an object in the scene to edit it, or drag a symbol in from the left.</p>
+  const designs = [...VARIANTS, ...models.values()].filter(v => v.type === obj.type)
+  const missing = obj.options?.variant && !designs.some(v => v.key === obj.options.variant)
   const [px, , pz] = obj.position
   const setSize = (i, v) => onPatch({ size: obj.size.map((s, j) => (j === i ? v : s)) })
   const move = (axis, v) => onPatch({
@@ -77,13 +81,14 @@ export default function TwinInspector({
     <div className={styles.inspector}>
       <section className={styles.group}>
         <h4>{TYPE_TEXT[obj.type]}</h4>
-        {obj.type !== 'conveyor' && (
+        {(designs.length > 0 || missing) && (
           <label className={styles.field}>
             <span>Design</span>
             <select value={obj.options?.variant ?? ''}
               onChange={(e) => onPatch({ options: { variant: e.target.value || undefined } })}>
               <option value="">{obj.type === 'camera' ? 'Downward camera' : TYPE_TEXT[obj.type]}</option>
-              {VARIANTS.filter((v) => v.type === obj.type).map((v) => (
+              {missing && <option value={obj.options.variant}>Unavailable model</option>}
+              {designs.map((v) => (
                 <option key={v.key} value={v.key}>{v.label}</option>
               ))}
             </select>
@@ -122,14 +127,18 @@ export default function TwinInspector({
             {obj.options?.conveyorId ? `On conveyor ${obj.options.conveyorId}.` : 'Not on a conveyor.'}
           </p>
         )}
-        <label className={styles.field}>
-          <span>Colour</span>
-          <input
-            type="color"
-            value={obj.color ?? '#808080'}
-            onChange={(e) => onPatch({ color: e.target.value })}
-          />
-        </label>
+        {models.has(obj.options?.variant) ? (
+          <p className={styles.note}>This design uses the materials in its GLB file.</p>
+        ) : (
+          <label className={styles.field}>
+            <span>Colour</span>
+            <input
+              type="color"
+              value={obj.color ?? '#808080'}
+              onChange={(e) => onPatch({ color: e.target.value })}
+            />
+          </label>
+        )}
       </section>
 
       {(obj.type === 'conveyor' || obj.type === 'product') && (

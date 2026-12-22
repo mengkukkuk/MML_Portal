@@ -1,3 +1,4 @@
+import { useModelLibrary } from './ModelLibraryProvider'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
@@ -47,6 +48,7 @@ function withBinding(obj, field, binding) {
 export default function TwinEditor({
   doc, devices, selectedId, onSelect, speeds, tones, head, conflictOpen, onConflictClose, onExit,
 }) {
+  const { models } = useModelLibrary()
   const chrome = useEditorChrome()
   const { folders: imageFolders, status: imageFoldersStatus } = useImageFolders()
   const stageRef = useRef(null)
@@ -75,11 +77,11 @@ export default function TwinEditor({
 
   const addAt = useCallback((type, point) => {
     const [x, z] = snapPoint(point)
-    const obj = newObject(type, [x, z], scene)
+    const obj = newObject(type, [x, z], scene, models)
     edit((s) => addObject(s, obj))
     onSelect(obj.id)
     chrome.revealInspector()
-  }, [scene, edit, onSelect, chrome])
+  }, [scene, edit, onSelect, chrome, models])
 
   const centre = () => {
     const r = stageRef.current?.querySelector('canvas')?.getBoundingClientRect()
@@ -192,7 +194,7 @@ export default function TwinEditor({
             onDrop={(e) => {
               setDropActive(false)
               const type = e.dataTransfer.getData(DRAG_TYPE)
-              if (busy || !(TYPES.includes(type) || VARIANTS.some((v) => v.key === type))) return
+              if (busy || !(models.has(type) || TYPES.includes(type) || VARIANTS.some((v) => v.key === type))) return
               e.preventDefault()
               addAt(type, probeRef.current?.(e.clientX, e.clientY) ?? [0, 0])
             }}

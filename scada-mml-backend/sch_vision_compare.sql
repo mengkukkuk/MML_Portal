@@ -50,6 +50,14 @@ ALTER TABLE vision_data.sku_compare
 alter table vision_data.sku_compare
     owner to postgres;
 
+--set updated_at on mastercode
+DROP TRIGGER IF EXISTS trg_set_updated_at ON vision_data.sku_mastercode;
+
+CREATE OR REPLACE TRIGGER trg_set_updated_at
+    BEFORE INSERT OR UPDATE ON vision_data.sku_mastercode
+    FOR EACH ROW
+EXECUTE FUNCTION vision_data.set_updated_at();
+
 --fn_compare_sku_mastercode
 CREATE OR REPLACE FUNCTION vision_data.fn_sync_sku_compare()
     RETURNS TRIGGER

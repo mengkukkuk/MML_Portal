@@ -1,13 +1,16 @@
+import LibraryModel, { isLibraryModel } from './LibraryModel'
 import { VARIANTS } from '../twinDoc'
 import { SymbolModel } from './SymbolModel'
 import { Beacon, SelectionEdges, Tag, pointerHandlers, toRad } from './parts'
 
 /** A machine (oven, press, printer…): a body with a status beacon on top. */
-export default function Machine3D({ obj, tone, selected, onSelect, onObjectDown }) {
+export default function Machine3D({ obj, model, tone, selected, onSelect, onObjectDown }) {
   const [w, h, d] = obj.size
   return (
     <group position={obj.position} rotation-y={toRad(obj.rotY)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
-      {VARIANTS.some(v => v.type === obj.type && v.key === obj.options?.variant) ? (
+      {isLibraryModel(obj) ? (
+        <LibraryModel obj={obj} model={model} selected={selected} />
+      ) : VARIANTS.some(v => v.type === obj.type && v.key === obj.options?.variant) ? (
         <SymbolModel obj={obj} selected={selected} />
       ) : (
         <>

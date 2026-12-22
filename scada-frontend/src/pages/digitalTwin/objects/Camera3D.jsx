@@ -1,12 +1,27 @@
+import LibraryModel, { isLibraryModel } from './LibraryModel'
 import { Beacon, SelectionEdges, Tag, pointerHandlers, toRad } from './parts'
 
 /** Industrial inspection camera with an adjustable steel stand. */
-export default function Camera3D({ obj, tone, selected, onSelect, onObjectDown }) {
+export default function Camera3D({ obj, model, tone, selected, onSelect, onObjectDown }) {
   const [w, h, d] = obj.size
+  return (
+    <group position={obj.position} rotation-y={toRad(obj.rotY)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
+      {isLibraryModel(obj) ? (
+        <LibraryModel obj={obj} model={model} selected={selected} />
+      ) : <CameraBody w={w} h={h} d={d} obj={obj} selected={selected} />}
+      <group position={[w * 0.34, h * 0.4, -d * 0.1]} scale={0.35}>
+        <Beacon tone={tone} position={[0, 0, 0]} />
+      </group>
+      <Tag position={[0, h / 2 + 0.45, 0]} label={obj.label} />
+    </group>
+  )
+}
+
+function CameraBody({ w, h, d, obj, selected }) {
   const horizontal = obj.options?.variant === 'horizontal'
   const metal = { metalness: 0.75, roughness: 0.35 }
   return (
-    <group position={obj.position} rotation-y={toRad(obj.rotY)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
+    <>
       <mesh>
         <boxGeometry args={[Math.max(w, 0.6), h, Math.max(d, 0.6)]} />
         <meshBasicMaterial transparent opacity={0} depthWrite={false} />
@@ -82,10 +97,6 @@ export default function Camera3D({ obj, tone, selected, onSelect, onObjectDown }
           </group>
         </group>
       </group>
-      <group position={[w * 0.34, h * 0.4, -d * 0.1]} scale={0.35}>
-        <Beacon tone={tone} position={[0, 0, 0]} />
-      </group>
-      <Tag position={[0, h / 2 + 0.45, 0]} label={obj.label} />
-    </group>
+    </>
   )
 }

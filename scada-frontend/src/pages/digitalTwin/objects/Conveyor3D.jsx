@@ -1,3 +1,4 @@
+import LibraryModel, { isLibraryModel } from './LibraryModel'
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
@@ -25,7 +26,7 @@ function slatTexture(lengthM) {
 const STATE_TINT = { nodata: '#c98a1b', stopped: '#5a6478' }
 
 /** A belt: frame, a striped surface that scrolls at the belt's speed, and a speed tag. */
-export default function Conveyor3D({ obj, speed, selected, animate, onSelect, onObjectDown }) {
+export default function Conveyor3D({ obj, model, speed, selected, animate, onSelect, onObjectDown }) {
   const [length, height, width] = obj.size
   const texture = useMemo(() => slatTexture(length), [length])
   useEffect(() => () => texture.dispose(), [texture])
@@ -42,13 +43,17 @@ export default function Conveyor3D({ obj, speed, selected, animate, onSelect, on
 
   return (
     <group position={obj.position} rotation-y={toRad(obj.rotY)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
-      <mesh>
-        <boxGeometry args={[length, height, width]} />
-        <meshStandardMaterial color={tint ?? '#34476b'} />
-        <SelectionEdges selected={selected} />
-      </mesh>
+      {isLibraryModel(obj) ? (
+        <LibraryModel obj={obj} model={model} selected={selected} />
+      ) : (
+        <mesh>
+          <boxGeometry args={[length, height, width]} />
+          <meshStandardMaterial color={tint ?? '#34476b'} />
+          <SelectionEdges selected={selected} />
+        </mesh>
+      )}
       <mesh position={[0, height / 2 + 0.01, 0]}>
-        <boxGeometry args={[length - 0.1, 0.03, width - 0.2]} />
+        <boxGeometry args={[Math.max(0.01, length - 0.1), 0.03, Math.max(0.01, width - 0.2)]} />
         <meshStandardMaterial map={texture} color={tint ?? '#ffffff'} />
       </mesh>
       <Tag position={[0, height / 2 + 0.9, 0]} label={obj.label} detail={detail} warn={state === 'nodata'} />

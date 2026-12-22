@@ -1,3 +1,4 @@
+import { useModelLibrary } from './ModelLibraryProvider'
 import { useEffect, useRef, useState } from 'react'
 import styles from './DigitalTwin.module.css'
 import { Canvas, useThree } from '@react-three/fiber'
@@ -46,6 +47,7 @@ export default function TwinScene({
   scene, speeds, tones, selectedId, onSelect, onObjectDown, animate = true,
   controlsEnabled = true, probeRef, children,
 }) {
+  const { models } = useModelLibrary()
   const [white, setWhite] = useState(() => {
     try {
       return localStorage.getItem('digitalTwin.whiteBackground') === 'true'
@@ -78,6 +80,7 @@ export default function TwinScene({
   })
   const byId = new Map(scene.objects.map((o) => [o.id, o]))
   const common = (o) => ({
+    model: models.get(o.options?.variant),
     obj: o, selected: o.id === selectedId, onSelect, onObjectDown: down, animate,
   })
   return (

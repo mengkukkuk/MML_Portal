@@ -1,0 +1,57 @@
+{
+  "categories": [
+    {
+      "name": "Warehouse",
+      "type": "machine",
+      "models": [
+        {
+          "id": "wood-pallet",
+          "name": "Wood pallet",
+          "file": "warehouse/wood-pallet.glb",
+          "size": [
+            1.2,
+            0.15,
+            0.8
+          ]
+        }
+      ]
+    },
+    {
+      "name": "other",
+      "type": "machine",
+      "models": [
+        {
+          "id": "hello-3d",
+          "name": "hello 3d",
+          "file": "other/hello3d.glb",
+          "size": [
+            1.2,
+            0.15,
+            0.8
+          ]
+        }
+      ]
+    },
+    {
+      "name": "new meter",
+      "type": "machine",
+      "models": [
+        {
+          "id": "new-meter",
+          "name": "new meter",
+          "file": "other/New_Vision_Meter_1.glb",
+          "size": [
+            1.2,
+            0.15,
+            0.8
+          ]
+        }
+      ]
+    },
+    {
+      "name": "test product",
+      "type": "product",
+      "models": []
+    }
+  ]
+}

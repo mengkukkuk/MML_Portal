@@ -5,6 +5,8 @@ import Snackbar from '@mui/material/Snackbar'
 import { apiErrorMessage } from '@/api/client'
 import { fetchDevices, fetchSkus, fetchTwinLines } from '@/api/digitalTwin'
 import { useAuthStore } from '@/stores/auth'
+import ModelLibraryProvider from './ModelLibraryProvider'
+import ModelSetup from './ModelSetup'
 import CameraConfigCard from './CameraConfigCard'
 import SkuBar from './SkuBar'
 import TwinSubShell from './TwinSubShell'
@@ -59,6 +61,7 @@ export default function ConfigSetupPage() {
 
   return (
     <TwinSubShell title="Config & setup" active="setup" layoutId={sel.layoutId} lineCode={lineCode}>
+      {canEdit && <ModelLibraryProvider><ModelSetup notify={notify} /></ModelLibraryProvider>}
       {body}
       <Snackbar open={toast.open} autoHideDuration={5000} onClose={() => setToast((t) => ({ ...t, open: false }))}>
         <Alert severity={toast.severity} onClose={() => setToast((t) => ({ ...t, open: false }))}>{toast.message}</Alert>

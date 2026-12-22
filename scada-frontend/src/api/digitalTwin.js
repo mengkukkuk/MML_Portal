@@ -222,3 +222,18 @@ export async function runSetupWrite(code, sku) {
   const { data } = await apiClient.post(`${dev(code)}/setup-target/write`, { sku }, { _noRetry: true })
   return data // { written: true, old, new }
 }
+
+/** Admin writes return the updated shared catalog. */
+export async function saveTwinModel({ category, kind, file, name, size }) {
+  const form = new FormData()
+  form.append('category', category)
+  form.append('kind', kind)
+  if (file) {
+    form.append('file', file)
+    form.append('name', name)
+    size.forEach(value => form.append('size', value))
+  }
+  const route = file ? 'models' : 'model-categories'
+  const { data } = await apiClient.post(`/digital-twin/${route}`, form, { timeout: 90000 })
+  return data
+}

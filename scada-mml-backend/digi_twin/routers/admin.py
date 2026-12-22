@@ -1,6 +1,8 @@
 """Admin-only configuration: lines, devices (and their keys), SKUs, recipes,
 parameters ("Apply"), and the 3D layouts."""
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Form, Response, UploadFile
+
+from .. import model_library
 
 from .. import devices, keys, layout_doc, layouts, live_images, plant_write, pool, setup_targets, skus
 from ..errors import Invalid, NotFound, WriteFailed
@@ -16,6 +18,20 @@ router = APIRouter(
     tags=["digital-twin-config"],
     dependencies=[Depends(require_valid_license)],
 )
+
+
+@router.post("/model-categories", status_code=201)
+def create_model_category(category: str = Form(), kind: str = Form(), _admin: dict = Depends(require_admin)):
+    return model_library.update(category, kind)
+
+
+@router.post("/models", status_code=201)
+def upload_model(file: UploadFile, category: str = Form(), kind: str = Form(), name: str = Form(),
+                 size: list[float] = Form(), _admin: dict = Depends(require_admin)):
+    if not (file.filename or "").lower().endswith(".glb"):
+        raise Invalid("Choose a .glb file.")
+    return model_library.update(category, kind, name=name, size=size,
+                                data=file.file.read(model_library.MAX_BYTES + 1))
 
 
 # --- lines & devices --------------------------------------------------------

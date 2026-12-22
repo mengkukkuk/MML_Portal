@@ -10,6 +10,7 @@ import {
 import { useAuthStore } from '@/stores/auth'
 import useNotify from '../monitor/hooks/useNotify'
 import { UnsavedChangesDialog } from '../monitor/EditorDialogs'
+import ModelLibraryProvider from './ModelLibraryProvider'
 import TwinEditor from './TwinEditor'
 import TwinViewer from './TwinViewer'
 import useTwinDocument from './useTwinDocument'
@@ -231,7 +232,7 @@ export default function DigitalTwinPage() {
           </span>
         )}
       </div>
-      {body}
+      <ModelLibraryProvider>{body}</ModelLibraryProvider>
       <UnsavedChangesDialog
         open={blocker.state === 'blocked'}
         onStay={() => blocker.reset?.()}

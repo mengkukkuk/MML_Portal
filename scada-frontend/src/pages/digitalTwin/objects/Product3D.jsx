@@ -1,3 +1,4 @@
+import LibraryModel, { isLibraryModel } from './LibraryModel'
 import { VARIANTS } from '../twinDoc'
 import { SymbolModel } from './SymbolModel'
 import { useEffect, useRef } from 'react'
@@ -12,7 +13,7 @@ import { SelectionEdges, pointerHandlers, toRad } from './parts'
  * stored. The travelled distance is runtime state, never saved - the stored position
  * is only where the loop starts.
  */
-export default function Product3D({ obj, belt, speed, selected, animate, onSelect, onObjectDown }) {
+export default function Product3D({ obj, model, belt, speed, selected, animate, onSelect, onObjectDown }) {
   const group = useRef()
   const s = useRef(0)
   const [x, , z] = obj.position
@@ -39,7 +40,9 @@ export default function Product3D({ obj, belt, speed, selected, animate, onSelec
       rotation-y={toRad(belt ? belt.rotY : obj.rotY)}
       {...pointerHandlers({ obj, onSelect, onObjectDown })}
     >
-      {VARIANTS.some(v => v.type === obj.type && v.key === obj.options?.variant) ? (
+      {isLibraryModel(obj) ? (
+        <LibraryModel obj={obj} model={model} selected={selected} />
+      ) : VARIANTS.some(v => v.type === obj.type && v.key === obj.options?.variant) ? (
         <SymbolModel obj={obj} selected={selected} />
       ) : (
         <>

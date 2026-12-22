@@ -59,7 +59,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 
 [Files]
 Source: "staging\python\*";  DestDir: "{app}\python";  Flags: recursesubdirs createallsubdirs ignoreversion
-Source: "staging\static\*";  DestDir: "{app}\static";   Flags: recursesubdirs createallsubdirs ignoreversion
+Source: "staging\static\digital-twin\*"; DestDir: "{app}\static\digital-twin"; Flags: recursesubdirs createallsubdirs onlyifdoesntexist uninsneveruninstall
+Source: "staging\static\*";  Excludes: "digital-twin\*"; DestDir: "{app}\static";   Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "staging\backend\*"; DestDir: "{app}\backend";  Flags: recursesubdirs createallsubdirs ignoreversion
 Source: "staging\tools\*";   DestDir: "{app}\tools";    Flags: recursesubdirs createallsubdirs ignoreversion
 #ifdef BundlePostgres
