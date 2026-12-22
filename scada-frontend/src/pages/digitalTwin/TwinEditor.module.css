@@ -60,3 +60,5 @@
 .rule { display: grid; grid-template-columns: 1fr 1fr 1.6fr auto; align-items: end; gap: 4px; }
 .rule button { padding: 4px 6px; }
 .field textarea { resize: vertical; }
+.tagRow { display: grid; grid-template-columns: 1fr 1.4fr auto; align-items: end; gap: 4px; }
+.tagRow button { padding: 4px 8px; }

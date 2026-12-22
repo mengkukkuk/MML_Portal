@@ -4,7 +4,7 @@ import { SymbolModel } from './SymbolModel'
 import { Beacon, SelectionEdges, Tag, pointerHandlers } from './parts'
 
 /** A machine (oven, press, printer…): a body with a status beacon on top. */
-export default function Machine3D({ obj, model, tone, selected, onSelect, onObjectDown }) {
+export default function Machine3D({ obj, model, tone, note, selected, onSelect, onObjectDown }) {
   const [w, h, d] = obj.size
   return (
     <group position={obj.position} rotation={modelRotation(obj)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
@@ -26,7 +26,7 @@ export default function Machine3D({ obj, model, tone, selected, onSelect, onObje
         </>
       )}
       <Beacon tone={tone} position={[0, h / 2 + 0.25, 0]} />
-      <Tag position={[0, h / 2 + 0.8, 0]} label={obj.label} />
+      <Tag position={[0, h / 2 + 0.8, 0]} label={obj.label} detail={note} warn={note === 'NO DATA'} />
     </group>
   )
 }

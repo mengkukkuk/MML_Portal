@@ -188,3 +188,40 @@ def test_signal_settings_with_bindings_are_valid():
         obj("text", "machine", options={"variant": "message", "orientation": "viewer",
             "liveBinding": BINDING, "motion": "alternate", "messages": "Line A\n{value}", "rate": "fast"}),
     ))
+
+
+SOURCE = {"datasource_id": None, "table": "batch_log", "ts_col": "ts", "filter_col": None, "filter_val": None}
+WORKFLOW = {"enabled": True, "productId": "p-1", "conveyorId": "conv-1", "source": SOURCE, "rule": "count",
+            "valueCol": "qty", "keyCols": ["batch", "sku"], "tags": [{"label": "Lot", "col": "lot"}],
+            "resultCol": "result", "staleSeconds": 30}
+
+
+def flow(type="machine", variant=None, **changes):
+    options = {"workflow": {**WORKFLOW, **changes}}
+    if variant:
+        options["variant"] = variant
+    return scene(obj("m-1", type, options=options))
+
+
+def test_workflow_settings_are_valid_complete_or_not():
+    layout_doc.validate(flow())
+    layout_doc.validate(scene(
+        obj("m-1", "machine", options={"workflow": {"enabled": True}}),
+        obj("p-1", "product", options={"workflow": {"enabled": True}}),
+    ))
+
+
+@pytest.mark.parametrize("doc", [
+    flow(type="conveyor"),
+    flow(variant="tower"),
+    flow(rule="other"),
+    flow(source={"table": "batch_log"}),
+    flow(tags=[{"label": str(i), "col": "lot"} for i in range(5)]),
+    flow(keyCols=["a", "b", "c"]),
+    flow(tags=[{"label": c, "col": c} for c in "cdef"], keyCols=["a", "b"]),
+    flow(staleSeconds=0),
+    flow(tags=[{"label": "x" * 25, "col": "lot"}]),
+    scene(obj("m-1", "machine", options={"workflow": "yes"})),
+])
+def test_bad_workflow_settings_are_rejected(doc):
+    bad(doc, "m-1", "workflow")

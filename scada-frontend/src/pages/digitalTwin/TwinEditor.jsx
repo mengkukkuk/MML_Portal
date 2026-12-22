@@ -272,6 +272,7 @@ export default function TwinEditor({
         inspector={(
           <TwinInspector
             obj={selected}
+            scene={scene}
             devices={devices}
             onPatch={patch}
             imageFolders={imageFolders}

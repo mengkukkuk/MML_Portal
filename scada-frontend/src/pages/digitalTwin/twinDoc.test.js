@@ -1,9 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  GRID, MAX_OBJECTS, VARIANTS, addObject, attachTarget, beltFrame, beltOffset, emptyScene, modelRotation, moveObject,
-  newObject, normalizeScene, patchObject, removeObject, rotateObject, snapPoint,
-} from './twinDoc.js'
+import { GRID, MAX_OBJECTS, VARIANTS, addObject, attachTarget, beltFrame, beltOffset, emptyScene, modelRotation, moveObject, newObject, normalizeScene, patchObject, removeObject, rotateObject, snapPoint, lengthAlongBelt } from './twinDoc.js'
 
 const belt = (scene, at = [0, 0]) => addObject(scene, { ...newObject('conveyor', at, scene), id: 'conv-1' })
 
@@ -249,4 +246,27 @@ test('gizmo moves carry attached products and allow manual elevation', async () 
   const elevated = applyHandle(moved, moved.objects[1], { component: 'Arrow', axis: 1 }, new Matrix4().makeTranslation(0, 1, 0))
   assert.equal(elevated.objects[1].options.manualY, true)
   assert.equal(elevated.objects[1].position[1], 1.6)
+})
+
+test('removing a product or belt clears it from machine workflows', () => {
+  let scene = belt(emptyScene())
+  scene = addObject(scene, { ...newObject('product', [0, 0], scene), id: 'product-1' })
+  const workflow = { enabled: true, productId: 'product-1', conveyorId: 'conv-1' }
+  scene = addObject(scene, { ...newObject('machine', [3, 0], scene), id: 'm-1', options: { workflow } })
+  const machine = (s) => s.objects.find((o) => o.id === 'm-1')
+
+  const noProduct = removeObject(scene, 'product-1')
+  assert.equal(machine(noProduct).options.workflow.productId, undefined)
+  assert.equal(machine(noProduct).options.workflow.conveyorId, 'conv-1')
+
+  const noBelt = removeObject(scene, 'conv-1')
+  assert.equal(machine(noBelt).options.workflow.conveyorId, undefined)
+  assert.equal(machine(noBelt).options.workflow.productId, 'product-1')
+  assert.deepEqual(machine(noBelt).position, machine(scene).position)
+})
+
+test('a turned product takes up its width along the belt', () => {
+  const size = [0.3, 0.3, 0.8]
+  assert.ok(Math.abs(lengthAlongBelt({ size }) - 0.3) < 1e-9)
+  assert.ok(Math.abs(lengthAlongBelt({ size, rotY: 90 }) - 0.8) < 1e-9)
 })

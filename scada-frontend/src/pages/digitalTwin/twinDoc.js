@@ -126,6 +126,12 @@ export function modelRotation(obj) {
     MathUtils.degToRad(obj.rotZ ?? 0), 'YZX')
 }
 
+/** How much of a belt's length a product covers, turned the way it rides. */
+export function lengthAlongBelt(obj) {
+  const rotation = modelRotation(obj)
+  return obj.size.reduce((sum, side, i) => sum + side * Math.abs(new Vector3().setComponent(i, 1).applyEuler(rotation).x), 0)
+}
+
 // Centreline for the product's centre, in the same orientation as the rendered belt.
 export function beltFrame(conveyor, productHeight = 0) {
   const rotation = modelRotation(conveyor)
@@ -248,6 +254,7 @@ export function removeObject(scene, id) {
     ...scene,
     objects: scene.objects
       .filter((o) => o.id !== id)
+      .map((o) => unlinkWorkflow(o, id))
       .map((o) => {
         if (o.options?.conveyorId !== id) return o
         const options = { ...o.options }
@@ -255,6 +262,16 @@ export function removeObject(scene, id) {
         return { ...o, options, position: seated(scene, o, null) }
       }),
   }
+}
+
+/** A workflow machine must not keep naming a product or belt that is gone. */
+function unlinkWorkflow(o, id) {
+  const workflow = o.options?.workflow
+  if (workflow?.productId !== id && workflow?.conveyorId !== id) return o
+  const next = { ...workflow }
+  if (next.productId === id) delete next.productId
+  if (next.conveyorId === id) delete next.conveyorId
+  return { ...o, options: { ...o.options, workflow: next } }
 }
 
 export function rotateObject(scene, id, deg = 90) {

@@ -5,6 +5,7 @@ import { VARIANTS } from './twinDoc'
 import SignalSettings from './SignalSettings'
 import { signalFor } from './signals'
 import SpeedSection from './SpeedSection'
+import WorkflowSettings from './WorkflowSettings'
 import { BoundValue, NumberField, TextField } from './fields'
 import styles from './TwinEditor.module.css'
 
@@ -70,7 +71,7 @@ function CameraSections({ obj, imageFolders, imageFoldersStatus, onPatch, onConn
 }
 
 export default function TwinInspector({
-  obj, devices, onPatch, onConnect, imageFolders = [], imageFoldersStatus = 'ready',
+  obj, scene, devices, onPatch, onConnect, imageFolders = [], imageFoldersStatus = 'ready',
 }) {
   const { models } = useModelLibrary()
   if (!obj) return <p className={styles.empty}>Select an object in the scene to edit it, or drag a symbol in from the left.</p>
@@ -122,6 +123,7 @@ export default function TwinInspector({
       </section>
 
       {signal && <SignalSettings key={obj.id} obj={obj} onPatch={onPatch} onConnect={onConnect} />}
+      <WorkflowSettings key={`workflow-${obj.id}`} obj={obj} scene={scene} onPatch={onPatch} />
 
       <section className={styles.group}>
         <h4>Placement</h4>

@@ -126,6 +126,79 @@ def _check_signal(where: str, opts: dict) -> None:
         raise Invalid(f"{where}: invalid motion or rate")
 
 
+WORKFLOW_RULES = ("count", "row", "trigger")
+MAX_WORKFLOW_TAGS = 4
+MAX_WORKFLOW_KEY_COLS = 2
+MAX_WORKFLOW_COLS = 8  # one /schema/rows read
+MAX_TAG_LABEL_CHARS = 24
+_SIGNAL_VARIANTS = (*_UTILITY_STATES, "message", "counter")
+
+
+def _text(v: Any) -> bool:
+    return isinstance(v, str) and bool(v.strip())
+
+
+def _check_workflow(where: str, options: dict, obj_type: str) -> None:
+    """The machine -> product -> belt settings. Incomplete ones are fine (the scene
+    is saved while being set up); what is present must have a drawable shape."""
+    if "workflow" not in options:
+        return
+
+    def fail(why: str):
+        raise Invalid(f"{where}: workflow {why}")
+
+    wf = options["workflow"]
+    if obj_type not in ("machine", "product"):
+        fail("belongs to a machine or a product")
+    if not isinstance(wf, dict) or not isinstance(wf.get("enabled", False), bool):
+        fail("must be an object with a true/false 'enabled'")
+    if obj_type == "product":
+        return
+    if wf.get("enabled") and options.get("variant") in _SIGNAL_VARIANTS:
+        fail("is not available for signals and displays")
+    if wf.get("rule", "count") not in WORKFLOW_RULES:
+        fail(f"rule must be one of {', '.join(WORKFLOW_RULES)}")
+    for field in ("productId", "conveyorId", "valueCol", "resultCol"):
+        if wf.get(field) is not None and not _text(wf[field]):
+            fail(f"{field} must be text")
+    stale = wf.get("staleSeconds", 30)
+    if not _num(stale) or stale < 1:
+        fail("staleSeconds must be at least 1")
+
+    source = wf.get("source")
+    if source is not None:
+        if not isinstance(source, dict) or not _text(source.get("table")) or not _text(source.get("ts_col")):
+            fail("source needs a table and a ts_col")
+        ds = source.get("datasource_id")
+        if ds is not None and type(ds) is not int:
+            fail("datasource_id must be a whole number")
+        for field in ("filter_col", "filter_val"):
+            if source.get(field) is not None and not isinstance(source[field], str):
+                fail(f"{field} must be text")
+
+    keys = wf.get("keyCols", [])
+    if not isinstance(keys, list) or len(keys) > MAX_WORKFLOW_KEY_COLS or not all(map(_text, keys)):
+        fail(f"keyCols takes up to {MAX_WORKFLOW_KEY_COLS} column names")
+    tags = wf.get("tags", [])
+    if not isinstance(tags, list) or len(tags) > MAX_WORKFLOW_TAGS:
+        fail(f"takes up to {MAX_WORKFLOW_TAGS} tag lines")
+    for tag in tags:
+        if (not isinstance(tag, dict) or not _text(tag.get("col")) or not isinstance(tag.get("label"), str)
+                or len(tag["label"]) > MAX_TAG_LABEL_CHARS):
+            fail(f"tag lines need a column and a label of at most {MAX_TAG_LABEL_CHARS} characters")
+
+    rule = wf.get("rule", "count")
+    columns = {
+        (source or {}).get("ts_col"),
+        wf.get("valueCol") if rule != "row" else None,
+        *(keys if rule == "count" else ()),
+        *(tag["col"] for tag in tags),
+        wf.get("resultCol"),
+    }
+    if len(columns - {None, ""}) > MAX_WORKFLOW_COLS:
+        fail(f"reads at most {MAX_WORKFLOW_COLS} different columns")
+
+
 def validate(doc: Any) -> None:
     """Raise ``Invalid`` naming the offending object, or return None."""
     if not isinstance(doc, dict) or doc.get("version") != VERSION:
@@ -162,5 +235,6 @@ def validate(doc: Any) -> None:
         if "speed" in options:
             _check_speed(where, options["speed"], o["type"])
         _check_camera_options(where, options, o["type"])
+        _check_workflow(where, options, o["type"])
         if o["type"] == "machine":
             _check_signal(where, options)

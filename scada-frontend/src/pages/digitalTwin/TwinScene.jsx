@@ -10,6 +10,8 @@ import Camera3D from './objects/Camera3D'
 import Conveyor3D from './objects/Conveyor3D'
 import Machine3D from './objects/Machine3D'
 import Product3D from './objects/Product3D'
+import ReleasedProducts from './objects/ReleasedProducts'
+import { isTemplate } from './workflow'
 
 const FLOOR = new Plane(new Vector3(0, 1, 0), 0)
 
@@ -41,13 +43,14 @@ function FloorProbe({ probeRef }) {
  * `speeds` / `tones` are Map<objectId, ...> resolved by useTwinLive; this component
  * only draws them. `animate` false freezes products at their stored position (the
  * editor, so a moving product cannot slip out from under the cursor). `children`
- * are extra scene nodes. `probeRef` receives the floor probe (see FloorProbe).
+ * are extra scene nodes. `workflow` (live view only) is useWorkflow's result: released
+ * products are drawn and templates hidden. `probeRef` receives the floor probe (see FloorProbe).
  * A press on an object (`onObjectDown`) stops the orbit camera at once, so dragging
  * an object never also swings the view; `controlsEnabled` brings it back.
  */
 export default function TwinScene({
   scene, speeds, tones, signals, selectedId, onSelect, onObjectDown, animate = true,
-  controlsEnabled = true, probeRef, children,
+  controlsEnabled = true, probeRef, workflow, children,
 }) {
   const { models } = useModelLibrary()
   const [white, setWhite] = useState(() => {
@@ -98,9 +101,11 @@ export default function TwinScene({
         <gridHelper args={white ? [60, 120, '#9baabd', '#dce3eb'] : [60, 120, '#2c3d62', '#1a2640']} />
         <OrbitControls ref={controls} makeDefault enabled={controlsEnabled} maxPolarAngle={Math.PI / 2.05} />
         {scene.objects.map((o) => {
+          // In the live view a template is only seen as the copies machines release.
+          if (workflow && isTemplate(o)) return null
           if (signalFor(o)) return <Signal3D key={o.id} {...common(o)} signal={signals?.get(o.id)} />
           if (o.type === 'conveyor') return <Conveyor3D key={o.id} {...common(o)} speed={speeds.get(o.id)} />
-          if (o.type === 'machine') return <Machine3D key={o.id} {...common(o)} tone={tones.get(o.id)} />
+          if (o.type === 'machine') return <Machine3D key={o.id} {...common(o)} tone={tones.get(o.id)} note={workflow?.notes.get(o.id)} />
           if (o.type === 'camera') return <Camera3D key={o.id} {...common(o)} tone={tones.get(o.id)} />
           return (
             <Product3D
@@ -111,6 +116,12 @@ export default function TwinScene({
             />
           )
         })}
+        {workflow && (
+          <ReleasedProducts
+            run={workflow.run} scene={scene} speeds={speeds} models={models}
+            selectedId={selectedId} onSelect={onSelect} onChange={workflow.changed}
+          />
+        )}
         {probeRef && <FloorProbe probeRef={probeRef} />}
         {children}
       </Canvas>

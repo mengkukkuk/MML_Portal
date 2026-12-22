@@ -4,7 +4,23 @@ import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { advance } from '../motion'
 import { VARIANTS, beltFrame, beltOffset, modelRotation } from '../twinDoc'
-import { SelectionEdges, pointerHandlers } from './parts'
+import { SelectionEdges, Tag, pointerHandlers } from './parts'
+import { isTemplate } from '../workflow'
+
+/** What a product looks like: its library model, built-in design, or a plain box. */
+export function ProductBody({ obj, model, selected }) {
+  if (isLibraryModel(obj)) return <LibraryModel obj={obj} model={model} selected={selected} />
+  if (VARIANTS.some(v => v.type === obj.type && v.key === obj.options?.variant)) {
+    return <SymbolModel obj={obj} selected={selected} />
+  }
+  return (
+    <mesh>
+      <boxGeometry args={obj.size} />
+      <meshStandardMaterial color={obj.color ?? '#2e9d5b'} />
+      <SelectionEdges selected={selected} />
+    </mesh>
+  )
+}
 
 /**
  * A product. While it rides a belt it travels along it at the belt's resolved speed
@@ -17,7 +33,7 @@ export default function Product3D({ obj, model, belt, speed, selected, animate, 
   const s = useRef(0)
   const [x, , z] = obj.position
 
-  const [w, h, d] = obj.size
+  const h = obj.size[1]
   const frame = useMemo(() => belt ? beltFrame(belt, h) : null, [belt, h])
   useEffect(() => {
     s.current = belt ? beltOffset(belt, [x, z], h) : 0
@@ -39,20 +55,9 @@ export default function Product3D({ obj, model, belt, speed, selected, animate, 
       {...pointerHandlers({ obj, onSelect, onObjectDown })}
     >
       <group rotation={modelRotation(obj)}>
-        {isLibraryModel(obj) ? (
-          <LibraryModel obj={obj} model={model} selected={selected} />
-        ) : VARIANTS.some(v => v.type === obj.type && v.key === obj.options?.variant) ? (
-          <SymbolModel obj={obj} selected={selected} />
-        ) : (
-          <>
-            <mesh>
-              <boxGeometry args={[w, h, d]} />
-              <meshStandardMaterial color={obj.color ?? '#2e9d5b'} />
-              <SelectionEdges selected={selected} />
-            </mesh>
-          </>
-        )}
+        <ProductBody obj={obj} model={model} selected={selected} />
       </group>
+      {isTemplate(obj) && <Tag position={[0, h / 2 + 0.3, 0]} label={obj.label} detail="TEMPLATE" />}
     </group>
   )
 }

@@ -1,6 +1,9 @@
+import { useState } from 'react'
 import { signalFor } from './signals'
 import StationPanel from './StationPanel'
 import TwinScene from './TwinScene'
+import useWorkflow from './useWorkflow'
+import { resultStripe } from './workflow'
 import styles from './DigitalTwin.module.css'
 
 const STATE_TEXT = { nodata: 'No data', stopped: 'Stopped', live: 'Live', retained: 'Last known', fixed: 'Fixed' }
@@ -36,9 +39,33 @@ function ObjectPanel({ obj, device, speed, signal, onClose }) {
   )
 }
 
+/** The values a released product carries, kept readable after it leaves the belt. */
+function ReleasedPanel({ item, onClose }) {
+  const stripe = resultStripe(item.result)
+  return (
+    <aside className={styles.panel} aria-label="Selected product">
+      <h3>{item.template.label} <button type="button" className={styles.button} onClick={onClose} style={{ float: 'right', padding: '0 8px' }}>×</button></h3>
+      <dl>
+        {item.tags.map((t, i) => [
+          <dt key={`l${i}`}>{t.label}</dt>,
+          <dd key={`v${i}`}>{t.value == null || t.value === '' ? '–' : String(t.value)}</dd>,
+        ])}
+        {stripe && <><dt>Result</dt><dd>{stripe.kind === 'other' ? String(item.result) : stripe.text}</dd></>}
+        {!item.tags.length && !stripe && <><dt>Tag</dt><dd>No values set up</dd></>}
+      </dl>
+    </aside>
+  )
+}
+
 /** Read-only live view of a scene. */
 export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit = false }) {
   const selected = scene.objects.find((o) => o.id === selectedId) ?? null
+  const workflow = useWorkflow({ scene, now: live.now })
+  const [released, setReleased] = useState(null)
+  const select = (id) => {
+    setReleased(workflow.run.items.find((item) => `run:${item.uid}` === id) ?? null)
+    onSelect(id)
+  }
   return (
     <div className={styles.stage}>
       <TwinScene
@@ -47,9 +74,13 @@ export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit 
         tones={live.tones}
         signals={live.signals}
         selectedId={selectedId}
-        onSelect={onSelect}
+        onSelect={select}
+        workflow={workflow}
         animate
       />
+      {released && selectedId === `run:${released.uid}` && (
+        <ReleasedPanel item={released} onClose={() => select(null)} />
+      )}
       {selected?.type === 'camera' && (
         <StationPanel
           key={selected.id}
