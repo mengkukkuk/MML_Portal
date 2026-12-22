@@ -1,11 +1,12 @@
+import { modelRotation } from '../twinDoc'
 import LibraryModel, { isLibraryModel } from './LibraryModel'
-import { Beacon, SelectionEdges, Tag, pointerHandlers, toRad } from './parts'
+import { Beacon, SelectionEdges, Tag, pointerHandlers } from './parts'
 
 /** Industrial inspection camera with an adjustable steel stand. */
 export default function Camera3D({ obj, model, tone, selected, onSelect, onObjectDown }) {
   const [w, h, d] = obj.size
   return (
-    <group position={obj.position} rotation-y={toRad(obj.rotY)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
+    <group position={obj.position} rotation={modelRotation(obj)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
       {isLibraryModel(obj) ? (
         <LibraryModel obj={obj} model={model} selected={selected} />
       ) : <CameraBody w={w} h={h} d={d} obj={obj} selected={selected} />}

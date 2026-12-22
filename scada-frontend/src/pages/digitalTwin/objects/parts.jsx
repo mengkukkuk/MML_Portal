@@ -74,8 +74,6 @@ export function Tag({ position, label, detail, warn }) {
   )
 }
 
-export const toRad = (deg) => (deg * Math.PI) / 180
-
 export function pointerHandlers({ obj, onSelect, onObjectDown }) {
   return {
     onClick: (e) => { e.stopPropagation(); onSelect?.(obj.id) },

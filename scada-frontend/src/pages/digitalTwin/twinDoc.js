@@ -10,6 +10,9 @@
  * resolve the app's `@/` alias.
  */
 
+import { SIGNALS } from './signals.js'
+import { Euler, MathUtils, Vector3 } from 'three'
+
 export const SCENE_VERSION = 1
 export const GRID = 0.5
 export const MAX_OBJECTS = 500
@@ -27,7 +30,6 @@ const LEGACY_TYPE = { oven: 'machine', vision_station: 'camera', sensor: 'machin
 
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v)
 const num = (v, fallback) => (isNum(v) ? v : fallback)
-const round = (v) => Math.round(v * 1e6) / 1e6
 
 export function emptyScene() {
   return { version: SCENE_VERSION, units: 'm', grid: GRID, objects: [] }
@@ -46,6 +48,7 @@ function defaultOptions(type) {
 const LABEL = { conveyor: 'Conveyor', machine: 'Machine', camera: 'Camera', product: 'Product' }
 
 export const VARIANTS = [
+  ...SIGNALS,
   { type: 'machine', key: 'control', label: 'Electric control box', size: [1, 1.8, 0.6] },
   { type: 'machine', key: 'filler', label: 'Bottle filler', size: [2, 1.9, 1] },
   { type: 'machine', key: 'packer', label: 'Packing machine', size: [2.4, 1.6, 1.2] },
@@ -76,7 +79,9 @@ export function newObject(symbol, [x, z], scene, models) {
     type,
     label: `${variant?.label ?? LABEL[type]} ${id.split('-').pop()}`,
     position: [x, size[1] / 2, z],
+    rotX: 0,
     rotY: 0,
+    rotZ: 0,
     size,
     options: variant ? { ...defaultOptions(type), variant: variant.key } : defaultOptions(type),
   }
@@ -102,7 +107,9 @@ export function normalizeScene(doc) {
       type,
       label: typeof raw.label === 'string' ? raw.label : id,
       position: [num(pos[0], 0), num(pos[1], size[1] / 2), num(pos[2], 0)],
-      rotY: num(raw.rotY, num(Array.isArray(raw.rotation) ? raw.rotation[1] : undefined, 0)),
+      rotX: num(raw.rotX, num(raw.rotation?.[0], 0)),
+      rotY: num(raw.rotY, num(raw.rotation?.[1], 0)),
+      rotZ: num(raw.rotZ, num(raw.rotation?.[2], 0)),
       size: size.length === 3 ? size : [...DEFAULT_SIZE[type]],
       options: raw.options && typeof raw.options === 'object' ? { ...raw.options } : defaultOptions(type),
     }
@@ -113,56 +120,58 @@ export function normalizeScene(doc) {
   return out
 }
 
-// --- belt geometry ---------------------------------------------------------
-
-/**
- * Where a belt runs. Three.js rotates about Y so local +X points to (cos θ, -sin θ)
- * in the (x, z) plane; `origin` is the start of the belt, `perp` points across it.
- */
-export function beltFrame(conveyor) {
-  const a = (conveyor.rotY * Math.PI) / 180
-  const dir = [round(Math.cos(a)), round(-Math.sin(a))]
-  const [length, , width] = conveyor.size
-  const center = [conveyor.position[0], conveyor.position[2]]
-  return {
-    center,
-    dir,
-    perp: [-dir[1], dir[0]],
-    length,
-    width,
-    origin: [center[0] - (dir[0] * length) / 2, center[1] - (dir[1] * length) / 2],
-  }
+// Y sets the heading, Z inclines the length, X rolls about the local length.
+export function modelRotation(obj) {
+  return new Euler(MathUtils.degToRad(obj.rotX ?? 0), MathUtils.degToRad(obj.rotY ?? 0),
+    MathUtils.degToRad(obj.rotZ ?? 0), 'YZX')
 }
 
-/** Metres from the start of the belt to the point's projection, clamped onto the belt. */
-export function beltOffset(conveyor, [x, z]) {
-  const f = beltFrame(conveyor)
-  const along = (x - f.center[0]) * f.dir[0] + (z - f.center[1]) * f.dir[1]
-  return Math.min(f.length, Math.max(0, along + f.length / 2))
+// Centreline for the product's centre, in the same orientation as the rendered belt.
+export function beltFrame(conveyor, productHeight = 0) {
+  const rotation = modelRotation(conveyor)
+  const [length, height, width] = conveyor.size
+  const dir = new Vector3(1, 0, 0).applyEuler(rotation)
+  const up = new Vector3(0, 1, 0).applyEuler(rotation)
+  const across = new Vector3(0, 0, 1).applyEuler(rotation)
+  const center = new Vector3(...conveyor.position).addScaledVector(up, (height + productHeight) / 2)
+  return { center, dir, up, across, length, width, origin: center.clone().addScaledVector(dir, -length / 2) }
 }
 
-function onBelt(conveyor, [x, z]) {
-  const f = beltFrame(conveyor)
-  const dx = x - f.center[0]
-  const dz = z - f.center[1]
-  const along = dx * f.dir[0] + dz * f.dir[1]
-  const across = dx * f.perp[0] + dz * f.perp[1]
-  return Math.abs(along) <= f.length / 2 && Math.abs(across) <= f.width / 2
+// Intersect a vertical line through the editor's X/Z point with the tilted surface.
+// A vertical surface has no area to drop onto from above.
+function project(frame, [x, z]) {
+  const { center, up, dir, across } = frame
+  if (Math.abs(up.y) < 1e-8) return null
+  const delta = new Vector3(x - center.x, 0, z - center.z)
+  delta.y = -delta.dot(up) / up.y
+  return { along: delta.dot(dir), across: delta.dot(across), y: center.y + delta.y }
 }
 
-/** The conveyor whose footprint holds the product's floor point, or null. */
+export function beltOffset(conveyor, point, productHeight = 0) {
+  const frame = beltFrame(conveyor, productHeight)
+  const along = project(frame, point)?.along ?? 0
+  return MathUtils.clamp(along + frame.length / 2, 0, frame.length)
+}
+
+function productProjection(belt, product) {
+  const [x, , z] = product.position
+  return project(beltFrame(belt, product.size[1]), [x, z])
+}
+
 export function attachTarget(scene, product) {
-  const at = [product.position[0], product.position[2]]
-  return scene.objects.find((o) => o.type === 'conveyor' && onBelt(o, at))?.id ?? null
+  return scene.objects.find(o => {
+    if (o.type !== 'conveyor') return false
+    const hit = productProjection(o, product)
+    return hit && Math.abs(hit.along) <= o.size[0] / 2 + 1e-8 && Math.abs(hit.across) <= o.size[2] / 2 + 1e-8
+  })?.id ?? null
 }
 
-// A product that rides a belt sits on top of it.
+// Products follow the supporting surface until the user sets an absolute centre Y.
 function seated(scene, product, conveyorId) {
+  if (product.options?.manualY) return product.position
   const belt = scene.objects.find((o) => o.id === conveyorId)
-  const y = belt
-    ? belt.position[1] + belt.size[1] / 2 + product.size[1] / 2
-    : product.size[1] / 2
-  return [product.position[0], y, product.position[2]]
+  const y = (belt && productProjection(belt, product)?.y) ?? product.size[1] / 2
+  return [product.position[0], Number(y.toPrecision(12)), product.position[2]]
 }
 
 function withAttachment(scene, product) {
@@ -200,6 +209,10 @@ export function patchObject(scene, id, patch) {
   if (i < 0) return scene
   const cur = scene.objects[i]
   const next = { ...cur, ...patch, options: { ...cur.options, ...(patch.options ?? {}) } }
+  if (next.type === 'product' && (patch.position || patch.size || patch.options?.manualY === false)) {
+    if (patch.position && patch.position[1] !== cur.position[1]) next.options.manualY = true
+    return replaceAt(scene, i, withAttachment(scene, next))
+  }
   const out = replaceAt(scene, i, next)
   return next.type === 'conveyor' ? reattachProducts(out) : out
 }
@@ -208,22 +221,25 @@ export function moveObject(scene, id, point, grid = GRID) {
   const i = indexOf(scene, id)
   if (i < 0) return scene
   const [x, z] = snapPoint(point, grid)
+  return moveObjectTo(scene, id, [x, scene.objects[i].position[1], z])
+}
+
+/** Exact scene coordinates for gizmo moves, without the floor drag's grid snap. */
+export function moveObjectTo(scene, id, position) {
+  const i = indexOf(scene, id)
+  if (i < 0) return scene
   const cur = scene.objects[i]
-  const moved = { ...cur, position: [x, cur.position[1], z] }
-  if (cur.type === 'product') return replaceAt(scene, i, withAttachment(scene, moved))
-  let out = replaceAt(scene, i, moved)
-  if (cur.type === 'conveyor') {
-    const dx = x - cur.position[0]
-    const dz = z - cur.position[2]
-    out = {
-      ...out,
-      objects: out.objects.map((o) => (o.type === 'product' && o.options.conveyorId === id
-        ? { ...o, position: [o.position[0] + dx, o.position[1], o.position[2] + dz] }
-        : o)),
-    }
-    out = reattachProducts(out)
-  }
-  return out
+  if (cur.type !== 'conveyor') return patchObject(scene, id, { position })
+  const [x, , z] = position
+  const out = replaceAt(scene, i, { ...cur, position })
+  const dx = x - cur.position[0]
+  const dz = z - cur.position[2]
+  return reattachProducts({
+    ...out,
+    objects: out.objects.map(o => o.type === 'product' && o.options.conveyorId === id
+      ? { ...o, position: [o.position[0] + dx, o.position[1], o.position[2] + dz] }
+      : o),
+  })
 }
 
 export function removeObject(scene, id) {

@@ -1,5 +1,9 @@
+import MenuItem from '@mui/material/MenuItem'
+import Select from '@mui/material/Select'
 import { useModelLibrary } from './ModelLibraryProvider'
 import { VARIANTS } from './twinDoc'
+import SignalSettings from './SignalSettings'
+import { signalFor } from './signals'
 import SpeedSection from './SpeedSection'
 import { BoundValue, NumberField, TextField } from './fields'
 import styles from './TwinEditor.module.css'
@@ -70,9 +74,13 @@ export default function TwinInspector({
 }) {
   const { models } = useModelLibrary()
   if (!obj) return <p className={styles.empty}>Select an object in the scene to edit it, or drag a symbol in from the left.</p>
-  const designs = [...VARIANTS, ...models.values()].filter(v => v.type === obj.type)
+  const device = devices.find(d => d.code === obj.device_code)
+  const deviceLabel = device ? `${device.code} · ${device.name}`
+    : obj.device_code ? `${obj.device_code} (not found)` : 'None'
+  const signal = signalFor(obj)
+  const designs = [...VARIANTS, ...models.values()].filter(v => v.type === obj.type && !v.category)
   const missing = obj.options?.variant && !designs.some(v => v.key === obj.options.variant)
-  const [px, , pz] = obj.position
+  const [px, py, pz] = obj.position
   const setSize = (i, v) => onPatch({ size: obj.size.map((s, j) => (j === i ? v : s)) })
   const move = (axis, v) => onPatch({
     position: obj.position.map((p, j) => (j === axis ? v : p)),
@@ -80,8 +88,8 @@ export default function TwinInspector({
   return (
     <div className={styles.inspector}>
       <section className={styles.group}>
-        <h4>{TYPE_TEXT[obj.type]}</h4>
-        {(designs.length > 0 || missing) && (
+        <h4>{signal?.label ?? TYPE_TEXT[obj.type]}</h4>
+        {!signal && (designs.length > 0 || missing) && (
           <label className={styles.field}>
             <span>Design</span>
             <select value={obj.options?.variant ?? ''}
@@ -95,28 +103,49 @@ export default function TwinInspector({
           </label>
         )}
         <TextField label="Name" value={obj.label} onCommit={(v) => onPatch({ label: v.trim() || obj.label })} />
-        <label className={styles.field}>
-          <span>Linked device</span>
-          <select
+        <div className={styles.field}>
+          <span id="twin-device-label">Linked device</span>
+          <Select
+            labelId="twin-device-label"
+            size="small"
+            displayEmpty
             value={obj.device_code ?? ''}
-            onChange={(e) => onPatch({ device_code: e.target.value || undefined })}
+            renderValue={() => deviceLabel}
+            onChange={e => onPatch({ device_code: e.target.value || undefined })}
+            sx={{ fontSize: 12, '& .MuiSelect-select': { py: '5px', pl: '8px' } }}
           >
-            <option value="">None</option>
-            {obj.device_code && !devices.some((d) => d.code === obj.device_code) && (
-              <option value={obj.device_code}>{obj.device_code} (not found)</option>
-            )}
-            {devices.map((d) => <option key={d.code} value={d.code}>{d.code} · {d.name}</option>)}
-          </select>
-        </label>
+            <MenuItem value="">None</MenuItem>
+            {obj.device_code && !device && <MenuItem value={obj.device_code}>{deviceLabel}</MenuItem>}
+            {devices.map(d => <MenuItem key={d.code} value={d.code}>{d.code} · {d.name}</MenuItem>)}
+          </Select>
+        </div>
       </section>
+
+      {signal && <SignalSettings key={obj.id} obj={obj} onPatch={onPatch} onConnect={onConnect} />}
 
       <section className={styles.group}>
         <h4>Placement</h4>
-        <div className={styles.row2}>
+        <div className={styles.row}>
           <NumberField label="X (m)" value={px} step={0.5} onCommit={(v) => move(0, v)} />
+          <NumberField label="Y (m)" value={py} step={0.1} onCommit={(v) => move(1, v)} />
           <NumberField label="Z (m)" value={pz} step={0.5} onCommit={(v) => move(2, v)} />
         </div>
-        <NumberField label="Rotation (°)" value={obj.rotY} step={15} onCommit={(v) => onPatch({ rotY: ((v % 360) + 360) % 360 })} />
+        <p className={styles.note}>Y measures the model’s centre above the floor.</p>
+        {obj.type === 'product' && obj.options?.manualY && (
+          <button type="button" className={styles.smallButton}
+            onClick={() => onPatch({ options: { manualY: false } })}>
+            Reset Y to {obj.options.conveyorId ? 'conveyor' : 'floor'}
+          </button>
+        )}
+        <div className={styles.row}>
+          {['X', 'Y', 'Z'].map(axis => (
+            <NumberField key={axis} label={`Rot ${axis} (°)`} value={obj[`rot${axis}`] ?? 0} step={15}
+              onCommit={v => onPatch({ [`rot${axis}`]: ((v % 360) + 360) % 360 })} />
+          ))}
+        </div>
+        {obj.type === 'product' && obj.options?.conveyorId && (
+          <p className={styles.note}>Rotation is relative to the conveyor.</p>
+        )}
         <div className={styles.row}>
           <NumberField label="Length" value={obj.size[0]} min={0.1} step={0.1} onCommit={(v) => setSize(0, v)} />
           <NumberField label="Height" value={obj.size[1]} min={0.05} step={0.1} onCommit={(v) => setSize(1, v)} />
@@ -134,7 +163,7 @@ export default function TwinInspector({
             <span>Colour</span>
             <input
               type="color"
-              value={obj.color ?? '#808080'}
+              value={obj.color ?? (signal ? '#35485e' : '#808080')}
               onChange={(e) => onPatch({ color: e.target.value })}
             />
           </label>
@@ -162,7 +191,7 @@ export default function TwinInspector({
         />
       )}
 
-      {(obj.type === 'machine' || obj.type === 'camera') && (
+      {!signal && (obj.type === 'machine' || obj.type === 'camera') && (
         <section className={styles.group}>
           <h4>Status</h4>
           <BoundValue binding={obj.options?.statusBinding} empty="Optional: a column that drives the beacon (above 0 = OK, 0 = fault)." />

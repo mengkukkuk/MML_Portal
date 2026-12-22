@@ -109,8 +109,9 @@ def validate(doc: Any) -> None:
             raise Invalid(f"{where}: type must be one of {', '.join(TYPES)}")
         if not _triple(o.get("position")):
             raise Invalid(f"{where}: position must be three finite numbers")
-        if not _num(o.get("rotY", 0)):
-            raise Invalid(f"{where}: rotY must be a finite number")
+        for axis in ("rotX", "rotY", "rotZ"):
+            if not _num(o.get(axis, 0)):
+                raise Invalid(f"{where}: {axis} must be a finite number")
         size = o.get("size")
         if not _triple(size) or any(x <= 0 for x in size):
             raise Invalid(f"{where}: size must be three finite numbers > 0")

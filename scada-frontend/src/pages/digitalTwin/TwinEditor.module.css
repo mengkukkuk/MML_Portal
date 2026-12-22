@@ -1,6 +1,6 @@
 .dialogBody { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2) !important; }
 .field { min-width: 0; display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--fg-muted); }
-.field select, .field input[type='text'], .field input[type='number'] {
+.field textarea, .field select, .field input[type='text'], .field input[type='number'] {
   width: 100%; box-sizing: border-box;
   background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
   border-radius: var(--radius-sm); padding: 5px 8px; font: inherit; min-width: 0;
@@ -31,7 +31,6 @@
 .inspector h4 { margin: 0; font-size: 12px; color: var(--fg-muted); text-transform: uppercase; letter-spacing: 0.04em; }
 .group { display: flex; flex-direction: column; gap: var(--space-2); }
 .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--space-2); }
-.row2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: var(--space-2); }
 .radios { display: flex; flex-direction: column; gap: 4px; color: var(--fg); }
 .radios label { display: flex; align-items: center; gap: 6px; }
 .note { margin: 0; color: var(--fg-dim); font-size: 11px; }
@@ -47,3 +46,17 @@
 .editCanvas { position: relative; width: 100%; height: 100%; min-height: 320px; }
 .dropActive { outline: 2px dashed var(--accent); outline-offset: -4px; }
 .head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-3); }
+
+.gizmoHint {
+  position: absolute; bottom: var(--space-3); left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; gap: 6px; width: max-content; max-width: 95%;
+  pointer-events: none; padding: 6px 10px; border-radius: var(--radius-sm);
+  background: #101929ed; color: #fff; font-size: 12px;
+}
+.gizmoHint strong:nth-child(1) { color: #ff668c; }
+.gizmoHint strong:nth-child(2) { color: #38e99a; }
+.gizmoHint strong:nth-child(3) { color: #70b4ff; margin-right: 4px; }
+
+.rule { display: grid; grid-template-columns: 1fr 1fr 1.6fr auto; align-items: end; gap: 4px; }
+.rule button { padding: 4px 6px; }
+.field textarea { resize: vertical; }

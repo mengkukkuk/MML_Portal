@@ -15,6 +15,7 @@ import TwinBindingDialog from './TwinBindingDialog'
 import TwinInspector from './TwinInspector'
 import useImageFolders from './useImageFolders'
 import TwinPalette, { DRAG_TYPE } from './TwinPalette'
+import SceneGizmo from './SceneGizmo'
 import TwinScene from './TwinScene'
 import {
   TYPES, VARIANTS, addObject, moveObject, newObject, patchObject, removeObject, rotateObject, snapPoint,
@@ -46,7 +47,7 @@ function withBinding(obj, field, binding) {
  * dialog and keeps the draft; leaving with unsaved changes asks first.
  */
 export default function TwinEditor({
-  doc, devices, selectedId, onSelect, speeds, tones, head, conflictOpen, onConflictClose, onExit,
+  doc, devices, selectedId, onSelect, speeds, tones, signals, head, conflictOpen, onConflictClose, onExit,
 }) {
   const { models } = useModelLibrary()
   const chrome = useEditorChrome()
@@ -54,6 +55,8 @@ export default function TwinEditor({
   const stageRef = useRef(null)
   const probeRef = useRef(null)
   const dragRef = useRef(null)
+  const [transforming, setTransforming] = useState(false)
+  const [gizmoVersion, setGizmoVersion] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [dropActive, setDropActive] = useState(false)
   const [binding, setBinding] = useState(null) // { id, field, binding }
@@ -87,6 +90,30 @@ export default function TwinEditor({
     const r = stageRef.current?.querySelector('canvas')?.getBoundingClientRect()
     return r ? probeRef.current?.(r.left + r.width / 2, r.top + r.height / 2) : null
   }
+
+  const finishTransform = useCallback((abort) => {
+    if (abort) {
+      abortGesture()
+      // Clear the handle's pointer capture and its in-progress axis calculation.
+      setGizmoVersion(v => v + 1)
+    } else endGesture()
+    setTransforming(false)
+    dragEndedAt.current = Date.now()
+  }, [abortGesture, endGesture])
+
+  useEffect(() => {
+    if (!transforming) return
+    const cancel = () => finishTransform(true)
+    const key = e => { if (e.key === 'Escape') cancel() }
+    window.addEventListener('keydown', key)
+    window.addEventListener('pointercancel', cancel)
+    window.addEventListener('blur', cancel)
+    return () => {
+      window.removeEventListener('keydown', key)
+      window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('blur', cancel)
+    }
+  }, [transforming, finishTransform])
 
   // --- dragging an object on the floor ---------------------------------------
   const onObjectDown = useCallback((obj, e) => {
@@ -132,7 +159,7 @@ export default function TwinEditor({
   useEffect(() => {
     const onKey = (e) => {
       const el = e.target
-      if (busy || dragging || e.ctrlKey || e.metaKey || e.altKey) return
+      if (busy || dragging || transforming || e.ctrlKey || e.metaKey || e.altKey) return
       if (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) return
       if (!selected) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -147,7 +174,7 @@ export default function TwinEditor({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [busy, dragging, selected, edit, onSelect])
+  }, [busy, dragging, transforming, selected, edit, onSelect])
 
   // --- leaving and saving -----------------------------------------------------
   useEffect(() => {
@@ -203,13 +230,26 @@ export default function TwinEditor({
               scene={scene}
               speeds={speeds}
               tones={tones}
+              signals={signals}
               selectedId={selectedId}
               onSelect={select}
               onObjectDown={onObjectDown}
               animate={false}
-              controlsEnabled={!dragging}
+              controlsEnabled={!dragging && !transforming}
               probeRef={probeRef}
-            />
+            >
+              {selected && !busy && !dragging && (
+                <SceneGizmo key={`${selected.id}-${gizmoVersion}`} scene={scene} obj={selected}
+                  preview={preview} onStart={() => { beginGesture(); setTransforming(true) }}
+                  onFinish={finishTransform} />
+              )}
+            </TwinScene>
+            {selected && (
+              <div className={styles.gizmoHint}>
+                <strong>X</strong> <strong>Y</strong> <strong>Z</strong>
+                {transforming ? 'Esc to cancel' : 'Drag arrows to move · arcs to rotate'}
+              </div>
+            )}
           </div>
         )}
         commandBar={(
@@ -245,7 +285,8 @@ export default function TwinEditor({
         open={!!binding && !!bindingObj}
         binding={binding?.binding ?? null}
         title={binding?.field === 'speed' ? `Speed of ${bindingObj?.label ?? ''}` : `Data column for ${bindingObj?.label ?? ''}`}
-        requireTs={binding?.field === 'speed'}
+        allowText={binding?.field === 'liveBinding' && bindingObj?.options.variant === 'message'}
+        requireTs={binding?.field === 'speed' || (binding?.field === 'liveBinding' && bindingObj?.options.timeoutSeconds > 0)}
         onClose={() => setBinding(null)}
         onSave={saveBinding}
       />

@@ -12,7 +12,7 @@ import config
 from .errors import Conflict, Invalid, WriteFailed
 from .layout_doc import TYPES
 
-MAX_BYTES = 25 * 1024 * 1024
+MAX_BYTES = 80 * 1024 * 1024
 _lock = threading.Lock()
 
 
@@ -29,7 +29,7 @@ def library_root():
 
 def validate_glb(data):
     if len(data) > MAX_BYTES:
-        raise Invalid("GLB files are limited to 25 MiB.")
+        raise Invalid("GLB files are limited to 80 MiB.")
     try:
         magic, version, length, n, kind = struct.unpack_from("<4sIII4s", data)
         if (magic, version, length, kind) != (b"glTF", 2, len(data), b"JSON") or n % 4:

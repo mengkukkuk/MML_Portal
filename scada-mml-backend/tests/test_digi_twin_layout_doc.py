@@ -161,3 +161,9 @@ def test_an_inspection_binding_needs_a_table_and_a_column(field):
 
 def test_inspection_bindings_are_only_for_cameras():
     bad(scene(obj("m-1", "machine", options={"passBinding": BINDING})), "m-1", "passBinding")
+
+
+@pytest.mark.parametrize("axis", ["rotX", "rotY", "rotZ"])
+def test_rotation_axes_are_optional_finite_degrees(axis):
+    layout_doc.validate(scene(obj(rotX=30, rotY=60, rotZ=90)))
+    bad(scene(obj(**{axis: float("nan")})), axis)

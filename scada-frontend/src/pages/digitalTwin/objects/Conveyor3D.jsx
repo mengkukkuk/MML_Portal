@@ -1,8 +1,9 @@
+import { modelRotation } from '../twinDoc'
 import LibraryModel, { isLibraryModel } from './LibraryModel'
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
-import { SelectionEdges, Tag, pointerHandlers, toRad } from './parts'
+import { SelectionEdges, Tag, pointerHandlers } from './parts'
 
 const SLAT_M = 0.6 // one stripe period, in metres of belt
 
@@ -42,7 +43,7 @@ export default function Conveyor3D({ obj, model, speed, selected, animate, onSel
     : state === 'retained' ? `${value} (last known)` : value
 
   return (
-    <group position={obj.position} rotation-y={toRad(obj.rotY)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
+    <group position={obj.position} rotation={modelRotation(obj)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
       {isLibraryModel(obj) ? (
         <LibraryModel obj={obj} model={model} selected={selected} />
       ) : (

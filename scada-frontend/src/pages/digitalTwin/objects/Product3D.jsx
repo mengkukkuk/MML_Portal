@@ -1,11 +1,10 @@
 import LibraryModel, { isLibraryModel } from './LibraryModel'
-import { VARIANTS } from '../twinDoc'
 import { SymbolModel } from './SymbolModel'
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { advance } from '../motion'
-import { beltFrame, beltOffset } from '../twinDoc'
-import { SelectionEdges, pointerHandlers, toRad } from './parts'
+import { VARIANTS, beltFrame, beltOffset, modelRotation } from '../twinDoc'
+import { SelectionEdges, pointerHandlers } from './parts'
 
 /**
  * A product. While it rides a belt it travels along it at the belt's resolved speed
@@ -18,41 +17,42 @@ export default function Product3D({ obj, model, belt, speed, selected, animate, 
   const s = useRef(0)
   const [x, , z] = obj.position
 
-  // Re-seat on the belt whenever the stored position or the belt itself changes.
-  const beltSig = belt ? `${belt.id}|${belt.position}|${belt.rotY}|${belt.size}` : ''
+  const [w, h, d] = obj.size
+  const frame = useMemo(() => belt ? beltFrame(belt, h) : null, [belt, h])
   useEffect(() => {
-    s.current = belt ? beltOffset(belt, [x, z]) : 0
-  }, [belt, beltSig, x, z])
+    s.current = belt ? beltOffset(belt, [x, z], h) : 0
+  }, [belt, h, x, z])
 
   useFrame((_, dt) => {
     const g = group.current
     if (!g || !belt || !animate) return
     s.current = advance(s.current, speed?.mps ?? 0, Math.min(dt, 0.1), belt.size[0])
-    const f = beltFrame(belt)
-    g.position.set(f.origin[0] + f.dir[0] * s.current, obj.position[1], f.origin[1] + f.dir[1] * s.current)
+    g.position.copy(frame.origin).addScaledVector(frame.dir, s.current)
+    if (obj.options?.manualY) g.position.y = obj.position[1]
   })
 
-  const [w, h, d] = obj.size
   return (
     <group
       ref={group}
       position={obj.position}
-      rotation-y={toRad(belt ? belt.rotY : obj.rotY)}
+      rotation={modelRotation(belt ?? {})}
       {...pointerHandlers({ obj, onSelect, onObjectDown })}
     >
-      {isLibraryModel(obj) ? (
-        <LibraryModel obj={obj} model={model} selected={selected} />
-      ) : VARIANTS.some(v => v.type === obj.type && v.key === obj.options?.variant) ? (
-        <SymbolModel obj={obj} selected={selected} />
-      ) : (
-        <>
-          <mesh>
-            <boxGeometry args={[w, h, d]} />
-            <meshStandardMaterial color={obj.color ?? '#2e9d5b'} />
-            <SelectionEdges selected={selected} />
-          </mesh>
-        </>
-      )}
+      <group rotation={modelRotation(obj)}>
+        {isLibraryModel(obj) ? (
+          <LibraryModel obj={obj} model={model} selected={selected} />
+        ) : VARIANTS.some(v => v.type === obj.type && v.key === obj.options?.variant) ? (
+          <SymbolModel obj={obj} selected={selected} />
+        ) : (
+          <>
+            <mesh>
+              <boxGeometry args={[w, h, d]} />
+              <meshStandardMaterial color={obj.color ?? '#2e9d5b'} />
+              <SelectionEdges selected={selected} />
+            </mesh>
+          </>
+        )}
+      </group>
     </group>
   )
 }

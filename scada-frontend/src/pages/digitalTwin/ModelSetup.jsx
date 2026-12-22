@@ -52,8 +52,8 @@ function ModelDialog({ start, close, notify }) {
     setError('')
     setSize(['', '', ''])
     if (!next) return
-    if (!/\.glb$/i.test(next.name) || next.size > 25 * 1024 * 1024) {
-      setError('Choose a GLB file up to 25 MiB.')
+    if (!/\.glb$/i.test(next.name) || next.size > 80 * 1024 * 1024) {
+      setError('Choose a GLB file up to 80 MiB.')
       return
     }
     setBusy('Reading model…')
@@ -122,7 +122,7 @@ function ModelDialog({ start, close, notify }) {
                 </label>
                 <Button disabled={!!busy} onClick={() => { setCreating(true); setError('') }}>New category</Button>
               </div>
-              <label className={styles.field}>GLB file (up to 25 MiB)
+              <label className={styles.field}>GLB file (up to 80 MiB)
                 <input type="file" accept=".glb" disabled={!!busy} onChange={chooseFile} />
               </label>
               {file && <>

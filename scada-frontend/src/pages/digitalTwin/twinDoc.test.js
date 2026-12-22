@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  GRID, MAX_OBJECTS, VARIANTS, addObject, attachTarget, beltFrame, beltOffset, emptyScene, moveObject,
+  GRID, MAX_OBJECTS, VARIANTS, addObject, attachTarget, beltFrame, beltOffset, emptyScene, modelRotation, moveObject,
   newObject, normalizeScene, patchObject, removeObject, rotateObject, snapPoint,
 } from './twinDoc.js'
 
@@ -63,7 +63,7 @@ test('beltFrame follows rotY and attachTarget respects the rotated footprint', (
   assert.equal(attachTarget(scene, { ...product, position: [2.5, 0, 1.2] }), null) // beside it
   scene = rotateObject(scene, 'conv-1', 90)
   const f = beltFrame(scene.objects[0])
-  assert.ok(Math.abs(f.dir[0]) < 1e-9 && Math.abs(Math.abs(f.dir[1]) - 1) < 1e-9)
+  assert.ok(Math.abs(f.dir.x) < 1e-9 && Math.abs(Math.abs(f.dir.z) - 1) < 1e-9)
   assert.equal(attachTarget(scene, product), null) // belt now runs along Z
   assert.equal(attachTarget(scene, { ...product, position: [0, 0, 2.5] }), 'conv-1')
 })
@@ -154,4 +154,99 @@ test('symbol designs survive saving, including belt attachment and speed', () =>
       assert.equal(restored.options.speed.mode, 'inherit')
     }
   }
+})
+
+test('manual centre Y survives horizontal movement, resize, rotation and save for every type', () => {
+  for (const type of ['conveyor', 'machine', 'camera', 'product']) {
+    let scene = emptyScene()
+    const obj = newObject(type, [0, 0], scene)
+    scene = addObject(scene, obj)
+    scene = patchObject(scene, obj.id, { position: [0, 1.25, 0] })
+    scene = moveObject(scene, obj.id, [2, 3])
+    scene = patchObject(scene, obj.id, { size: [2, 1, 2] })
+    scene = rotateObject(scene, obj.id)
+    const saved = normalizeScene(JSON.parse(JSON.stringify(scene)))
+    assert.deepEqual(saved.objects[0].position, [2, 1.25, 3], type)
+  }
+})
+
+test('product Y can be set manually and returned to automatic belt placement', () => {
+  let scene = belt(emptyScene())
+  const item = newObject('bottle', [0, 0], scene)
+  scene = addObject(scene, item)
+  scene = patchObject(scene, item.id, { position: [0, 1.5, 0] })
+  scene = normalizeScene(JSON.parse(JSON.stringify(scene)))
+  scene = patchObject(scene, 'conv-1', { position: [0, 0.8, 0] })
+  assert.equal(scene.objects[1].position[1], 1.5)
+  scene = patchObject(scene, item.id, { options: { manualY: false } })
+  assert.equal(scene.objects[1].position[1], 1.2)
+  scene = patchObject(scene, item.id, { position: [0, 1.2, 5] })
+  assert.equal(scene.objects[1].options.conveyorId, undefined)
+  assert.equal(scene.objects[1].position[1], 0.2)
+})
+
+test('all built-in and GLB behaviours persist three rotations and the shortcut only changes Y', () => {
+  for (const type of ['conveyor', 'machine', 'camera', 'product']) {
+    const models = new Map([['glb:test', { type, key: 'glb:test', label: 'Test', size: [1, 1, 1] }]])
+    for (const key of [type, 'glb:test']) {
+      const obj = newObject(key, [0, 0], emptyScene(), models)
+      let scene = addObject(emptyScene(), obj)
+      scene = patchObject(scene, obj.id, { rotX: 30, rotY: 300, rotZ: 45 })
+      scene = rotateObject(scene, obj.id)
+      const saved = normalizeScene(JSON.parse(JSON.stringify(scene))).objects[0]
+      assert.deepEqual([saved.rotX, saved.rotY, saved.rotZ], [30, 30, 45])
+      assert.deepEqual(modelRotation(saved).toArray(), [Math.PI / 6, Math.PI / 6, Math.PI / 4, 'YZX'])
+      assert.equal(saved.options.variant, obj.options.variant)
+    }
+  }
+})
+
+test('older scenes keep their heading and default to zero tilt', () => {
+  const [obj] = normalizeScene({ objects: [{ type: 'machine', rotY: 40 }] }).objects
+  assert.deepEqual([obj.rotX, obj.rotY, obj.rotZ], [0, 40, 0])
+})
+
+test('tilted conveyor seating and travel use the same 3D centreline', () => {
+  let scene = patchObject(belt(emptyScene()), 'conv-1', { rotX: 15, rotY: 70, rotZ: 30 })
+  const conveyor = scene.objects[0]
+  const frame = beltFrame(conveyor, 0.3)
+  const point = frame.origin.clone().addScaledVector(frame.dir, 4)
+  const at = [point.x, point.z]
+  scene = addObject(scene, newObject('product', at, scene))
+  const product = scene.objects[1]
+  assert.equal(product.options.conveyorId, 'conv-1')
+  assert.ok(Math.abs(product.position[1] - point.y) < 1e-9)
+  assert.ok(Math.abs(beltOffset(conveyor, at, 0.3) - 4) < 1e-9)
+  assert.ok(Math.abs(frame.dir.y - 0.5) < 1e-9)
+  assert.equal(attachTarget(patchObject(scene, 'conv-1', { rotZ: 90 }), product), null)
+})
+
+test('gizmo arrows and arcs update one axis at a time from the original gesture', async () => {
+  const { Matrix4 } = await import('three')
+  const { applyHandle } = await import('./editing.js')
+  const obj = { ...newObject('camera', [1, 2], emptyScene()), rotX: 10, rotY: 20, rotZ: 30 }
+  const scene = addObject(emptyScene(), obj)
+  for (const [axis, letter] of ['X', 'Y', 'Z'].entries()) {
+    const offset = [0, 0, 0]
+    offset[axis] = 0.125
+    const translate = new Matrix4().makeTranslation(...offset)
+    const moved = applyHandle(scene, obj, { component: 'Arrow', axis }, translate).objects[0]
+    assert.deepEqual(moved.position, obj.position.map((v, i) => v + offset[i]))
+    const rotation = new Matrix4()[`makeRotation${letter}`](-Math.PI / 4)
+    const rotated = applyHandle(scene, obj, { component: 'Rotator', axis }, rotation).objects[0]
+    const field = 'rot' + letter
+    assert.deepEqual(rotated, { ...obj, [field]: (obj[field] + 315) % 360 })
+  }
+})
+
+test('gizmo moves carry attached products and allow manual elevation', async () => {
+  const { Matrix4 } = await import('three')
+  const { applyHandle } = await import('./editing.js')
+  const scene = belt(emptyScene())
+  const base = addObject(scene, newObject('bottle', [0, 0], scene))
+  const moved = applyHandle(base, base.objects[0], { component: 'Arrow', axis: 0 }, new Matrix4().makeTranslation(4.25, 0, 0))
+  assert.equal(moved.objects[1].position[0], 4.25)
+  const elevated = applyHandle(moved, moved.objects[1], { component: 'Arrow', axis: 1 }, new Matrix4().makeTranslation(0, 1, 0))
+  assert.equal(elevated.objects[1].options.manualY, true)
+  assert.equal(elevated.objects[1].position[1], 1.6)
 })

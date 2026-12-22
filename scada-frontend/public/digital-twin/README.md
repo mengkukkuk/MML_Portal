@@ -11,7 +11,7 @@ put credentials, private documents or source projects in this directory.
 An administrator can open Digital Twin > Config & setup > 3D model library.
 Choose New category to create a named group and select one of the four
 behaviours. Choose Upload GLB to use an existing group. Select a self-contained
-GLB up to 25 MiB, review its name and dimensions in metres, and upload it.
+GLB up to 80 MiB, review its name and dimensions in metres, and upload it.
 Return to 3D line > Edit scene to place the model. All lines share the library.
 
 The API service needs modify access to this directory, including models.json
