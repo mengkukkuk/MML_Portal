@@ -42,6 +42,7 @@ export default function useTwinReadings({ scene, intervalMs = 2000, enabled = tr
         const row = res.status === 'fulfilled' ? fromPrimarySource(res.value.readings, res.value.sources) : null
         const ts = row?.ts ? Date.parse(row.ts) : null
         out.set(bindingKey(bindings[i]), {
+          raw: row?.value,
           value: toNumber(row?.value),
           ts: Number.isFinite(ts) ? ts : null,
         })

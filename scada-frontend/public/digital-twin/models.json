@@ -17,34 +17,48 @@
       ]
     },
     {
-      "name": "other",
+      "name": "Machine",
       "type": "machine",
       "models": [
         {
-          "id": "hello-3d",
-          "name": "hello 3d",
-          "file": "other/hello3d.glb",
+          "id": "685a0cba1a36473db2cfb2791ba43344",
+          "name": "Pack",
           "size": [
-            1.2,
-            0.15,
-            0.8
-          ]
-        }
-      ]
-    },
-    {
-      "name": "test product",
-      "type": "product",
-      "models": [
-        {
-          "id": "0cecc68fcba043aa846dafede22c1321",
-          "name": "hello3d",
-          "size": [
-            0.54014,
-            1.0,
-            0.60133
+            1.6495,
+            2.2981,
+            2.0778
           ],
-          "file": "uploads/0cecc68fcba043aa846dafede22c1321.glb"
+          "file": "uploads/685a0cba1a36473db2cfb2791ba43344.glb"
+        },
+        {
+          "id": "3dd992a72aeb4b94a0281794254a0264",
+          "name": "Control",
+          "size": [
+            3.367,
+            1.2301,
+            0.82919
+          ],
+          "file": "uploads/3dd992a72aeb4b94a0281794254a0264.glb"
+        },
+        {
+          "id": "7d218782314245369c8d34b0a6468a92",
+          "name": "Counter",
+          "size": [
+            0.2841,
+            1.409,
+            0.74379
+          ],
+          "file": "uploads/7d218782314245369c8d34b0a6468a92.glb"
+        },
+        {
+          "id": "11c1dca324cf47b1b95a05e4fc1b389d",
+          "name": "Fill",
+          "size": [
+            1.1624,
+            3.0522,
+            1.552
+          ],
+          "file": "uploads/11c1dca324cf47b1b95a05e4fc1b389d.glb"
         }
       ]
     }

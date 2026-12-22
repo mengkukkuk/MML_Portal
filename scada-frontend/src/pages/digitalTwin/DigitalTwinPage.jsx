@@ -174,6 +174,7 @@ export default function DigitalTwinPage() {
         onSelect={setSelectedId}
         speeds={live.speeds}
         tones={live.tones}
+        signals={live.signals}
         conflictOpen={conflictOpen}
         onConflictClose={() => setConflictOpen(false)}
         onExit={() => { setEditing(false); setSelectedId(null) }}

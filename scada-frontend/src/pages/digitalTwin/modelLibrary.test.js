@@ -15,7 +15,7 @@ test('custom categories and existing categories preserve all built-ins', () => {
     { name: 'Warehouse', type: 'machine', models: [{ ...entry, id: 'second' }] },
   ] })
   assert.deepEqual(warnings, [])
-  assert.equal(categories.length, 5)
+  assert.equal(categories.length, 7)
   const keys = categories.flatMap(c => c.tiles.map(t => t.key))
   for (const key of [...TYPES, ...VARIANTS.map(v => v.key), ...models.keys()]) assert.ok(keys.includes(key))
   assert.equal(categories.find(c => c.title === 'Machine').tiles.at(-1).key, 'glb:robot')
@@ -40,7 +40,7 @@ test('invalid paths, types, duplicate IDs and sizes leave valid designs usable',
   ] })
   assert.equal(warnings.length, bad.length + 3)
   assert.equal(models.get('glb:robot').file, entry.file)
-  assert.equal(modelLibrary(null).categories.length, 4)
+  assert.equal(modelLibrary(null).categories.length, 6)
 })
 
 test('every behaviour saves the stable ID and dimensions while keeping its native options', () => {

@@ -167,3 +167,24 @@ def test_inspection_bindings_are_only_for_cameras():
 def test_rotation_axes_are_optional_finite_degrees(axis):
     layout_doc.validate(scene(obj(rotX=30, rotY=60, rotZ=90)))
     bad(scene(obj(**{axis: float("nan")})), axis)
+
+
+@pytest.mark.parametrize("options", [
+    {"variant": "tower", "rules": [{"min": 4, "max": 3, "state": "Green"}]},
+    {"variant": "gate", "fallback": "Flash red"},
+    {"variant": "counter", "decimals": 7},
+    {"variant": "message", "motion": "spin"},
+    {"variant": "alarm", "timeoutSeconds": -1},
+    {"variant": "warning", "liveBinding": {}},
+])
+def test_bad_signal_settings_are_rejected(options):
+    bad(scene(obj(type="machine", options=options)), "conv-1")
+
+
+def test_signal_settings_with_bindings_are_valid():
+    layout_doc.validate(scene(
+        obj("tower", "machine", options={"variant": "tower", "liveBinding": BINDING,
+            "rules": [{"min": 2, "max": 4, "state": "Flash amber"}], "fallback": "Red"}),
+        obj("text", "machine", options={"variant": "message", "orientation": "viewer",
+            "liveBinding": BINDING, "motion": "alternate", "messages": "Line A\n{value}", "rate": "fast"}),
+    ))

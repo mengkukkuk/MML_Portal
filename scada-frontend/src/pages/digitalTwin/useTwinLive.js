@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { resolveSignal, signalFor } from './signals'
 import { beaconTone } from './status'
 import { resolveSpeed } from './speed'
 import useTwinReadings from './useTwinReadings'
@@ -26,6 +27,13 @@ export default function useTwinLive({ scene, devices = [], intervalMs = 2000, en
     }
     return out
   }, [scene, readings, now, staleMs])
+  const signals = useMemo(() => {
+    const out = new Map()
+    for (const o of scene?.objects ?? []) {
+      if (signalFor(o)) out.set(o.id, resolveSignal(o.options, readings, now))
+    }
+    return out
+  }, [scene, readings, now])
   const tones = useMemo(() => {
     const out = new Map()
     for (const o of scene?.objects ?? []) {
@@ -34,5 +42,5 @@ export default function useTwinLive({ scene, devices = [], intervalMs = 2000, en
     return out
   }, [scene, byCode, readings, now, staleMs])
 
-  return { speeds, tones, readings, byCode, error, now, staleMs }
+  return { speeds, tones, signals, readings, byCode, error, now, staleMs }
 }

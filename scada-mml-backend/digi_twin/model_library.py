@@ -13,6 +13,7 @@ from .errors import Conflict, Invalid, WriteFailed
 from .layout_doc import TYPES
 
 MAX_BYTES = 80 * 1024 * 1024
+BUILTIN_GROUPS = {**{kind: kind for kind in TYPES}, "utilities": "machine", "display": "machine"}
 _lock = threading.Lock()
 
 
@@ -96,12 +97,12 @@ def update(category, kind, *, name=None, size=None, data=None):
             groups = catalog["categories"]
             key = category.casefold()
             group = next((g for g in groups if g["name"].strip().casefold() == key), None)
-            if data is None and (group or key in TYPES):
+            if data is None and (group or key in BUILTIN_GROUPS):
                 raise Conflict("That category already exists.")
-            if (group and group["type"] != kind) or (key in TYPES and key != kind):
+            if (group and group["type"] != kind) or (key in BUILTIN_GROUPS and BUILTIN_GROUPS[key] != kind):
                 raise Conflict("Category behaviour does not match. Refresh and try again.")
             if not group:
-                if data is not None and key not in TYPES:
+                if data is not None and key not in BUILTIN_GROUPS:
                     raise Invalid("Create the category before uploading.")
                 group = {"name": category, "type": kind, "models": []}
                 groups.append(group)

@@ -15,7 +15,7 @@ const DEFAULT_MAX_MPS = 10
 /** Stable identity of a binding: what is read, not how it is presented. */
 export function bindingKey(b) {
   return JSON.stringify([
-    b.datasource_id ?? null, b.table, b.value_col, b.filter_col || null,
+    b.datasource_id ?? null, b.table, b.value_col, b.ts_col || null, b.filter_col || null,
     b.filter_val == null ? null : String(b.filter_val),
   ])
 }
@@ -27,6 +27,7 @@ export function collectBindings(scene) {
   for (const o of scene?.objects ?? []) {
     const opts = o.options ?? {}
     if (opts.speed?.mode === 'binding') take(opts.speed.binding)
+    take(opts.liveBinding)
     take(opts.runBinding)
     take(opts.statusBinding)
     take(opts.showValue?.binding)

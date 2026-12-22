@@ -14,8 +14,11 @@ const safeFile = file => text(file) && /[.]glb$/i.test(file) &&
 // Only the stable key goes into a layout. Always resolve the file from the local library.
 export function modelLibrary(manifest) {
   const categories = builtins.map(([type, title, color, label]) => ({
-    type, title, color, tiles: [{ key: type, label }, ...VARIANTS.filter(v => v.type === type)],
+    type, title, color, tiles: [{ key: type, label }, ...VARIANTS.filter(v => v.type === type && !v.category)],
   }))
+  for (const [title, color] of [['Utilities', '#c47a13'], ['Display', '#07877b']]) {
+    categories.push({ title, color, type: 'machine', tiles: VARIANTS.filter(v => v.category === title) })
+  }
   const models = new Map()
   const warnings = []
   if (!Array.isArray(manifest?.categories)) warnings.push('Expected a categories array in models.json.')

@@ -14,6 +14,7 @@ import {
 import styles from './TwinEditor.module.css'
 
 const VALUE_KINDS = ['value_columns', 'bool_columns']
+const TEXT_KINDS = [...VALUE_KINDS, 'text_columns']
 
 /**
  * TwinBindingDialog - points one thing in the scene (a belt's speed, a run flag, a
@@ -25,7 +26,7 @@ const VALUE_KINDS = ['value_columns', 'bool_columns']
  * reading's timestamp to tell a live speed from a stale one.
  */
 export default function TwinBindingDialog({
-  open, binding, title, requireTs = false, onClose, onSave,
+  open, binding, title, requireTs = false, allowText = false, onClose, onSave,
 }) {
   const [form, setForm] = useState(() => formFromBinding(binding))
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
@@ -36,12 +37,13 @@ export default function TwinBindingDialog({
   } = useBindingCatalogue({ open, form })
   const cols = columnsQuery.data
   const tables = tablesQuery.data || []
-  const groups = useMemo(() => groupColumns(cols, VALUE_KINDS), [cols])
+  const kinds = allowText ? TEXT_KINDS : VALUE_KINDS
+  const groups = useMemo(() => groupColumns(cols, kinds), [cols, kinds])
 
   // A table switch must not leave the previous table's columns selected.
   useEffect(() => {
     if (!cols) return
-    const pickable = pickableColumns(cols, VALUE_KINDS)
+    const pickable = pickableColumns(cols, kinds)
     setForm((f) => {
       const next = { ...f }
       if (f.valueCol && !pickable.includes(f.valueCol)) next.valueCol = ''
@@ -51,7 +53,7 @@ export default function TwinBindingDialog({
       if (f.filterCol && !cols.filter_columns.includes(f.filterCol)) { next.filterCol = ''; next.filterVal = '' }
       return next
     })
-  }, [cols, requireTs])
+  }, [cols, requireTs, kinds])
 
   const problem = bindingProblem(form, { requireTs })
   const valid = !!form.table && !problem

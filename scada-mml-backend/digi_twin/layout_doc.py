@@ -85,6 +85,47 @@ def _check_camera_options(where: str, options: dict, obj_type: str) -> None:
             _check_binding(where, field, options[field])
 
 
+_LIGHTS = ("Green", "Amber", "Red", "Flash green", "Flash amber", "Flash red")
+_UTILITY_STATES = {
+    "tower": ("Off", *_LIGHTS), "alarm": ("Off", *_LIGHTS),
+    "warning": ("Hidden", *_LIGHTS), "gate": ("Closed", "Open", "Half open"),
+}
+
+
+def _check_signal(where: str, opts: dict) -> None:
+    key = opts.get("variant")
+    if not isinstance(key, str) or (key not in _UTILITY_STATES and key not in ("message", "counter")):
+        return
+    if "liveBinding" in opts:
+        _check_binding(where, "liveBinding", opts["liveBinding"])
+    timeout = opts.get("timeoutSeconds", 0)
+    if not _num(timeout) or timeout < 0:
+        raise Invalid(f"{where}: timeoutSeconds must be a non-negative number")
+    if key in _UTILITY_STATES:
+        states = _UTILITY_STATES[key]
+        if opts.get("fallback", "Gray") not in ("Gray", *states):
+            raise Invalid(f"{where}: unknown fallback state")
+        rules = opts.get("rules", [])
+        if not isinstance(rules, list) or len(rules) > 64:
+            raise Invalid(f"{where}: expected up to 64 rules")
+        for rule in rules:
+            if (not isinstance(rule, dict) or rule.get("state") not in states
+                    or not _num(rule.get("min")) or not _num(rule.get("max")) or rule["min"] > rule["max"]):
+                raise Invalid(f"{where}: invalid status mapping rule")
+        return
+    if opts.get("orientation", "fixed") not in ("fixed", "viewer"):
+        raise Invalid(f"{where}: invalid display orientation")
+    for field in ("ink", "messages", "unit"):
+        if field in opts and not isinstance(opts[field], str):
+            raise Invalid(f"{where}: {field} must be text")
+    decimals = opts.get("decimals", 0)
+    if type(decimals) is not int or not 0 <= decimals <= 6:
+        raise Invalid(f"{where}: decimals must be an integer from 0 to 6")
+    if (opts.get("motion", "static") not in ("static", "left", "right", "blink", "alternate")
+            or opts.get("rate", "medium") not in ("slow", "medium", "fast")):
+        raise Invalid(f"{where}: invalid motion or rate")
+
+
 def validate(doc: Any) -> None:
     """Raise ``Invalid`` naming the offending object, or return None."""
     if not isinstance(doc, dict) or doc.get("version") != VERSION:
@@ -121,3 +162,5 @@ def validate(doc: Any) -> None:
         if "speed" in options:
             _check_speed(where, options["speed"], o["type"])
         _check_camera_options(where, options, o["type"])
+        if o["type"] == "machine":
+            _check_signal(where, options)
