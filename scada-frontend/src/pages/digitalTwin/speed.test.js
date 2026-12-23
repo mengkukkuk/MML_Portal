@@ -139,3 +139,34 @@ test('collectBindings includes a camera\'s pass, fail and cycle columns', () => 
   const scene = sceneOf({ id: 'c', type: 'camera', options: { passBinding: p, failBinding: f, cycleBinding: c } })
   assert.deepEqual(collectBindings(scene).map(bindingKey).sort(), [p, f, c].map(bindingKey).sort())
 })
+
+const piece = (id, x, speed, variant, links) => ({
+  id, type: 'conveyor', position: [x, 0.2, 0], size: [2, 0.4, 1], rotX: 0, rotY: 0, rotZ: 0,
+  options: { speed, ...(variant && { variant }), ...(links && { links }) },
+})
+const to = (id) => ({ out: { id, port: 'in' } })
+
+test('a joined run moves at its first belt\'s speed and stops with its run flag', () => {
+  const flag = B('CV-01.run')
+  const a = piece('a', 0, { mode: 'fixed', value: 0.8 }, null, to('b'))
+  const b = piece('b', 2, { mode: 'fixed', value: 3 })
+  assert.deepEqual(run(b, sceneOf(a, b)), { mps: 0.8, state: 'fixed' })
+  const stopped = { ...a, options: { ...a.options, runBinding: flag } }
+  assert.equal(run(b, sceneOf(stopped, b), [reading(flag, 0)]).state, 'stopped')
+})
+
+test('a junction keeps its own speed and the belts after it follow that', () => {
+  const a = piece('a', -2, { mode: 'fixed', value: 1 }, null, { out: { id: 'j', port: 'west' } })
+  const j = piece('j', 0, { mode: 'fixed', value: 2 }, 'cross', { east: { id: 'b', port: 'in' } })
+  const b = piece('b', 2, { mode: 'fixed', value: 3 })
+  const scene = sceneOf(a, j, b)
+  assert.equal(run(j, scene).mps, 2)
+  assert.equal(run(b, scene).mps, 2)
+})
+
+test('a product on a follower belt moves at the run speed', () => {
+  const a = piece('a', 0, { mode: 'fixed', value: 0.8 }, null, to('b'))
+  const b = piece('b', 2, { mode: 'fixed', value: 3 })
+  const product = { id: 'p', type: 'product', options: { conveyorId: 'b', speed: { mode: 'inherit', value: 0 } } }
+  assert.equal(run(product, sceneOf(a, b, product)).mps, 0.8)
+})

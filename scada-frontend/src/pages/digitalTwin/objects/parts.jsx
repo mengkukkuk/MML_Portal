@@ -23,32 +23,36 @@ export function SelectionEdges({ selected }) {
   return selected ? <Edges color={SELECT_COLOR} threshold={15} scale={1.03} /> : null
 }
 
-const TAG_W = 512
-
 /** Draw a tag (name, and an optional pill under it) to a canvas. */
-function drawTag(label, detail, warn) {
-  const h = detail ? 112 : 56
+function drawTag(label, detail, warn, titleSize) {
+  const scale = Math.min(3, Math.max(0.5, titleSize / 100))
+  const titleHeight = Math.ceil(56 * scale)
   const c = document.createElement('canvas')
-  c.width = TAG_W
-  c.height = h
   const g = c.getContext('2d')
+  const titleFont = `600 ${30 * scale}px system-ui, sans-serif`
+  const detailFont = '700 26px system-ui, sans-serif'
+  g.font = titleFont
+  const titleWidth = g.measureText(label).width + 16 * scale
+  g.font = detailFont
+  const pillWidth = detail ? Math.min(2048, g.measureText(detail).width + 28) : 0
+  c.width = Math.min(2048, Math.ceil(Math.max(titleWidth, pillWidth)))
+  c.height = titleHeight + (detail ? 56 : 0)
   g.textAlign = 'center'
   g.textBaseline = 'middle'
-  g.font = '600 30px system-ui, sans-serif'
-  g.lineWidth = 6
+  g.font = titleFont
+  g.lineWidth = 6 * scale
   g.strokeStyle = 'rgba(0,0,0,0.85)'
-  g.strokeText(label, TAG_W / 2, 28)
+  g.strokeText(label, c.width / 2, titleHeight / 2, c.width - 12 * scale)
   g.fillStyle = '#e6edf7'
-  g.fillText(label, TAG_W / 2, 28)
+  g.fillText(label, c.width / 2, titleHeight / 2, c.width - 12 * scale)
   if (detail) {
-    g.font = '700 26px system-ui, sans-serif'
-    const w = g.measureText(detail).width + 28
+    g.font = detailFont
     g.fillStyle = warn ? '#f59e0b' : 'rgba(40,110,190,0.85)'
     g.beginPath()
-    g.roundRect((TAG_W - w) / 2, 62, w, 40, 20)
+    g.roundRect((c.width - pillWidth) / 2, titleHeight + 6, pillWidth, 40, 20)
     g.fill()
     g.fillStyle = warn ? '#1b1200' : '#dff0ff'
-    g.fillText(detail, TAG_W / 2, 83)
+    g.fillText(detail, c.width / 2, titleHeight + 27, pillWidth - 28)
   }
   return c
 }
@@ -58,17 +62,19 @@ function drawTag(label, detail, warn) {
  * belt's speed, or an amber "NO DATA"). A screen-size sprite drawn on a canvas -
  * no DOM overlay and no font download, so it works on a plant PC with no internet.
  */
-export function Tag({ position, label, detail, warn }) {
+export function Tag({ position, label, detail, warn, titleSize = 100 }) {
   const texture = useMemo(() => {
-    const t = new CanvasTexture(drawTag(label, detail, warn))
+    const t = new CanvasTexture(drawTag(label, detail, warn, titleSize))
     t.colorSpace = SRGBColorSpace
     return t
-  }, [label, detail, warn])
+  }, [label, detail, warn, titleSize])
   useEffect(() => () => texture.dispose(), [texture])
-  const hPx = texture.image.height
-  const sy = 0.021 * (hPx / 56)
+  const { width, height } = texture.image
+  const unit = 0.021 / 56
+  // Keep the badge anchored while the title grows upward.
+  const anchor = detail ? 56 / height : 0.5
   return (
-    <sprite position={position} scale={[sy * (TAG_W / hPx), sy, 1]} renderOrder={10}>
+    <sprite position={position} center={[0.5, anchor]} scale={[unit * width, unit * height, 1]} renderOrder={10}>
       <spriteMaterial map={texture} sizeAttenuation={false} depthTest={false} transparent />
     </sprite>
   )

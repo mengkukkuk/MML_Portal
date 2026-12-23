@@ -6,6 +6,9 @@
  */
 import { signalFor } from './signals.js'
 import { beltOffset } from './twinDoc.js'
+import { verdict } from './verdict.js'
+import { isJoined, network } from './beltLinks.js'
+import { shapeOf } from './beltPath.js'
 
 export const RULES = ['count', 'row', 'trigger']
 export const ROW_LIMIT = 50
@@ -187,10 +190,8 @@ export function tagLines(tags, compact, numberedResult) {
 export function resultStripe(value, numbered = false) {
   if (value == null || value === '') return null
   if (numbered) return { kind: 'other', text: tagText(value) }
-  const word = String(value).trim().toLowerCase()
-  if (['true', '1', 'ok', 'pass'].includes(word)) return { kind: 'pass', text: 'PASS' }
-  if (['false', '0', 'ng', 'fail'].includes(word)) return { kind: 'fail', text: 'FAIL' }
-  return { kind: 'other', text: tagText(value) }
+  const kind = verdict(value)
+  return kind ? { kind, text: kind.toUpperCase() } : { kind: 'other', text: tagText(value) }
 }
 
 /** The pill under a workflow machine's name. `rows` is undefined while first loading. */
@@ -203,5 +204,7 @@ export function machineNote({ failed, rows, lastReleaseAt, mountedAt, now, stale
 /** True when a product put down at `point` would run off the belt almost at once. */
 export function nearBeltEnd(scene, conveyorId, point, len, height = 0.3) {
   const belt = scene.objects.find((o) => o.id === conveyorId && o.type === 'conveyor')
-  return !!belt && belt.size[0] - beltOffset(belt, point, height) <= len
+  // A joined end carries the product on to the next belt.
+  if (!belt || isJoined(network(scene), belt.id, 'out')) return false
+  return shapeOf(belt) === 'straight' && belt.size[0] - beltOffset(belt, point, height) <= len
 }

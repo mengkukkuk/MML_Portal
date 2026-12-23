@@ -54,17 +54,40 @@ a.button:hover { background: var(--bg-elev); }
   overflow: hidden;
   background: var(--bg-app);
 }
-.backgroundToggle {
-  position: absolute; top: var(--space-3); left: var(--space-3);
-  display: flex; align-items: center; gap: var(--space-2);
-  padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
-  background: var(--bg-elev); color: var(--fg); font-size: 12px; cursor: pointer;
+.stage, .viewControls, .compass { --compass-size: 92px; }
+.compass {
+  --dial: rgba(13, 23, 39, 0.94);
+  --rim: #627991;
+  --north: #ff7777;
+  color: #edf5fc;
+  position: absolute; top: var(--space-3); right: var(--space-3);
+  width: var(--compass-size); height: var(--compass-size);
+  pointer-events: none; user-select: none;
+  text-anchor: middle; dominant-baseline: central; font-variant-numeric: tabular-nums;
+  filter: drop-shadow(0 2px 4px rgb(0 0 0 / 12%));
 }
-.backgroundToggle input { margin: 0; accent-color: var(--accent); cursor: pointer; }
+.compass[data-white='true'] {
+  --dial: rgba(255, 255, 255, 0.96);
+  --rim: #94a8bc;
+  --north: #c62637;
+  color: #172b42;
+}
+.viewControls {
+  position: absolute; top: var(--space-3); left: var(--space-3);
+  display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px;
+  max-width: calc(100% - 3 * var(--space-3) - var(--compass-size));
+  padding: 6px 10px; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-elev); color: var(--fg); font-size: 12px;
+}
+.viewControls label { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
+.viewControls label:has(:disabled) { opacity: 0.55; cursor: default; }
+.viewControls span { color: var(--fg-muted); padding-left: 10px; border-left: 1px solid var(--border); }
+.viewControls input { margin: 0; accent-color: var(--accent); cursor: pointer; }
 .stage canvas { display: block; }
 
 .panel {
-  position: absolute; top: var(--space-3); right: var(--space-3); width: 240px;
+  position: absolute; top: calc(2 * var(--space-3) + var(--compass-size)); right: var(--space-3); width: 240px;
+  max-height: calc(100% - 3 * var(--space-3) - var(--compass-size)); overflow-y: auto;
   padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius);
   background: rgba(17, 26, 44, 0.92); color: var(--fg); font-size: 12px;
 }

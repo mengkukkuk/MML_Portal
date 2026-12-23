@@ -16,6 +16,9 @@ import TwinInspector from './TwinInspector'
 import useImageFolders from './useImageFolders'
 import TwinPalette, { DRAG_TYPE } from './TwinPalette'
 import SceneGizmo from './SceneGizmo'
+import DrawBeltLayer from './DrawBeltLayer'
+import { drawnBelt, snapDrawPoint } from './drawBelt'
+import { settleBelt } from './beltLinks'
 import TwinScene from './TwinScene'
 import {
   MAX_OBJECTS, TYPES, VARIANTS, addObject, duplicateObject, moveObject, newObject, patchObject, removeObject, rotateObject, snapPoint,
@@ -33,6 +36,9 @@ function withBinding(obj, field, binding) {
   }
   if (field === 'speed') {
     return { options: { speed: { ...obj.options.speed, binding: binding ?? undefined } } }
+  }
+  if (field === 'split') {
+    return { options: { split: { ...obj.options.split, binding: binding ?? undefined } } }
   }
   return { options: { [field]: binding ?? undefined } }
 }
@@ -62,6 +68,9 @@ export default function TwinEditor({
   const [leaveOpen, setLeaveOpen] = useState(false)
   const [resetOpen, setResetOpen] = useState(false)
   const dragEndedAt = useRef(0)
+  const transformRef = useRef(null)
+  const [draw, setDraw] = useState(null) // { clicks, hover } while drawing a belt
+  const pressRef = useRef(null)
   const {
     scene, saving, dirty, preview, beginGesture, endGesture, abortGesture,
   } = doc
@@ -97,10 +106,43 @@ export default function TwinEditor({
   const addAt = useCallback((type, point) => {
     const [x, z] = snapPoint(point)
     const obj = newObject(type, [x, z], scene, models)
+    setDraw(null)
     edit((s) => addObject(s, obj))
     onSelect(obj.id)
     chrome.revealInspector()
   }, [scene, edit, onSelect, chrome, models])
+
+  const drawing = !!draw
+  const startDraw = () => { onSelect(null); setDraw((d) => (d ? null : { clicks: [], hover: null })) }
+  const floorClick = (e) => {
+    const at = probeRef.current?.(e.clientX, e.clientY)
+    return at ? snapDrawPoint(scene, at) : null
+  }
+  const finishDraw = useCallback(() => {
+    if (!draw) return
+    const belt = drawnBelt(scene, draw.clicks)
+    if (!belt) return
+    edit((s) => addObject(s, belt))
+    setDraw(null)
+    onSelect(belt.id)
+    chrome.revealInspector()
+  }, [draw, scene, edit, onSelect, chrome])
+
+  useEffect(() => {
+    if (!drawing) return undefined
+    const onKey = (e) => {
+      const el = e.target
+      if (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) return
+      if (e.key === 'Escape') setDraw(null)
+      // A focused button answers Enter itself.
+      else if (e.key === 'Enter' && el?.tagName !== 'BUTTON') finishDraw()
+      else if (e.key === 'Backspace') setDraw((d) => d && { ...d, clicks: d.clicks.slice(0, -1) })
+      else return
+      e.preventDefault()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [drawing, finishDraw])
 
   const centre = () => {
     const r = stageRef.current?.querySelector('canvas')?.getBoundingClientRect()
@@ -112,10 +154,14 @@ export default function TwinEditor({
       abortGesture()
       // Clear the handle's pointer capture and its in-progress axis calculation.
       setGizmoVersion(v => v + 1)
-    } else endGesture()
+    } else {
+      const t = transformRef.current
+      if (t) preview((s) => settleBelt(t.before, s, t.id))
+      endGesture()
+    }
     setTransforming(false)
     dragEndedAt.current = Date.now()
-  }, [abortGesture, endGesture])
+  }, [abortGesture, endGesture, preview])
 
   useEffect(() => {
     if (!transforming) return
@@ -139,9 +185,9 @@ export default function TwinEditor({
     if (!start) return
     select(obj.id)
     beginGesture()
-    dragRef.current = { id: obj.id, dx: obj.position[0] - start[0], dz: obj.position[2] - start[1] }
+    dragRef.current = { id: obj.id, dx: obj.position[0] - start[0], dz: obj.position[2] - start[1], before: scene }
     setDragging(true)
-  }, [busy, beginGesture, select])
+  }, [busy, beginGesture, select, scene])
 
   useEffect(() => {
     if (!dragging) return undefined
@@ -152,7 +198,10 @@ export default function TwinEditor({
       preview((s) => moveObject(s, d.id, [p[0] + d.dx, p[1] + d.dz]))
     }
     const stop = (abort) => {
+      const d = dragRef.current
       dragRef.current = null
+      // Only once it is dropped does a belt take the width of the end it was put on.
+      if (!abort && d) preview((s) => settleBelt(d.before, s, d.id))
       if (abort) abortGesture(); else endGesture()
       dragEndedAt.current = Date.now()
       setDragging(false)
@@ -225,12 +274,30 @@ export default function TwinEditor({
         palette={(
           <TwinPalette
             disabled={busy}
+            drawing={drawing}
+            onDraw={startDraw}
             onAddAtCentre={(type) => addAt(type, centre() ?? [0, 0])}
           />
         )}
         canvas={(
           <div
-            className={`${styles.editCanvas} ${dropActive ? styles.dropActive : ''}`}
+            className={`${styles.editCanvas} ${dropActive ? styles.dropActive : ''} ${drawing ? styles.drawing : ''}`}
+            onPointerDown={(e) => { pressRef.current = { x: e.clientX, y: e.clientY } }}
+            onPointerMove={(e) => {
+              if (!drawing || e.target.tagName !== 'CANVAS') return
+              const hover = floorClick(e)
+              setDraw((d) => d && { ...d, hover })
+            }}
+            onPointerUp={(e) => {
+              const press = pressRef.current
+              pressRef.current = null
+              // A press that travelled was moving the view, not placing a corner.
+              if (!drawing || e.button !== 0 || e.target.tagName !== 'CANVAS') return
+              if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) return
+              const click = floorClick(e)
+              if (click) setDraw((d) => d && { hover: click, clicks: [...d.clicks, click] })
+            }}
+            onDoubleClick={(e) => { if (drawing && e.target.tagName === 'CANVAS') finishDraw() }}
             onDragOver={(e) => {
               if (!e.dataTransfer.types.includes(DRAG_TYPE)) return
               e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropActive(true)
@@ -252,18 +319,34 @@ export default function TwinEditor({
               readings={readings}
               inspection={inspection}
               selectedId={selectedId}
-              onSelect={select}
-              onObjectDown={onObjectDown}
+              onSelect={drawing ? undefined : select}
+              onObjectDown={drawing ? undefined : onObjectDown}
               animate={false}
               controlsEnabled={!dragging && !transforming}
               probeRef={probeRef}
             >
+              {draw && <DrawBeltLayer scene={scene} clicks={draw.clicks} hover={draw.hover} />}
               {selected && !busy && !dragging && !inspection.mode && (
                 <SceneGizmo key={`${selected.id}-${gizmoVersion}`} scene={scene} obj={selected}
-                  preview={preview} onStart={() => { beginGesture(); setTransforming(true) }}
+                  preview={preview} onStart={() => {
+                    transformRef.current = { id: selected.id, before: scene }
+                    beginGesture(); setTransforming(true)
+                  }}
                   onFinish={finishTransform} />
               )}
             </TwinScene>
+            {draw && (
+              <div className={styles.drawBar} role="status">
+                <span>
+                  {draw.clicks.length === 0 ? 'Click the floor where the belt starts.'
+                    : 'Click each corner. Enter or double-click finishes, Backspace removes one.'}
+                </span>
+                <button type="button" className={styles.smallButton} disabled={draw.clicks.length < 2} onClick={finishDraw}>
+                  Finish belt
+                </button>
+                <button type="button" className={styles.smallButton} onClick={() => setDraw(null)}>Cancel</button>
+              </div>
+            )}
             {selected && !inspection.mode && (
               <div className={styles.gizmoHint}>
                 <strong>X</strong> <strong>Y</strong> <strong>Z</strong>
@@ -297,6 +380,7 @@ export default function TwinEditor({
             obj={selected}
             scene={scene}
             devices={devices}
+            readings={readings}
             onPatch={patch}
             imageFolders={imageFolders}
             imageFoldersStatus={imageFoldersStatus}
@@ -309,8 +393,8 @@ export default function TwinEditor({
         open={!!binding && !!bindingObj}
         binding={binding?.binding ?? null}
         title={binding?.field === 'speed' ? `Speed of ${bindingObj?.label ?? ''}` : `Data column for ${bindingName ?? ''}`}
-        allowText={binding?.field === 'liveBinding' && bindingObj?.options.variant === 'message'}
-        requireTs={motionRule?.timeout > 0 || binding?.field === 'speed' || (binding?.field === 'liveBinding' && bindingObj?.options.timeoutSeconds > 0)}
+        allowText={binding?.field === 'split' || (binding?.field === 'liveBinding' && bindingObj?.options.variant === 'message')}
+        requireTs={motionRule?.timeout > 0 || binding?.field === 'speed' || binding?.field === 'split' || (binding?.field === 'liveBinding' && bindingObj?.options.timeoutSeconds > 0)}
         onClose={() => setBinding(null)}
         onSave={saveBinding}
       />

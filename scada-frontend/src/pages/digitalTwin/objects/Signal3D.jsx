@@ -135,7 +135,7 @@ export default function Signal3D({ obj, selected, animate, onSelect, onObjectDow
   return (
     <group position={obj.position} rotation={modelRotation(obj)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
       {facing ? <Billboard>{body}</Billboard> : body}
-      {!display && <Tag position={[0, obj.size[1] / 2 + 0.5, 0]} label={obj.label}
+      {!display && <Tag position={[0, obj.size[1] / 2 + 0.5, 0]} label={obj.label} titleSize={obj.options?.titleSize}
         detail={signal?.unavailable ? 'NO DATA' : state} warn={signal?.unavailable} />}
     </group>
   )

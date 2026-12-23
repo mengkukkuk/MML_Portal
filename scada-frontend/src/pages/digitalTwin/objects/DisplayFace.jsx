@@ -8,12 +8,12 @@ const dark = '#081520'
 
 // Rasterize only when the text changes. Moving the texture's UV offset is cheap
 // and keeps the ticker moving across identical polls and value changes.
-function makeTexture(text, color, ratio, scroll, caption) {
+function makeTexture(text, color, ratio, scroll, caption, titleSize) {
   const canvas = document.createElement('canvas')
   const ctx = canvas.getContext('2d')
   const height = caption ? 48 : 128
   const width = Math.min(2048, Math.max(96, Math.round(height * ratio)))
-  const font = caption ? '600 30px system-ui' : 'bold 91px "IBM Plex Mono", monospace'
+  const font = caption ? `600 ${30 * titleSize / 100}px system-ui` : 'bold 91px "IBM Plex Mono", monospace'
   ctx.font = font
   const period = scroll ? Math.ceil(ctx.measureText(text).width + width * 0.65) : width
   const scale = Math.min(1, 4096 / period)
@@ -38,10 +38,10 @@ function makeTexture(text, color, ratio, scroll, caption) {
   return texture
 }
 
-function Strip({ text, color, ratio, motion, rate, caption = false }) {
+function Strip({ text, color, ratio, motion, rate, caption = false, titleSize = 100 }) {
   const scroll = motion === 'left' || motion === 'right'
-  const texture = useMemo(() => makeTexture(text, color, ratio, scroll, caption),
-    [text, color, ratio, scroll, caption])
+  const texture = useMemo(() => makeTexture(text, color, ratio, scroll, caption, titleSize),
+    [text, color, ratio, scroll, caption, titleSize])
   useEffect(() => () => texture.dispose(), [texture])
   const mesh = useRef()
   const distance = useRef(0)
@@ -78,7 +78,7 @@ export default function DisplayFace({ obj, signal }) {
       <planeGeometry args={[0.966, 0.9]} />
       <meshBasicMaterial color={dark} toneMapped={false} />
     </mesh>
-    <Strip caption text={obj.label} color="#d1e0f0" ratio={ratio / 0.245} />
+    <Strip caption titleSize={obj.options.titleSize} text={obj.label} color="#d1e0f0" ratio={ratio / 0.245} />
     <Strip text={motion === 'alternate' ? lines[index % lines.length] : lines.join(' ')}
       color={valid ? ink : '#ffbc58'} ratio={ratio / 0.655} motion={motion} rate={rate} />
   </>

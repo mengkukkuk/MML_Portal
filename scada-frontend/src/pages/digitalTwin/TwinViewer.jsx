@@ -60,7 +60,7 @@ function ReleasedPanel({ item, onClose }) {
 /** Read-only live view of a scene. */
 export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit = false }) {
   const selected = scene.objects.find((o) => o.id === selectedId) ?? null
-  const workflow = useWorkflow({ scene, now: live.now })
+  const workflow = useWorkflow({ scene, now: live.now, diverts: live.diverts })
   const [released, setReleased] = useState(null)
   const select = (id) => {
     setReleased(workflow.run.items.find((item) => `run:${item.uid}` === id) ?? null)
@@ -71,6 +71,7 @@ export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit 
       <TwinScene
         scene={scene}
         speeds={live.speeds}
+        diverts={live.diverts}
         tones={live.tones}
         signals={live.signals}
         readings={live.readings}

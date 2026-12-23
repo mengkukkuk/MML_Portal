@@ -167,6 +167,12 @@ MAX_WORKFLOW_KEY_COLS = 2
 MAX_WORKFLOW_COLS = 8  # one /schema/rows read
 MAX_TAG_LABEL_CHARS = 24
 _SIGNAL_VARIANTS = (*_UTILITY_STATES, "message", "counter")
+JUNCTION_RULES = ("turns", "result", "exit")
+MAX_BELT_POINTS = 100
+MAX_BELT_LINKS = 4  # a 4-way junction has four ends
+SPLIT_OPS = ("=", "!=", ">", ">=", "<", "<=")
+MAX_SPLIT_RATIO = 99
+MAX_SPLIT_VALUE_CHARS = 64
 
 
 def _text(v: Any) -> bool:
@@ -234,6 +240,64 @@ def _check_workflow(where: str, options: dict, obj_type: str) -> None:
         fail(f"reads at most {MAX_WORKFLOW_COLS} different columns")
 
 
+def _check_split(where: str, split: Any) -> None:
+    """A splitter's lane rule: a left:right ratio, or a main lane left while a condition holds."""
+    def fail(why: str):
+        raise Invalid(f"{where}: split {why}")
+
+    if not isinstance(split, dict) or split.get("mode", "ratio") not in ("ratio", "condition"):
+        fail("must be a 'ratio' or a 'condition'")
+    ratio = [split.get(side, 1) for side in ("left", "right")]
+    if not all(type(n) is int and 0 <= n <= MAX_SPLIT_RATIO for n in ratio) or sum(ratio) == 0:
+        fail(f"ratio takes whole numbers 0 to {MAX_SPLIT_RATIO}, not both 0")
+    for field, allowed in (("main", ("left", "right")), ("when", ("data", "result")),
+                           ("op", SPLIT_OPS), ("result", ("pass", "fail"))):
+        if split.get(field, allowed[0]) not in allowed:
+            fail(f"{field} must be one of {', '.join(allowed)}")
+    value = split.get("value", "1")
+    if not isinstance(value, str) or len(value) > MAX_SPLIT_VALUE_CHARS:
+        fail(f"value must be text of at most {MAX_SPLIT_VALUE_CHARS} characters")
+    if split.get("binding") is not None:
+        _check_binding(where, "split binding", split["binding"])
+
+
+def _check_belt(where: str, options: dict, obj_type: str) -> None:
+    """A conveyor's shape and what its ends are joined to. A join naming a piece that is
+    gone is harmless (the viewer ignores it), so only the form is checked."""
+    present = [key for key in ("points", "links", "junction", "mirror", "split") if key in options]
+    if not present:
+        return
+    if obj_type != "conveyor":
+        raise Invalid(f"{where}: {present[0]} belongs to a conveyor")
+
+    if "split" in options:
+        _check_split(where, options["split"])
+
+    if "mirror" in options and not isinstance(options["mirror"], bool):
+        raise Invalid(f"{where}: mirror must be true or false")
+
+    points = options.get("points")
+    if "points" in options and not (
+        isinstance(points, list) and 2 <= len(points) <= MAX_BELT_POINTS
+        and all(isinstance(p, list) and len(p) == 2 and all(map(_num, p)) for p in points)
+    ):
+        raise Invalid(f"{where}: points must be 2 to {MAX_BELT_POINTS} pairs of finite numbers")
+
+    links = options.get("links")
+    if "links" in options and not (
+        isinstance(links, dict) and len(links) <= MAX_BELT_LINKS
+        and all(isinstance(to, dict) and _text(to.get("id")) and _text(to.get("port")) for to in links.values())
+    ):
+        raise Invalid(f"{where}: links must name a piece and an end for each joined end")
+
+    junction = options.get("junction")
+    if "junction" in options and not (
+        isinstance(junction, dict) and junction.get("rule", "turns") in JUNCTION_RULES
+        and all(junction.get(k) is None or _text(junction[k]) for k in ("exit", "passExit", "failExit"))
+    ):
+        raise Invalid(f"{where}: junction needs a rule of {', '.join(JUNCTION_RULES)} and named exits")
+
+
 def validate(doc: Any) -> None:
     """Raise ``Invalid`` naming the offending object, or return None."""
     if not isinstance(doc, dict) or doc.get("version") != VERSION:
@@ -272,5 +336,6 @@ def validate(doc: Any) -> None:
         _check_animations(where, options, o["type"])
         _check_camera_options(where, options, o["type"])
         _check_workflow(where, options, o["type"])
+        _check_belt(where, options, o["type"])
         if o["type"] == "machine":
             _check_signal(where, options)

@@ -1,4 +1,7 @@
 import { modelRotation } from '../twinDoc'
+import { pointOn, routes, shapeOf } from '../beltPath'
+import { isJoined, runHead } from '../beltLinks'
+import ShapedBelt from './ShapedBelt'
 import LibraryModel, { isLibraryModel } from './LibraryModel'
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -54,12 +57,28 @@ function DirectionArrows({ length, width }) {
   )
 }
 
-/** A belt: frame, a striped surface that scrolls at the belt's speed, and a speed tag. */
-export default function Conveyor3D({ obj, model, speed, selected, animate, onSelect, onObjectDown }) {
+/** Where the tag floats: over the middle of the piece's (first) line. */
+function tagPoint(obj) {
+  if (shapeOf(obj) !== 'path') return [0, 0]
+  const points = routes(obj)['in>out']
+  const at = pointOn(points, obj.size[0] / 2)
+  return [at.x, at.z]
+}
+
+/**
+ * A belt: frame, a striped surface that scrolls at the belt's speed, and a speed tag.
+ * Joined belts are one belt, so only the first piece of a run carries the tag.
+ */
+export default function Conveyor3D({ obj, model, net, speed, selected, animate, onSelect, onObjectDown }) {
   const [length, height, width] = obj.size
-  const surfaceLength = Math.max(0.01, length - 0.1)
-  const surfaceWidth = Math.max(0.01, width - 0.2)
-  const texture = useMemo(() => slatTexture(length), [length])
+  const shaped = !isLibraryModel(obj) && shapeOf(obj) !== 'straight'
+  // A free end is inset to show the frame; a joined one runs right up to the next piece.
+  const start = -length / 2 + (isJoined(net, obj.id, 'in') ? 0 : 0.05)
+  const end = length / 2 - (isJoined(net, obj.id, 'out') ? 0 : 0.05)
+  const surfaceLength = Math.max(0.01, end - start)
+  const surfaceWidth = Math.max(0.01, width - Math.min(0.2, width * 0.25))
+  const head = runHead(net, obj.id)?.id === obj.id
+  const texture = useMemo(() => slatTexture(shaped ? SLAT_M : length), [shaped, length])
   useEffect(() => () => texture.dispose(), [texture])
 
   useFrame((_, dt) => {
@@ -72,23 +91,31 @@ export default function Conveyor3D({ obj, model, speed, selected, animate, onSel
   const detail = state === 'nodata' ? 'NO DATA' : state === 'stopped' ? 'STOPPED'
     : state === 'retained' ? `${value} (last known)` : value
 
+  const [tagX, tagZ] = tagPoint(obj)
+
   return (
     <group position={obj.position} rotation={modelRotation(obj)} {...pointerHandlers({ obj, onSelect, onObjectDown })}>
-      {isLibraryModel(obj) ? (
-        <LibraryModel obj={obj} model={model} selected={selected} />
+      {shaped ? (
+        <ShapedBelt obj={obj} net={net} texture={texture} tint={tint} selected={selected} slatM={SLAT_M} />
       ) : (
-        <mesh>
-          <boxGeometry args={[length, height, width]} />
-          <meshStandardMaterial color={tint ?? '#34476b'} />
-          <SelectionEdges selected={selected} />
-        </mesh>
+        <>
+          {isLibraryModel(obj) ? (
+            <LibraryModel obj={obj} model={model} selected={selected} />
+          ) : (
+            <mesh>
+              <boxGeometry args={[length, height, width]} />
+              <meshStandardMaterial color={tint ?? '#34476b'} />
+              <SelectionEdges selected={selected} />
+            </mesh>
+          )}
+          <mesh position={[(start + end) / 2, height / 2 + 0.01, 0]}>
+            <boxGeometry args={[surfaceLength, 0.03, surfaceWidth]} />
+            <meshStandardMaterial map={texture} color={tint ?? '#ffffff'} />
+            <DirectionArrows length={surfaceLength} width={surfaceWidth} />
+          </mesh>
+        </>
       )}
-      <mesh position={[0, height / 2 + 0.01, 0]}>
-        <boxGeometry args={[surfaceLength, 0.03, surfaceWidth]} />
-        <meshStandardMaterial map={texture} color={tint ?? '#ffffff'} />
-        <DirectionArrows length={surfaceLength} width={surfaceWidth} />
-      </mesh>
-      <Tag position={[0, height / 2 + 0.9, 0]} label={obj.label} detail={detail} warn={state === 'nodata'} />
+      {(head || obj.options?.titleSize) && <Tag position={[tagX, height / 2 + 0.9, tagZ]} label={obj.label} titleSize={obj.options?.titleSize} detail={head ? detail : null} warn={state === 'nodata'} />}
     </group>
   )
 }

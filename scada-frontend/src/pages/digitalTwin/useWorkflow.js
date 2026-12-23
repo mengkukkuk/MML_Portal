@@ -8,14 +8,16 @@ import { useQueries } from '@tanstack/react-query'
 import { fetchSchemaRows, fromPrimarySource } from '@/api/schema'
 import { useDatasourceSelectionStore } from '@/stores/datasourceSelection'
 import { createRun, dropMachine, enqueue } from './beltItems'
-import { beltOffset, lengthAlongBelt } from './twinDoc'
+import { beltEntry, lengthAlongBelt } from './twinDoc'
+import { network, routeFrom } from './beltLinks'
+import { shapeOf } from './beltPath'
 import { ROW_LIMIT, feedWorkflow, machineNote, machineWorkflow, sourceColumns, workflowProblem } from './workflow'
 
 const POLL_MS = 2000
 // Tagged products come out further apart than their own length, so tags can be read.
 const TAGGED_SPACE_M = 1.2
 
-export default function useWorkflow({ scene, now }) {
+export default function useWorkflow({ scene, now, diverts }) {
   const selectionKey = useDatasourceSelectionStore((s) => s.selectionKey)
   const [mountedAt] = useState(() => Date.now())
   const [run] = useState(createRun)
@@ -73,6 +75,12 @@ export default function useWorkflow({ scene, now }) {
       const [x, , z] = machine.position
       const tagged = wf.tags.length > 0 || !!wf.resultCol
       const along = lengthAlongBelt(template)
+      const at = beltEntry(belt, [x, z], template.size[1])
+      // A splitter picks the lane by its own rule, however the product reached it.
+      const startOn = (release) => ({
+        entry: at.s,
+        route: shapeOf(belt) === 'splitter' ? routeFrom(network(scene), belt, 'in', release, run.turns, diverts) : at.route,
+      })
       if (enqueue(run, releases.map((release) => ({
         ...release,
         machineId: machine.id,
@@ -80,7 +88,7 @@ export default function useWorkflow({ scene, now }) {
         conveyorId: belt.id,
         template,
         len: tagged ? Math.max(along, TAGGED_SPACE_M) : along,
-        entry: beltOffset(belt, [x, z], template.size[1]),
+        ...startOn(release),
       })))) moved = true
     })
     if (moved) changed()

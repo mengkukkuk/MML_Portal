@@ -26,7 +26,7 @@ export default function Machine3D({ obj, model, tone, note, cycles, selected, on
         </>
       )}
       <Beacon tone={tone} position={[0, h / 2 + 0.25, 0]} />
-      <Tag position={[0, h / 2 + 0.8, 0]} label={obj.label} detail={note} warn={note === 'NO DATA'} />
+      <Tag position={[0, h / 2 + 0.8, 0]} label={obj.label} titleSize={obj.options?.titleSize} detail={note} warn={note === 'NO DATA'} />
     </group>
   )
 }

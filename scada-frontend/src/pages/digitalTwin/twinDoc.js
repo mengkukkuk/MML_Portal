@@ -11,7 +11,11 @@
  */
 
 import { SIGNALS } from './signals.js'
-import { Euler, MathUtils, Vector3 } from 'three'
+import { MathUtils, Vector3 } from 'three'
+import { modelRotation, pathLength, pointOn, routes, shapeOf, worldPoint } from './beltPath.js'
+import { joinBelt, matchWidth, snapDelta } from './beltLinks.js'
+
+export { modelRotation }
 
 export const SCENE_VERSION = 1
 export const GRID = 0.5
@@ -54,6 +58,11 @@ export const VARIANTS = [
   { type: 'machine', key: 'packer', label: 'Packing machine', size: [2.4, 1.6, 1.2] },
   { type: 'machine', key: 'palletizer', label: 'Palletizer', size: [2.4, 2, 1.6] },
   { type: 'camera', key: 'horizontal', label: 'Horizontal camera', size: [0.5, 0.85, 0.6] },
+  { type: 'conveyor', key: 'curve', label: 'Curve joint', size: [2, 0.4, 1] },
+  { type: 'conveyor', key: 'tee', label: '3-way junction', size: [2, 0.4, 1] },
+  { type: 'conveyor', key: 'cross', label: '4-way junction', size: [2, 0.4, 1] },
+  { type: 'conveyor', key: 'splitter', label: 'Splitter', size: [2, 0.4, 1] },
+  { type: 'conveyor', key: 'joiner', label: 'Joiner', size: [2, 0.4, 1] },
   { type: 'product', key: 'bottle', label: 'Bottle', size: [0.16, 0.4, 0.16] },
   { type: 'product', key: 'can', label: 'Can', size: [0.18, 0.28, 0.18] },
   { type: 'product', key: 'glass', label: 'Glass', size: [0.2, 0.25, 0.2] },
@@ -120,12 +129,6 @@ export function normalizeScene(doc) {
   return out
 }
 
-// Y sets the heading, Z inclines the length, X rolls about the local length.
-export function modelRotation(obj) {
-  return new Euler(MathUtils.degToRad(obj.rotX ?? 0), MathUtils.degToRad(obj.rotY ?? 0),
-    MathUtils.degToRad(obj.rotZ ?? 0), 'YZX')
-}
-
 /** How much of a belt's length a product covers, turned the way it rides. */
 export function lengthAlongBelt(obj) {
   const rotation = modelRotation(obj)
@@ -153,7 +156,49 @@ function project(frame, [x, z]) {
   return { along: delta.dot(dir), across: delta.dot(across), y: center.y + delta.y }
 }
 
+/** The nearest place to floor point [x, z] on a piece's centre lines. */
+function nearestOnRoutes(conveyor, [x, z], productHeight) {
+  const lift = (conveyor.size[1] + productHeight) / 2
+  let best = null
+  for (const [route, points] of Object.entries(routes(conveyor))) {
+    let start = 0
+    for (let i = 1; i < points.length; i += 1) {
+      const a = worldPoint(conveyor, points[i - 1], lift)
+      const b = worldPoint(conveyor, points[i], lift)
+      const length = pathLength([points[i - 1], points[i]])
+      const dx = b.x - a.x
+      const dz = b.z - a.z
+      const flat = dx * dx + dz * dz
+      const t = flat ? MathUtils.clamp(((x - a.x) * dx + (z - a.z) * dz) / flat, 0, 1) : 0
+      const across = Math.hypot(x - a.x - t * dx, z - a.z - t * dz)
+      if (!best || across < best.across - 1e-9) {
+        best = { route, along: start + t * length, across, y: a.y + t * (b.y - a.y) }
+      }
+      start += length
+    }
+  }
+  return best
+}
+
+/** Which way through a piece, and how far along it, a product put down at `point` starts. */
+export function beltEntry(conveyor, point, productHeight = 0) {
+  if (shapeOf(conveyor) === 'straight') return { route: 'in>out', s: beltOffset(conveyor, point, productHeight) }
+  const { route, along } = nearestOnRoutes(conveyor, point, productHeight)
+  return { route, s: along }
+}
+
+/** Metres along the piece, and the position there, for drawing a product on it. */
+export function routePosition(conveyor, route, s, productHeight = 0) {
+  const points = routes(conveyor)[route] ?? Object.values(routes(conveyor))[0]
+  const at = pointOn(points, s)
+  return {
+    position: worldPoint(conveyor, [at.x, at.z], (conveyor.size[1] + productHeight) / 2),
+    yaw: Math.atan2(-at.dz, at.dx),
+  }
+}
+
 export function beltOffset(conveyor, point, productHeight = 0) {
+  if (shapeOf(conveyor) !== 'straight') return nearestOnRoutes(conveyor, point, productHeight).along
   const frame = beltFrame(conveyor, productHeight)
   const along = project(frame, point)?.along ?? 0
   return MathUtils.clamp(along + frame.length / 2, 0, frame.length)
@@ -161,6 +206,7 @@ export function beltOffset(conveyor, point, productHeight = 0) {
 
 function productProjection(belt, product) {
   const [x, , z] = product.position
+  if (shapeOf(belt) !== 'straight') return nearestOnRoutes(belt, [x, z], product.size[1])
   return project(beltFrame(belt, product.size[1]), [x, z])
 }
 
@@ -168,6 +214,7 @@ export function attachTarget(scene, product) {
   return scene.objects.find(o => {
     if (o.type !== 'conveyor') return false
     const hit = productProjection(o, product)
+    if (shapeOf(o) !== 'straight') return hit.across <= o.size[2] / 2 + 1e-8
     return hit && Math.abs(hit.along) <= o.size[0] / 2 + 1e-8 && Math.abs(hit.across) <= o.size[2] / 2 + 1e-8
   })?.id ?? null
 }
@@ -204,10 +251,21 @@ const replaceAt = (scene, i, obj) => ({
   objects: scene.objects.map((o, j) => (j === i ? obj : o)),
 })
 
+/** Put a conveyor's free end onto the one it is nearly touching. */
+function snapBelt(scene, id) {
+  const move = snapDelta(scene, id)
+  if (!move || (Math.abs(move[0]) < 1e-9 && Math.abs(move[1]) < 1e-9)) return scene
+  const [x, y, z] = scene.objects[indexOf(scene, id)].position
+  const round = (v) => Number(v.toPrecision(12))
+  return moveObjectTo(scene, id, [round(x + move[0]), y, round(z + move[1])])
+}
+
 export function addObject(scene, obj) {
   if (scene.objects.length >= MAX_OBJECTS) return scene
   const next = { ...scene, objects: [...scene.objects, obj] }
-  return obj.type === 'product' ? replaceAt(next, next.objects.length - 1, withAttachment(next, obj)) : next
+  if (obj.type === 'product') return replaceAt(next, next.objects.length - 1, withAttachment(next, obj))
+  if (obj.type !== 'conveyor') return next
+  return matchWidth(joinBelt(snapBelt(next, obj.id), obj.id), obj.id)
 }
 
 export function duplicateObject(scene, id) {
@@ -215,6 +273,7 @@ export function duplicateObject(scene, id) {
   if (!source || scene.objects.length >= MAX_OBJECTS) return scene
   const copy = structuredClone(source)
   copy.id = freeId(source.type, new Set(scene.objects.map(o => o.id)))
+  delete copy.options.links // its ends are not where the source's are
   const base = source.label.replace(/ \(copy(?: \d+)?\)$/, '')
   const labels = new Set(scene.objects.map(o => o.label))
   copy.label = base + ' (copy)'
@@ -250,14 +309,15 @@ export function patchObject(scene, id, patch) {
     return replaceAt(scene, i, withAttachment(scene, next))
   }
   const out = replaceAt(scene, i, next)
-  return next.type === 'conveyor' ? reattachProducts(out) : out
+  return next.type === 'conveyor' ? joinBelt(reattachProducts(out), id) : out
 }
 
 export function moveObject(scene, id, point, grid = GRID) {
   const i = indexOf(scene, id)
   if (i < 0) return scene
   const [x, z] = snapPoint(point, grid)
-  return moveObjectTo(scene, id, [x, scene.objects[i].position[1], z])
+  const out = moveObjectTo(scene, id, [x, scene.objects[i].position[1], z])
+  return scene.objects[i].type === 'conveyor' ? snapBelt(out, id) : out
 }
 
 /** Exact scene coordinates for gizmo moves, without the floor drag's grid snap. */
@@ -270,12 +330,12 @@ export function moveObjectTo(scene, id, position) {
   const out = replaceAt(scene, i, { ...cur, position })
   const dx = x - cur.position[0]
   const dz = z - cur.position[2]
-  return reattachProducts({
+  return joinBelt(reattachProducts({
     ...out,
     objects: out.objects.map(o => o.type === 'product' && o.options.conveyorId === id
       ? { ...o, position: [o.position[0] + dx, o.position[1], o.position[2] + dz] }
       : o),
-  })
+  }), id)
 }
 
 export function removeObject(scene, id) {
@@ -285,6 +345,7 @@ export function removeObject(scene, id) {
     objects: scene.objects
       .filter((o) => o.id !== id)
       .map((o) => unlinkWorkflow(o, id))
+      .map((o) => unlinkBelt(o, id))
       .map((o) => {
         if (o.options?.conveyorId !== id) return o
         const options = { ...o.options }
@@ -292,6 +353,16 @@ export function removeObject(scene, id) {
         return { ...o, options, position: seated(scene, o, null) }
       }),
   }
+}
+
+function unlinkBelt(o, id) {
+  const entries = Object.entries(o.options?.links ?? {})
+  if (!entries.some(([, link]) => link.id === id)) return o
+  const kept = entries.filter(([, link]) => link.id !== id)
+  const options = { ...o.options }
+  if (kept.length) options.links = Object.fromEntries(kept)
+  else delete options.links
+  return { ...o, options }
 }
 
 /** A workflow machine must not keep naming a product or belt that is gone. */
@@ -309,7 +380,7 @@ export function rotateObject(scene, id, deg = 90) {
   if (i < 0) return scene
   const cur = scene.objects[i]
   const out = replaceAt(scene, i, { ...cur, rotY: (((cur.rotY + deg) % 360) + 360) % 360 })
-  return cur.type === 'conveyor' ? reattachProducts(out) : out
+  return cur.type === 'conveyor' ? joinBelt(reattachProducts(out), id) : out
 }
 
 /** What a new admin finds in an empty line: a belt with products, a camera and a machine. */

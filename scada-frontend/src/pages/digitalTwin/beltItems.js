@@ -9,8 +9,13 @@ export const MAX_QUEUE = 20
 export const MAX_RIDING = 40 // per belt
 export const GAP_M = 0.15
 export const PUSH_S = 0.6 // how long the push out of a machine is drawn
+const MAX_HOPS = 200 // a product on a closed loop is taken off after this many joins
+const HOPS_PER_STEP = 8
 
-export const createRun = () => ({ items: [], queue: [], nextUid: 1, cycles: new Map(), clipReleases: new Map() })
+export const createRun = () => ({
+  items: [], queue: [], nextUid: 1, cycles: new Map(), clipReleases: new Map(),
+  turns: new Map(), // whose turn it is at each splitter and junction
+})
 
 /**
  * Queue `releases` (`{machineId, conveyorId, entry, len, ...}`); returns how many fit.
@@ -39,12 +44,74 @@ export function dropMachine(run, machineId) {
   return run.items.length + run.queue.length < before
 }
 
+const gap = (a, b) => (a.len + b.len) / 2 + GAP_M
+const exitOf = (route = '') => route.slice(route.indexOf('>') + 1)
+
+/** How far `item` may travel on its piece before it would run into the one ahead of it. */
+function behindLeader(run, item) {
+  let limit = Infinity
+  for (const other of run.items) {
+    if (other === item || other.conveyorId !== item.conveyorId || other.s <= item.s) continue
+    // Lanes that part (a splitter's) do not block each other; lanes that meet do.
+    if (other.route !== item.route && exitOf(other.route) !== exitOf(item.route)) continue
+    limit = Math.min(limit, other.s - gap(other, item))
+  }
+  return limit
+}
+
 /**
- * Advance `dt` seconds. `belt(id)` gives `{mps, length}`, or null when the belt is
- * gone. Returns true when the set of products on the belts changed.
+ * Move one product `distance` metres along the line. False once it has left the line;
+ * `true` while it rides, `'hopped'` when it moved on to another piece.
+ */
+function travel(run, item, b, distance, belt) {
+  let here = b
+  let move = distance
+  let result = true
+  for (let hop = 0; hop < HOPS_PER_STEP; hop += 1) {
+    const target = Math.max(item.s, Math.min(item.s + move, behindLeader(run, item)))
+    let room = Infinity
+    if (here.ahead) {
+      // How far past the end of this piece the product may go: behind the last one there.
+      for (const other of run.items) {
+        if (other !== item && other.conveyorId === here.ahead) room = Math.min(room, other.s - gap(other, item))
+      }
+    }
+    if (target < here.length && target <= here.length + room) {
+      item.s = target
+      return result
+    }
+    if (!here.ahead) {
+      item.s = target
+      return target < here.length ? result : false
+    }
+    // The way on is chosen only once the product can really take it.
+    const stopped = !(belt(here.ahead)?.mps > 0)
+    if (stopped || room < 0 || target < here.length) {
+      item.s = Math.max(item.s, Math.min(target, here.length + Math.min(0, room)))
+      return result
+    }
+    const leg = here.next(item)
+    const next = leg && belt(leg.id, leg.route)
+    item.hops = (item.hops ?? 0) + 1
+    if (!next || item.hops > MAX_HOPS) return false
+    move = Math.min(target - here.length, room)
+    item.conveyorId = leg.id
+    item.route = leg.route
+    item.s = 0
+    here = next
+    result = 'hopped'
+  }
+  return result
+}
+
+/**
+ * Advance `dt` seconds. `belt(id, route)` gives `{mps, length}`, or null when the belt is
+ * gone; where belts are joined it also gives `ahead` (the next piece's id) and `next()`,
+ * which picks the way through it. Returns true when the set of products on the belts, or
+ * the belt one is on, changed.
  *
- * A product moves with its belt from its first frame (the push from the machine is
- * only drawn), so the spacing checked at release holds until it leaves.
+ * A product moves with its belt from its first frame (the push from the machine is only
+ * drawn) and never closes on the one ahead, so products queue where the line stops.
  */
 export function stepRun(run, dt, belt) {
   let changed = false
@@ -58,16 +125,19 @@ export function stepRun(run, dt, belt) {
     }
   }
   run.queue = run.queue.filter((r) => belt(r.conveyorId))
-  run.items = run.items.filter((item) => {
-    const b = belt(item.conveyorId)
+  const gone = new Set()
+  // Front first, so nothing is held up by where its leader was before this step.
+  for (const item of [...run.items].sort((a, b) => b.s - a.s)) {
+    const b = belt(item.conveyorId, item.route)
+    let kept = !!b
     if (b) {
       item.age += dt
-      if (b.mps > 0) item.s += b.mps * dt
-      if (item.s < b.length) return true
+      if (b.mps > 0) kept = travel(run, item, b, b.mps * dt, belt)
     }
-    changed = true
-    return false
-  })
+    if (!kept) gone.add(item)
+    if (kept !== true) changed = true
+  }
+  if (gone.size) run.items = run.items.filter((item) => !gone.has(item))
 
   const tried = new Set() // one release per belt per call, oldest first
   run.queue = run.queue.filter((release) => {

@@ -7,6 +7,10 @@ import SignalSettings from './SignalSettings'
 import { signalFor } from './signals'
 import SpeedSection from './SpeedSection'
 import WorkflowSettings from './WorkflowSettings'
+import { isTemplate } from './workflow'
+import BeltSettings from './BeltSettings'
+import { shapeOf } from './beltPath'
+import { network, runHead } from './beltLinks'
 import { BoundValue, NumberField, TextField } from './fields'
 import styles from './TwinEditor.module.css'
 
@@ -72,7 +76,7 @@ function CameraSections({ obj, imageFolders, imageFoldersStatus, onPatch, onConn
 }
 
 export default function TwinInspector({
-  obj, scene, devices, inspection, onPatch, onConnect, imageFolders = [], imageFoldersStatus = 'ready',
+  obj, scene, devices, readings, inspection, onPatch, onConnect, imageFolders = [], imageFoldersStatus = 'ready',
 }) {
   const { models } = useModelLibrary()
   if (!obj) return <p className={styles.empty}>Select an object in the scene to edit it, or drag a symbol in from the left.</p>
@@ -80,6 +84,12 @@ export default function TwinInspector({
   const deviceLabel = device ? `${device.code} · ${device.name}`
     : obj.device_code ? `${obj.device_code} (not found)` : 'None'
   const signal = signalFor(obj)
+  const drawn = obj.type === 'conveyor' && shapeOf(obj) === 'path'
+  // A follower runs on its run's first belt, so its own speed settings do nothing.
+  const head = obj.type === 'conveyor' ? runHead(network(scene), obj.id) : null
+  const follows = head && head.id !== obj.id ? head : null
+  const optionalTitle = !!follows || (obj.type === 'product' && !isTemplate(obj))
+  const titleSizes = signal?.category === 'Display' ? [50, 75, 100, 125, 150] : [50, 75, 100, 125, 150, 175, 200, 250, 300]
   const designs = [...VARIANTS, ...models.values()].filter(v => v.type === obj.type && !v.category)
   const missing = obj.options?.variant && !designs.some(v => v.key === obj.options.variant)
   const [px, py, pz] = obj.position
@@ -96,7 +106,7 @@ export default function TwinInspector({
       {animationTools}
       <section className={styles.group}>
         <h4>{signal?.label ?? TYPE_TEXT[obj.type]}</h4>
-        {!signal && (designs.length > 0 || missing) && (
+        {!signal && !drawn && (designs.length > 0 || missing) && (
           <label className={styles.field}>
             <span>Design</span>
             <select value={obj.options?.variant ?? ''}
@@ -111,6 +121,16 @@ export default function TwinInspector({
           </label>
         )}
         <TextField label="Name" value={obj.label} onCommit={(v) => onPatch({ label: v.trim() || obj.label })} />
+        <label className={styles.field}>
+          <span>Title text size</span>
+          <select value={obj.options?.titleSize ?? (optionalTitle ? '' : 100)}
+            onChange={e => onPatch({ options: { titleSize: Number(e.target.value) || undefined } })}>
+            {optionalTitle && <option value="">Hidden (default)</option>}
+            {titleSizes.map(size => <option key={size} value={size}>
+              {size}%{size === 100 && !optionalTitle ? ' (default)' : ''}
+            </option>)}
+          </select>
+        </label>
         <div className={styles.field}>
           <span id="twin-device-label">Linked device</span>
           <Select
@@ -131,6 +151,9 @@ export default function TwinInspector({
 
       {signal && <SignalSettings key={obj.id} obj={obj} onPatch={onPatch} onConnect={onConnect} />}
       <WorkflowSettings key={`workflow-${obj.id}`} obj={obj} scene={scene} onPatch={onPatch} />
+      {obj.type === 'conveyor' && (
+        <BeltSettings obj={obj} scene={scene} readings={readings} onPatch={onPatch} onConnect={onConnect} />
+      )}
 
       <section className={styles.group}>
         <h4>Placement</h4>
@@ -156,7 +179,7 @@ export default function TwinInspector({
           <p className={styles.note}>Rotation is relative to the conveyor.</p>
         )}
         <div className={styles.row}>
-          <NumberField label="Length" value={obj.size[0]} min={0.1} step={0.1} onCommit={(v) => setSize(0, v)} />
+          {!drawn && <NumberField label="Length" value={obj.size[0]} min={0.1} step={0.1} onCommit={(v) => setSize(0, v)} />}
           <NumberField label="Height" value={obj.size[1]} min={0.05} step={0.1} onCommit={(v) => setSize(1, v)} />
           <NumberField label="Width" value={obj.size[2]} min={0.1} step={0.1} onCommit={(v) => setSize(2, v)} />
         </div>
@@ -179,11 +202,17 @@ export default function TwinInspector({
         )}
       </section>
 
-      {(obj.type === 'conveyor' || obj.type === 'product') && (
+      {(obj.type === 'conveyor' || obj.type === 'product') && !follows && (
         <SpeedSection obj={obj} onPatch={onPatch} onConnect={onConnect} />
       )}
+      {follows && (
+        <section className={styles.group} aria-label="Speed">
+          <h4>Speed</h4>
+          <p className={styles.note}>Joined belt: it runs at the speed and run flag of {follows.label}.</p>
+        </section>
+      )}
 
-      {obj.type === 'conveyor' && (
+      {obj.type === 'conveyor' && !follows && (
         <section className={styles.group}>
           <h4>Run flag</h4>
           <BoundValue binding={obj.options?.runBinding} empty="Optional: a column that is 0 while the belt is stopped." />

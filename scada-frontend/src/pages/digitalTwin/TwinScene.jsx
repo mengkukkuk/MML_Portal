@@ -5,6 +5,8 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Plane, Raycaster, Vector2, Vector3 } from 'three'
 import { GlbContext } from './objects/LibraryModel'
+import SceneCompass from './SceneCompass'
+import FloorGrid from './FloorGrid.jsx'
 import { signalFor } from './signals'
 import Signal3D from './objects/Signal3D'
 import Camera3D from './objects/Camera3D'
@@ -13,6 +15,7 @@ import Machine3D from './objects/Machine3D'
 import Product3D from './objects/Product3D'
 import ReleasedProducts from './objects/ReleasedProducts'
 import { isTemplate } from './workflow'
+import { network } from './beltLinks'
 
 const FLOOR = new Plane(new Vector3(0, 1, 0), 0)
 
@@ -38,6 +41,27 @@ function FloorProbe({ probeRef }) {
   return null
 }
 
+function useViewToggle(name, fallback) {
+  const key = 'digitalTwin.' + name
+  const [value, setValue] = useState(() => {
+    try {
+      const saved = localStorage.getItem(key)
+      return saved == null ? fallback : saved === 'true'
+    } catch {
+      return fallback
+    }
+  })
+  return [value, event => {
+    const checked = event.target.checked
+    setValue(checked)
+    try {
+      localStorage.setItem(key, String(checked))
+    } catch {
+      // Scene controls also work when storage is disabled.
+    }
+  }]
+}
+
 /**
  * The 3D scene: floor, lights, orbit camera and the scene's objects.
  *
@@ -50,41 +74,32 @@ function FloorProbe({ probeRef }) {
  * an object never also swings the view; `controlsEnabled` brings it back.
  */
 export default function TwinScene({
-  scene, speeds, tones, signals, readings, inspection, selectedId, onSelect, onObjectDown, animate = true,
+  scene, speeds, diverts, tones, signals, readings, inspection, selectedId, onSelect, onObjectDown, animate = true,
   controlsEnabled = true, probeRef, workflow, children,
 }) {
   const { models } = useModelLibrary()
-  const [white, setWhite] = useState(() => {
-    try {
-      return localStorage.getItem('digitalTwin.whiteBackground') === 'true'
-    } catch {
-      return false
-    }
-  })
-  function changeBackground(event) {
-    const checked = event.target.checked
-    setWhite(checked)
-    try {
-      localStorage.setItem('digitalTwin.whiteBackground', String(checked))
-    } catch {
-      // The toggle still works when browser storage is disabled.
-    }
-  }
-  const controls = useRef(null)
+  const [white, changeBackground] = useViewToggle('whiteBackground', false)
+  const [grid, changeGrid] = useViewToggle('gridVisible', true)
+  const [numbers, changeNumbers] = useViewToggle('gridNumbers', false)
+  const [controls, setControls] = useState(null)
   const enabledRef = useRef(controlsEnabled)
   enabledRef.current = controlsEnabled
   const down = onObjectDown && ((o, e) => {
     // Orbit's own pointerdown has already run (the canvas sees it before the
     // scene does); switching it off here stops it rotating on the moves that follow.
-    if (controls.current) controls.current.enabled = false
+    if (controls) controls.enabled = false
     // However the press ends - even if the caller declines to start a drag - the camera
     // gets its say again, so a refused press can never leave the view locked.
     window.addEventListener('pointerup', () => {
-      if (controls.current) controls.current.enabled = enabledRef.current
+      if (controls) controls.enabled = enabledRef.current
     }, { once: true })
     onObjectDown(o, e)
   })
   const byId = new Map(scene.objects.map((o) => [o.id, o]))
+  const net = network(scene)
+  // Whose turn it is at each junction and splitter: one count for released and hand-placed products.
+  const [ownTurns] = useState(() => new Map())
+  const turns = workflow?.run.turns ?? ownTurns
   const common = (o) => ({
     model: models.get(o.options?.variant),
     obj: o, selected: o.id === selectedId, onSelect, onObjectDown: down, animate,
@@ -99,14 +114,14 @@ export default function TwinScene({
         <color attach="background" args={[white ? '#ffffff' : '#0b1220']} />
         <ambientLight intensity={0.7} />
         <directionalLight position={[8, 14, 6]} intensity={1.2} />
-        <gridHelper args={white ? [60, 120, '#9baabd', '#dce3eb'] : [60, 120, '#2c3d62', '#1a2640']} />
-        <OrbitControls ref={controls} makeDefault enabled={controlsEnabled} maxPolarAngle={Math.PI / 2.05} />
+        {grid && <FloorGrid white={white} numbers={numbers} />}
+        <OrbitControls ref={setControls} makeDefault enabled={controlsEnabled} maxPolarAngle={Math.PI / 2.05} />
         <GlbContext.Provider value={{ readings, inspection, clipReleases: workflow?.run.clipReleases }}>
           {scene.objects.map((o) => {
             // In the live view a template is only seen as the copies machines release.
             if (workflow && isTemplate(o)) return null
             if (signalFor(o)) return <Signal3D key={o.id} {...common(o)} signal={signals?.get(o.id)} />
-            if (o.type === 'conveyor') return <Conveyor3D key={o.id} {...common(o)} speed={speeds.get(o.id)} />
+            if (o.type === 'conveyor') return <Conveyor3D key={o.id} {...common(o)} net={net} speed={speeds.get(o.id)} />
             if (o.type === 'machine') return <Machine3D key={o.id} {...common(o)} tone={tones.get(o.id)} note={workflow?.notes.get(o.id)} cycles={workflow?.run.cycles} />
             if (o.type === 'camera') return <Camera3D key={o.id} {...common(o)} tone={tones.get(o.id)} />
             return (
@@ -114,13 +129,16 @@ export default function TwinScene({
                 key={o.id}
                 {...common(o)}
                 belt={byId.get(o.options?.conveyorId) ?? null}
+                net={net}
+                turns={turns}
+                diverts={diverts}
                 speed={speeds.get(o.id)}
               />
             )
           })}
           {workflow && (
             <ReleasedProducts
-              run={workflow.run} scene={scene} speeds={speeds} models={models}
+              run={workflow.run} scene={scene} net={net} speeds={speeds} diverts={diverts} models={models}
               selectedId={selectedId} onSelect={onSelect} onChange={workflow.changed}
             />
           )}
@@ -128,10 +146,13 @@ export default function TwinScene({
         {probeRef && <FloorProbe probeRef={probeRef} />}
         {children}
       </Canvas>
-      <label className={styles.backgroundToggle} data-twin-background={white ? 'white' : 'dark'}>
-        <input type="checkbox" checked={white} onChange={changeBackground} />
-        White background
-      </label>
+      <SceneCompass controls={controls} white={white} />
+      <div className={styles.viewControls} role="group" aria-label="Scene view" data-twin-background={white ? 'white' : 'dark'}>
+        <label><input type="checkbox" checked={white} onChange={changeBackground} />White background</label>
+        <label><input type="checkbox" checked={grid} onChange={changeGrid} />Grid</label>
+        <label><input type="checkbox" checked={grid && numbers} disabled={!grid} onChange={changeNumbers} />Numbers (m)</label>
+        {grid && <span>1 m × 1 m</span>}
+      </div>
     </>
   )
 }

@@ -248,3 +248,69 @@ def test_component_animations_round_trip():
     for invalid in ({"workflow": "true"}, {"type": "scrub"}, {"once": True},
                     {"travel": 0}, {"hold": -1}, {"delay": "bad"}):
         bad(scene(obj(type="machine", options={**options, "animations": [{**clip, **invalid}]})), "animation")
+
+
+def test_belt_shapes_joins_and_junction_rules_are_accepted():
+    layout_doc.validate(scene(
+        obj("a", options={"links": {"out": {"id": "j", "port": "west"}}}),
+        obj("j", options={"variant": "cross", "junction": {"rule": "result", "passExit": "north", "failExit": "south"}}),
+        obj("c", options={"variant": "curve", "mirror": True}),
+        obj("d", options={"variant": "path", "points": [[-2, 0], [2, 0], [2, 1.5]]}),
+        obj("s", options={"variant": "splitter", "junction": {"rule": "exit", "exit": None}}),
+    ))
+
+
+@pytest.mark.parametrize("options, needle", [
+    ({"points": [[0, 0]]}, "points"),
+    ({"points": [[0, 0], [float("nan"), 1]]}, "points"),
+    ({"points": [[0, 0], [1]]}, "points"),
+    ({"points": [[0, 0]] * 101}, "points"),
+    ({"points": "abc"}, "points"),
+    ({"links": []}, "links"),
+    ({"links": {"out": "b"}}, "links"),
+    ({"links": {"out": {"id": "", "port": "in"}}}, "links"),
+    ({"links": {str(i): {"id": "b", "port": "in"} for i in range(5)}}, "links"),
+    ({"junction": "turns"}, "junction"),
+    ({"junction": {"rule": "random"}}, "junction"),
+    ({"junction": {"rule": "exit", "exit": 3}}, "junction"),
+    ({"mirror": "yes"}, "mirror"),
+])
+def test_unusable_belt_settings_are_rejected(options, needle):
+    bad(scene(obj("a", options=options)), "a", needle)
+
+
+def test_only_a_conveyor_has_joins():
+    bad(scene(obj("m", "machine", options={"links": {}})), "m", "conveyor")
+
+
+def test_splitter_lane_rules_are_accepted():
+    binding = {"datasource_id": 1, "table": "plc", "value_col": "divert", "ts_col": "ts"}
+    layout_doc.validate(scene(
+        obj("a", options={"variant": "splitter", "split": {"mode": "ratio", "left": 3, "right": 1}}),
+        obj("b", options={"variant": "splitter", "split": {
+            "mode": "condition", "main": "right", "when": "data", "op": ">=", "value": "50", "binding": binding}}),
+        obj("c", options={"variant": "splitter", "split": {"mode": "condition", "when": "result", "result": "fail"}}),
+        obj("d", options={"variant": "splitter", "split": {"mode": "condition"}}),
+    ))
+
+
+@pytest.mark.parametrize("split", [
+    "ratio",
+    {"mode": "random"},
+    {"mode": "ratio", "left": -1, "right": 1},
+    {"mode": "ratio", "left": 1.5, "right": 1},
+    {"mode": "ratio", "left": 100, "right": 1},
+    {"mode": "ratio", "left": 0, "right": 0},
+    {"mode": "condition", "main": "up"},
+    {"mode": "condition", "when": "never"},
+    {"mode": "condition", "op": "~"},
+    {"mode": "condition", "result": "maybe"},
+    {"mode": "condition", "value": "x" * 65},
+    {"mode": "condition", "binding": {"table": "plc"}},
+])
+def test_unusable_splitter_rules_are_rejected(split):
+    bad(scene(obj("a", options={"variant": "splitter", "split": split})), "a", "split")
+
+
+def test_only_a_conveyor_has_a_lane_rule():
+    bad(scene(obj("m", "machine", options={"split": {"mode": "ratio"}})), "m", "conveyor")

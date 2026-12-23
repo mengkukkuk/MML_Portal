@@ -13,7 +13,7 @@ export default function Camera3D({ obj, model, tone, selected, onSelect, onObjec
       <group position={[w * 0.34, h * 0.4, -d * 0.1]} scale={0.35}>
         <Beacon tone={tone} position={[0, 0, 0]} />
       </group>
-      <Tag position={[0, h / 2 + 0.45, 0]} label={obj.label} />
+      <Tag position={[0, h / 2 + 0.45, 0]} label={obj.label} titleSize={obj.options?.titleSize} />
     </group>
   )
 }

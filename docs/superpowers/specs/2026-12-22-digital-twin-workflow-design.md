@@ -22,7 +22,8 @@ machine ── table has new output? ── yes ──> product leaves the machi
 
 ## Not in this version
 
-- Handing products from one belt to the next, or a second machine consuming them.
+- A second machine consuming products. (Handing products from one belt to the next is now covered by
+  `2026-12-23-digital-twin-conveyor-network-design.md`.)
 - A stored history of releases. Each screen animates what it sees while it is open.
 - Choosing the product variation from a data value (for example SKU → bottle or can).
 

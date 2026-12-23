@@ -1,27 +1,34 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Vector3 } from 'three'
 import { PUSH_S, stepRun } from '../beltItems'
-import { beltFrame, modelRotation } from '../twinDoc'
+import { modelRotation, routePosition } from '../twinDoc'
+import { pathLength, routes } from '../beltPath'
+import { nextLeg, pieceAfter } from '../beltLinks'
 import { pointerHandlers } from './parts'
-import { ProductBody } from './Product3D'
+import { ProductBody, faceAlong } from './Product3D'
 import TravellerTag from './TravellerTag'
 
 const FULL_TAGS = 3 // newest per belt; older ones show a stub
 const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-/** One released product: pushed out of its machine, then riding its belt. */
-function Released({ item, belt, machine, model, compact, selected, push, onSelect }) {
+const routeOf = (belt, route) => route ?? Object.keys(routes(belt))[0]
+
+/** One released product: pushed out of its machine, then riding the belts. */
+function Released({ item, net, machine, model, compact, selected, push, onSelect }) {
   const group = useRef()
   const { template } = item
   const h = template.size[1]
-  const frame = useMemo(() => beltFrame(belt, h), [belt, h])
-  const start = useMemo(() => new Vector3(), [])
+  const [start] = useState(() => new Vector3())
 
   const place = () => {
     const g = group.current
-    if (!g) return
-    g.position.copy(frame.origin).addScaledVector(frame.dir, item.s)
+    // Read the belt each frame: the product moves to the next one between renders.
+    const belt = net.byId.get(item.conveyorId)
+    if (!g || !belt) return
+    const at = routePosition(belt, routeOf(belt, item.route), item.s, h)
+    g.position.copy(at.position)
+    faceAlong(g, belt, at.yaw)
     if (push && machine && item.age < PUSH_S) {
       start.set(machine.position[0], g.position.y, machine.position[2])
       g.position.lerpVectors(start, g.position, item.age / PUSH_S)
@@ -32,7 +39,7 @@ function Released({ item, belt, machine, model, compact, selected, push, onSelec
 
   const id = `run:${item.uid}`
   return (
-    <group ref={group} rotation={modelRotation(belt)} {...pointerHandlers({ obj: { id }, onSelect })}>
+    <group ref={group} {...pointerHandlers({ obj: { id }, onSelect })}>
       <group rotation={modelRotation(template)}>
         <ProductBody obj={template} model={model} selected={selected} />
       </group>
@@ -43,13 +50,20 @@ function Released({ item, belt, machine, model, compact, selected, push, onSelec
 }
 
 /** Steps the run every frame and draws what is on the belts. */
-export default function ReleasedProducts({ run, scene, speeds, models, selectedId, onSelect, onChange }) {
+export default function ReleasedProducts({ run, scene, net, speeds, diverts, models, selectedId, onSelect, onChange }) {
   const byId = new Map(scene.objects.map((o) => [o.id, o]))
   const [push] = useState(() => !reducedMotion())
   useFrame((_, dt) => {
-    const changed = stepRun(run, Math.min(dt, 0.1), (id) => {
-      const belt = byId.get(id)
-      return belt?.type === 'conveyor' ? { mps: speeds.get(id)?.mps ?? 0, length: belt.size[0] } : null
+    const changed = stepRun(run, Math.min(dt, 0.1), (id, route) => {
+      const belt = net.byId.get(id)
+      if (!belt) return null
+      const way = routeOf(belt, route)
+      return {
+        mps: speeds.get(id)?.mps ?? 0,
+        length: pathLength(routes(belt)[way]),
+        ahead: pieceAfter(net, id, way)?.id,
+        next: (item) => nextLeg(net, id, way, item, run.turns, diverts),
+      }
     })
     if (changed) onChange()
   })
@@ -63,11 +77,10 @@ export default function ReleasedProducts({ run, scene, speeds, models, selectedI
   }
 
   return run.items.map((item) => {
-    const belt = byId.get(item.conveyorId)
-    if (!belt) return null
+    if (!net.byId.has(item.conveyorId)) return null
     return (
       <Released
-        key={item.uid} item={item} belt={belt} machine={byId.get(item.machineId)}
+        key={item.uid} item={item} net={net} machine={byId.get(item.machineId)}
         model={models.get(item.template.options?.variant)} compact={!full.has(item.uid)}
         selected={selectedId === `run:${item.uid}`} push={push} onSelect={onSelect}
       />

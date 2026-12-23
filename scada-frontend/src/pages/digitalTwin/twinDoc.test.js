@@ -36,6 +36,21 @@ test('duplicate stays on a rotated belt near its end and respects scene limits',
   assert.equal(duplicateObject(full, product.id), full)
 })
 
+test('title size persists per placement, including copied GLBs, without changing model size', () => {
+  for (const symbol of ['machine', 'conveyor', 'camera', 'bottle', 'counter', 'tower', 'glb:demo']) {
+    const models = new Map([['glb:demo', { key: 'glb:demo', type: 'machine', label: 'Press', size: [1, 2, 3] }]])
+    const obj = newObject(symbol, [0, 0], emptyScene(), models)
+    const original = addObject(emptyScene(), obj)
+    const edited = patchObject(original, obj.id, { options: { titleSize: 150 } })
+    const copy = duplicateObject(edited, obj.id)
+    const updated = patchObject(copy, copy.objects[1].id, { options: { titleSize: 75 } })
+    const restored = normalizeScene(JSON.parse(JSON.stringify(updated)))
+    assert.deepEqual(restored.objects.map(o => o.options.titleSize), [150, 75])
+    assert.deepEqual(restored.objects[0].size, obj.size)
+    assert.equal(original.objects[0].options.titleSize, undefined)
+  }
+})
+
 test('snapPoint rounds both axes to the grid', () => {
   assert.deepEqual(snapPoint([0.26, 0.74]), [0.5, 0.5])
   assert.deepEqual(snapPoint([-0.26, 1.2], 1), [-0, 1])
@@ -301,4 +316,67 @@ test('a turned product takes up its width along the belt', () => {
   const size = [0.3, 0.3, 0.8]
   assert.ok(Math.abs(lengthAlongBelt({ size }) - 0.3) < 1e-9)
   assert.ok(Math.abs(lengthAlongBelt({ size, rotY: 90 }) - 0.8) < 1e-9)
+})
+
+const conveyorAt = (scene, id, x, z = 0, variant) => {
+  const obj = { ...newObject(variant ?? 'conveyor', [x, z], scene), id }
+  return addObject(scene, variant ? obj : { ...obj, size: [2, 0.4, 1] })
+}
+const links = (scene, id) => scene.objects.find((o) => o.id === id).options.links
+
+test('new shapes are conveyors with their own sizes and settings', () => {
+  for (const key of ['curve', 'tee', 'cross', 'splitter', 'joiner']) {
+    const obj = newObject(key, [0, 0], emptyScene())
+    assert.equal(obj.type, 'conveyor')
+    assert.equal(obj.options.variant, key)
+    assert.deepEqual(obj.size, [2, 0.4, 1])
+    assert.equal(obj.options.speed.mode, 'fixed')
+  }
+})
+
+test('a belt added against another is joined to it, and removing it clears the join', () => {
+  const scene = conveyorAt(conveyorAt(emptyScene(), 'a', 0), 'b', 2)
+  assert.deepEqual(links(scene, 'a'), { out: { id: 'b', port: 'in' } })
+  assert.equal(links(removeObject(scene, 'b'), 'a'), undefined)
+})
+
+test('a belt added near an end snaps onto it', () => {
+  const scene = conveyorAt(conveyorAt(emptyScene(), 'a', 0), 'b', 2.25)
+  assert.equal(scene.objects[1].position[0], 2)
+  assert.ok(links(scene, 'a'))
+})
+
+test('dragging a belt away unjoins it and dragging it back joins it again', () => {
+  const scene = conveyorAt(conveyorAt(emptyScene(), 'a', 0), 'b', 2)
+  const away = moveObject(scene, 'b', [2.5, 0])
+  assert.equal(away.objects[1].position[0], 2.5)
+  assert.equal(links(away, 'a'), undefined)
+  assert.ok(links(moveObject(away, 'b', [2, 0]), 'a'))
+})
+
+test('a belt placed on a splitter lane takes the lane width', () => {
+  const scene = conveyorAt(conveyorAt(emptyScene(), 's', 0, 0, 'splitter'), 'l', 2, 0)
+  assert.equal(scene.objects[1].size[2], 0.5)
+  assert.equal(Math.abs(scene.objects[1].position[2]), 0.25)
+  assert.ok(links(scene, 's'))
+})
+
+test('turning or resizing a joined belt keeps only the joins that still fit', () => {
+  const scene = conveyorAt(conveyorAt(emptyScene(), 'a', 0), 'b', 2)
+  assert.equal(links(rotateObject(scene, 'b'), 'a'), undefined)
+  assert.equal(links(patchObject(scene, 'b', { size: [3, 0.4, 1] }), 'a'), undefined)
+})
+
+test('a duplicate of a joined belt carries no join of its own', () => {
+  const scene = conveyorAt(conveyorAt(emptyScene(), 'a', 0), 'b', 2)
+  const copy = duplicateObject(scene, 'a').objects[2]
+  assert.equal(copy.options.links, undefined)
+})
+
+test('a product attaches to a bend along its curve, not its square', () => {
+  const scene = conveyorAt(emptyScene(), 'c', 0, 0, 'curve')
+  const onArc = newObject('product', [-0.29, -0.29], scene)
+  const offArc = newObject('product', [0.8, 0.8], scene)
+  assert.equal(attachTarget(scene, onArc), 'c')
+  assert.equal(attachTarget(scene, offArc), null)
 })

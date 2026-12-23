@@ -13,6 +13,12 @@ import LocalDrink from '@mui/icons-material/LocalDrink'
 import ViewInAr from '@mui/icons-material/ViewInAr'
 import TakeoutDining from '@mui/icons-material/TakeoutDining'
 import WineBar from '@mui/icons-material/WineBar'
+import TurnLeft from '@mui/icons-material/TurnLeft'
+import ForkLeft from '@mui/icons-material/ForkLeft'
+import Add from '@mui/icons-material/Add'
+import CallSplit from '@mui/icons-material/CallSplit'
+import CallMerge from '@mui/icons-material/CallMerge'
+import Draw from '@mui/icons-material/Draw'
 import { useModelLibrary } from './ModelLibraryProvider'
 import styles from './TwinEditor.module.css'
 
@@ -22,6 +28,7 @@ const icons = {
   tower: Traffic, warning: WarningAmber, alarm: NotificationsActive,
   gate: Garage, counter: Pin, message: TextFields,
   control: ElectricBolt, filler: Liquor, packer: TakeoutDining, palletizer: PrecisionManufacturing,
+  curve: TurnLeft, tee: ForkLeft, cross: Add, splitter: CallSplit, joiner: CallMerge,
   horizontal: Videocam, bottle: WineBar, can: ViewInAr, glass: LocalDrink, carton: Inventory2,
 }
 
@@ -29,12 +36,17 @@ const icons = {
  * The symbols an admin can add. Drag a tile onto the floor to place it there, or click
  * it to add it at the centre of the view (also the way to add one without a mouse drag).
  */
-export default function TwinPalette({ onAddAtCentre, disabled }) {
+export default function TwinPalette({ onAddAtCentre, onDraw, drawing, disabled }) {
   const { categories, warnings } = useModelLibrary()
   return (
     <div className={styles.palette}>
       <p className={styles.paletteHint}>Drag onto the floor, or click to add at the centre of the view.</p>
       {warnings.map((message, i) => <p key={i} role="alert">{message}</p>)}
+      <button type="button" className={`${styles.tile} ${styles.drawTile}`} aria-pressed={drawing}
+        disabled={disabled} onClick={onDraw}>
+        <Draw style={{ fontSize: 16 }} />
+        {drawing ? 'Stop drawing' : 'Draw a belt'}
+      </button>
       {categories.map(({ title, color, tiles }) => (
         <details key={title} className={styles.category} open>
           <summary>{title} <span>{tiles.length}</span></summary>

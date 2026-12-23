@@ -145,3 +145,108 @@ test('dropping a machine removes its waiting and riding products only', () => {
   assert.deepEqual([...run.items, ...run.queue].map((r) => r.machineId), ['m2'])
   assert.equal(dropMachine(run, 'm1'), false)
 })
+
+// Belts in a line, each `[length, mps]`, joined end to start.
+const line = (...pieces) => (id) => {
+  const i = Number(id.slice(1))
+  const piece = pieces[i]
+  if (!piece) return null
+  const [length, mps] = piece
+  const after = i + 1 < pieces.length ? `b${i + 1}` : null
+  return { length, mps, ahead: after, next: () => after && { id: after, route: 'in>out' } }
+}
+const on = (over = {}) => rel({ conveyorId: 'b0', route: 'in>out', entry: 0, ...over })
+const gapOk = (run) => {
+  const where = (item) => Number(item.conveyorId.slice(1)) * 100 + item.s
+  const at = run.items.map(where).sort((a, b) => a - b)
+  return at.every((v, i) => i === 0 || v - at[i - 1] >= 0.55 - 1e-9 || v - at[i - 1] > 50)
+}
+
+test('a product carries on to the joined belt, keeping the distance travelled', () => {
+  const run = createRun()
+  enqueue(run, [on()])
+  const belts = line([1, 1], [5, 1])
+  for (let i = 0; i < 3; i++) stepRun(run, 0.6, belts)
+  assert.equal(run.items[0].conveyorId, 'b1')
+  assert.ok(Math.abs(run.items[0].s - 0.2) < 1e-9)
+})
+
+test('a fast product crosses several short pieces in one step', () => {
+  const run = createRun()
+  enqueue(run, [on()])
+  const belts = line([0.3, 5], [0.3, 5], [0.3, 5], [9, 5])
+  stepRun(run, 0, belts)
+  stepRun(run, 0.3, belts)
+  assert.equal(run.items[0].conveyorId, 'b3')
+  assert.ok(Math.abs(run.items[0].s - 0.6) < 1e-9)
+})
+
+test('the last belt of a line lets the product leave', () => {
+  const run = createRun()
+  enqueue(run, [on()])
+  const belts = line([1, 1], [1, 1])
+  for (let i = 0; i < 30; i++) stepRun(run, 0.1, belts)
+  assert.equal(run.items.length, 0)
+})
+
+test('products wait before a stopped belt without running into each other', () => {
+  const run = createRun()
+  enqueue(run, [on(), on(), on()])
+  const belts = line([4, 1], [4, 0])
+  for (let i = 0; i < 100; i++) stepRun(run, 0.1, belts)
+  assert.deepEqual(run.items.map((item) => item.conveyorId), ['b0', 'b0', 'b0'])
+  const at = run.items.map((item) => item.s)
+  assert.equal(at[0], 4)
+  assert.ok(Math.abs(at[1] - 3.45) < 1e-9 && Math.abs(at[2] - 2.9) < 1e-9)
+})
+
+test('spacing holds across a join when the next belt is slower', () => {
+  const run = createRun()
+  const belts = line([2, 2], [8, 0.2])
+  enqueue(run, Array.from({ length: 6 }, () => on()))
+  for (let i = 0; i < 200; i++) {
+    stepRun(run, 0.05, belts)
+    assert.ok(gapOk(run), `spacing at step ${i}`)
+  }
+  assert.ok(run.items.some((item) => item.conveyorId === 'b1'))
+})
+
+test('machine strokes are counted once however many belts a product crosses', () => {
+  const run = createRun()
+  enqueue(run, [on({ machineVariant: 'glb:press' })])
+  const belts = line([0.5, 1], [0.5, 1], [0.5, 1])
+  for (let i = 0; i < 20; i++) stepRun(run, 0.1, belts)
+  assert.equal(run.clipReleases.get('m1').count, 1)
+})
+
+test('the way through a splitter is chosen once per product, and each lane fills on its own', () => {
+  const run = createRun()
+  let calls = 0
+  const belts = (id, route) => {
+    if (id === 'b0') return { length: 1, mps: 1, ahead: 's', next: () => ({ id: 's', route: calls++ % 2 ? 'in>right' : 'in>left' }) }
+    return { length: route === 'in>left' ? 3 : 3.01, mps: 1 }
+  }
+  enqueue(run, [on(), on()])
+  for (let i = 0; i < 25; i++) stepRun(run, 0.1, belts)
+  assert.equal(calls, 2)
+  assert.deepEqual(run.items.map((item) => item.route), ['in>left', 'in>right'])
+})
+
+test('two lanes merging take turns instead of overlapping', () => {
+  const run = createRun()
+  const belts = (id, route) => (id === 'j'
+    ? { length: 3, mps: 1 }
+    : { length: 1, mps: 1, ahead: 'j', next: () => ({ id: 'j', route: id === 'l' ? 'left>out' : 'right>out' }) })
+  enqueue(run, [on({ conveyorId: 'l' }), on({ conveyorId: 'r' })])
+  for (let i = 0; i < 25; i++) stepRun(run, 0.1, belts)
+  assert.deepEqual(run.items.map((item) => item.conveyorId), ['j', 'j'])
+  assert.ok(Math.abs(run.items[0].s - run.items[1].s) >= 0.55 - 1e-9)
+})
+
+test('a product going round a closed loop is eventually taken off', () => {
+  const run = createRun()
+  enqueue(run, [on()])
+  const belts = (id) => ({ length: 0.5, mps: 5, ahead: id === 'b0' ? 'b1' : 'b0', next: () => ({ id: id === 'b0' ? 'b1' : 'b0', route: 'in>out' }) })
+  for (let i = 0; i < 500; i++) stepRun(run, 0.1, belts)
+  assert.equal(run.items.length, 0)
+})

@@ -8,6 +8,8 @@
  * Relative imports only: this runs under `node --test`, which cannot resolve `@/`.
  */
 import { compileExpr } from '../../utils/mathExpr.js'
+import { network, runHead } from './beltLinks.js'
+import { conditionMet, splitBinding, splitRule } from './splitter.js'
 
 /** Upper bound when a spec sets no `max`: no belt in this plant runs at 10 m/s. */
 const DEFAULT_MAX_MPS = 10
@@ -32,6 +34,7 @@ export function collectBindings(scene) {
       if (!animation.workflow) take(animation.binding)
     }
     take(opts.runBinding)
+    take(splitBinding(o))
     take(opts.statusBinding)
     take(opts.showValue?.binding)
     take(opts.passBinding)
@@ -39,6 +42,16 @@ export function collectBindings(scene) {
     take(opts.cycleBinding)
   }
   return [...found.values()]
+}
+
+/** Ids of the splitters whose data condition is met by the latest readings. */
+export function divertedSplitters(scene, readings) {
+  const met = new Set()
+  for (const o of scene?.objects ?? []) {
+    const binding = splitBinding(o)
+    if (binding && conditionMet(splitRule(o), readings.get(bindingKey(binding)))) met.add(o.id)
+  }
+  return met
 }
 
 const exprCache = new Map()
@@ -69,7 +82,10 @@ function fromBinding(spec, readings, now, staleMs) {
  * `readings` is Map<bindingKey, {value, ts (ms)}>; `now` and `staleMs` are in ms.
  * Returns `{mps, state}`, state one of 'fixed' | 'live' | 'retained' | 'nodata' | 'stopped'.
  */
-export function resolveSpeed(obj, scene, readings, now, staleMs) {
+export function resolveSpeed(object, scene, readings, now, staleMs) {
+  // Joined belts are one belt: its first piece's settings and run flag drive them all.
+  const joined = object.type === 'conveyor' && scene.objects.some((o) => o.options?.links)
+  const obj = (joined && runHead(network(scene), object.id)) || object
   const spec = obj.options?.speed
   if (!spec) return STOPPED
 
