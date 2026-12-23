@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useState } from 'react'
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { fetchImageDays, fetchImageFrames } from '@/api/digitalTwin'
@@ -6,7 +7,7 @@ import styles from './StationPanel.module.css'
 
 const PAGE = 24
 
-const dayLabel = (day) => (day === 'flat' ? 'Loose files' : `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}`)
+const dayLabel = (day, t) => (day === 'flat' ? t('Loose files') : `${day.slice(0, 4)}-${day.slice(4, 6)}-${day.slice(6)}`)
 
 function Thumb({ frame, active, onPick }) {
   const src = useBlobUrl(frame.thumb_url)
@@ -25,6 +26,7 @@ function Thumb({ frame, active, onPick }) {
 
 /** Earlier pictures of one camera folder, a day at a time. Nothing here can change or delete a file. */
 export default function StationHistory({ folder, pickedKey, onPick }) {
+  const t = useTranslation()
   const [chosenDay, setChosenDay] = useState(null)
   const days = useQuery({ queryKey: ['twin-days', folder], queryFn: () => fetchImageDays(folder), retry: false })
   const list = days.data ?? []
@@ -43,15 +45,15 @@ export default function StationHistory({ folder, pickedKey, onPick }) {
   })
   const items = frames.data?.pages.flatMap((p) => p.images) ?? []
 
-  if (days.isPending) return <p className={styles.note}>Loading earlier images…</p>
-  if (days.isError) return <p className={styles.note}>Earlier images could not be loaded.</p>
-  if (list.length === 0) return <p className={styles.note}>No earlier images in {folder}.</p>
+  if (days.isPending) return <p className={styles.note}>{t('Loading earlier images…')}</p>
+  if (days.isError) return <p className={styles.note}>{t('Earlier images could not be loaded.')}</p>
+  if (list.length === 0) return <p className={styles.note}>{t('No earlier images in {folder}.', { folder })}</p>
   return (
     <div className={styles.history}>
       <label className={styles.dayPick}>
-        <span>Day</span>
+        <span>{t('Day')}</span>
         <select value={day ?? ''} onChange={(e) => setChosenDay(e.target.value)}>
-          {list.map((d) => <option key={d.day} value={d.day}>{dayLabel(d.day)} · {d.count}</option>)}
+          {list.map((d) => <option key={d.day} value={d.day}>{dayLabel(d.day, t)} · {d.count}</option>)}
         </select>
       </label>
       <div className={styles.grid}>
@@ -59,10 +61,10 @@ export default function StationHistory({ folder, pickedKey, onPick }) {
           <Thumb key={`${f.day}/${f.name}`} frame={f} active={pickedKey === `${f.day}/${f.name}`} onPick={onPick} />
         ))}
       </div>
-      {frames.isError && <p className={styles.note}>This day could not be loaded.</p>}
+      {frames.isError && <p className={styles.note}>{t('This day could not be loaded.')}</p>}
       {frames.hasNextPage && (
         <button type="button" className={styles.link} disabled={frames.isFetchingNextPage} onClick={() => frames.fetchNextPage()}>
-          {frames.isFetchingNextPage ? 'Loading…' : 'Load more'}
+          {frames.isFetchingNextPage ? t('Loading…') : t('Load more')}
         </button>
       )}
     </div>

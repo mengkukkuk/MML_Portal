@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useModelLibrary } from './ModelLibraryProvider'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import Button from '@mui/material/Button'
@@ -54,6 +55,7 @@ function withBinding(obj, field, binding) {
 export default function TwinEditor({
   doc, devices, selectedId, onSelect, speeds, tones, signals, readings, head, conflictOpen, onConflictClose, onExit,
 }) {
+  const t = useTranslation()
   const { models } = useModelLibrary()
   const chrome = useEditorChrome()
   const { folders: imageFolders, status: imageFoldersStatus } = useImageFolders()
@@ -268,8 +270,8 @@ export default function TwinEditor({
         stageRef={stageRef}
         saving={saving}
         chrome={chrome}
-        paletteTitle="Symbols"
-        inspectorTitle="Inspector"
+        paletteTitle={t('Symbols')}
+        inspectorTitle={t('Inspector')}
         head={head}
         palette={(
           <TwinPalette
@@ -338,19 +340,19 @@ export default function TwinEditor({
             {draw && (
               <div className={styles.drawBar} role="status">
                 <span>
-                  {draw.clicks.length === 0 ? 'Click the floor where the belt starts.'
-                    : 'Click each corner. Enter or double-click finishes, Backspace removes one.'}
+                  {draw.clicks.length === 0 ? t('Click the floor where the belt starts.')
+                    : t('Click each corner. Enter or double-click finishes, Backspace removes one.')}
                 </span>
                 <button type="button" className={styles.smallButton} disabled={draw.clicks.length < 2} onClick={finishDraw}>
-                  Finish belt
+                  {t('Finish belt')}
                 </button>
-                <button type="button" className={styles.smallButton} onClick={() => setDraw(null)}>Cancel</button>
+                <button type="button" className={styles.smallButton} onClick={() => setDraw(null)}>{t('Cancel')}</button>
               </div>
             )}
             {selected && !inspection.mode && (
               <div className={styles.gizmoHint}>
                 <strong>X</strong> <strong>Y</strong> <strong>Z</strong>
-                {transforming ? 'Esc to cancel' : 'Drag arrows to move · arcs to rotate'}
+                {transforming ? t('Esc to cancel') : t('Drag arrows to move · arcs to rotate')}
               </div>
             )}
           </div>
@@ -392,7 +394,7 @@ export default function TwinEditor({
       <TwinBindingDialog
         open={!!binding && !!bindingObj}
         binding={binding?.binding ?? null}
-        title={binding?.field === 'speed' ? `Speed of ${bindingObj?.label ?? ''}` : `Data column for ${bindingName ?? ''}`}
+        title={binding?.field === 'speed' ? t('Speed of {name}', { name: bindingObj?.label ?? '' }) : t('Data column for {name}', { name: bindingName ?? '' })}
         allowText={binding?.field === 'split' || (binding?.field === 'liveBinding' && bindingObj?.options.variant === 'message')}
         requireTs={motionRule?.timeout > 0 || binding?.field === 'speed' || binding?.field === 'split' || (binding?.field === 'liveBinding' && bindingObj?.options.timeoutSeconds > 0)}
         onClose={() => setBinding(null)}
@@ -407,15 +409,15 @@ export default function TwinEditor({
       <UnsavedChangesDialog open={leaveOpen} onStay={() => setLeaveOpen(false)} onDiscard={discard} />
 
       <Dialog open={conflictOpen} onClose={onConflictClose}>
-        <DialogTitle>Scene changed on the server</DialogTitle>
+        <DialogTitle>{t('Scene changed on the server')}</DialogTitle>
         <DialogContent>
           <DialogContentText>
-            Another administrator saved a newer version of this scene. Your draft is intact and has not been overwritten.
+            {t('Another administrator saved a newer version of this scene. Your draft is intact and has not been overwritten.')}
           </DialogContentText>
         </DialogContent>
         <DialogActions>
-          <Button onClick={onConflictClose}>Keep editing</Button>
-          <Button variant="contained" onClick={() => { onConflictClose(); doc.reload() }}>Reload server version</Button>
+          <Button onClick={onConflictClose}>{t('Keep editing')}</Button>
+          <Button variant="contained" onClick={() => { onConflictClose(); doc.reload() }}>{t('Reload server version')}</Button>
         </DialogActions>
       </Dialog>
     </>

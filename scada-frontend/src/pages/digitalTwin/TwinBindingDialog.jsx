@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useEffect, useMemo, useState } from 'react'
 import Alert from '@mui/material/Alert'
 import Button from '@mui/material/Button'
@@ -28,6 +29,7 @@ const TEXT_KINDS = [...VALUE_KINDS, 'text_columns']
 export default function TwinBindingDialog({
   open, binding, title, requireTs = false, allowText = false, onClose, onSave,
 }) {
+  const t = useTranslation()
   const [form, setForm] = useState(() => formFromBinding(binding))
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
   useEffect(() => { if (open) setForm(formFromBinding(binding)) }, [open, binding])
@@ -66,33 +68,33 @@ export default function TwinBindingDialog({
 
   return (
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm">
-      <DialogTitle>{title ?? 'Connect data column'}</DialogTitle>
+      <DialogTitle>{title ?? t('Connect data column')}</DialogTitle>
       <DialogContent className={styles.dialogBody}>
         <label className={styles.field}>
-          <span>Connection</span>
+          <span>{t('Connection')}</span>
           <select
             value={form.datasourceId}
             onChange={(e) => set({ ...emptyForm(), datasourceId: e.target.value })}
           >
-            <option value="">Follow header selection</option>
+            <option value="">{t('Follow header selection')}</option>
             {(datasourcesQuery.data || []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
           </select>
         </label>
         <label className={styles.field}>
-          <span>Table</span>
+          <span>{t('Table')}</span>
           <select
             value={form.table}
             onChange={(e) => set({
               table: e.target.value, valueCol: '', tsCol: '', filterCol: '', filterVal: '',
             })}
           >
-            <option value="">Select a table…</option>
+            <option value="">{t('Select a table…')}</option>
             {tables.map((t) => <option key={t.table} value={t.table}>{t.label ?? t.table}</option>)}
           </select>
         </label>
-        {tablesQuery.isError && <Alert severity="error">{apiErrorMessage(tablesQuery.error, 'Could not list tables.')}</Alert>}
+        {tablesQuery.isError && <Alert severity="error">{apiErrorMessage(tablesQuery.error, t('Could not list tables.'))}</Alert>}
         <label className={styles.field}>
-          <span>Value column</span>
+          <span>{t('Value column')}</span>
           <select value={form.valueCol} disabled={!cols} onChange={(e) => set({ valueCol: e.target.value })}>
             <option value="">—</option>
             {groups.map((g) => (
@@ -103,30 +105,30 @@ export default function TwinBindingDialog({
           </select>
         </label>
         <label className={styles.field}>
-          <span>Filter column</span>
+          <span>{t('Filter column')}</span>
           <select
             value={form.filterCol}
             disabled={!cols}
             onChange={(e) => set({ filterCol: e.target.value, filterVal: '' })}
           >
-            <option value="">None</option>
+            <option value="">{t('None')}</option>
             {(cols?.filter_columns || []).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
         {form.filterCol && (
           <label className={styles.field}>
-            <span>Device / reading</span>
+            <span>{t('Device / reading')}</span>
             <select value={form.filterVal} onChange={(e) => set({ filterVal: e.target.value })}>
-              <option value="">Select…</option>
+              <option value="">{t('Select…')}</option>
               {form.filterVal && !values.includes(form.filterVal) && <option value={form.filterVal}>{form.filterVal}</option>}
               {values.map((v) => <option key={v} value={v}>{v}</option>)}
             </select>
           </label>
         )}
         <label className={styles.field}>
-          <span>Timestamp column{requireTs ? ' (required)' : ''}</span>
+          <span>{t('Timestamp column')}{requireTs ? t(' (required)') : ''}</span>
           <select value={form.tsCol} disabled={!cols} onChange={(e) => set({ tsCol: e.target.value })}>
-            <option value="">None</option>
+            <option value="">{t('None')}</option>
             {(cols?.ts_columns || []).map((c) => <option key={c} value={c}>{c}</option>)}
           </select>
         </label>
@@ -134,27 +136,27 @@ export default function TwinBindingDialog({
         {problem && <Alert severity="warning">{problem}</Alert>}
         {valid && (
           <div className={styles.preview} aria-live="polite">
-            <span>Latest value</span>
+            <span>{t('Latest value')}</span>
             <strong>
               {preview.isPending && 'reading…'}
               {preview.isError && 'could not read'}
               {preview.isSuccess && (raw?.value == null ? 'no reading' : String(raw.value))}
             </strong>
-            {stale != null && <small>{Math.round(stale / 1000)} s old</small>}
+            {stale != null && <small>{Math.round(stale / 1000)} {t('s old')}</small>}
           </div>
         )}
       </DialogContent>
       <DialogActions>
         {binding && (
-          <Button color="error" onClick={() => onSave(null)}>Disconnect</Button>
+          <Button color="error" onClick={() => onSave(null)}>{t('Disconnect')}</Button>
         )}
-        <Button onClick={onClose}>Cancel</Button>
+        <Button onClick={onClose}>{t('Cancel')}</Button>
         <Button
           variant="contained"
           disabled={!valid}
           onClick={() => onSave(bindingFromForm(form))}
         >
-          Connect
+          {t('Connect')}
         </Button>
       </DialogActions>
     </Dialog>

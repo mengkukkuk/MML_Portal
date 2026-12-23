@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useState } from 'react'
 import AddOutlined from '@mui/icons-material/AddOutlined'
 import SettingsOutlined from '@mui/icons-material/SettingsOutlined'
@@ -23,6 +24,7 @@ import styles from './DigitalTwin.module.css'
 export default function TwinSceneSwitcher({
   layouts, activeId, canManage, disabled, onSelect, onCreate, onRename, onDelete,
 }) {
+  const t = useTranslation()
   const [adding, setAdding] = useState(false)
   const [managing, setManaging] = useState(false)
   const [name, setName] = useState('')
@@ -39,21 +41,21 @@ export default function TwinSceneSwitcher({
       await fn()
       done()
     } catch (e) {
-      setError(apiErrorMessage(e, 'That did not work. Try again.'))
+      setError(apiErrorMessage(e, t('That did not work. Try again.')))
     } finally {
       setBusy(false)
     }
   }
 
   const openAdd = () => { setName(''); setKind('empty'); setError(''); setAdding(true) }
-  const problem = (exceptId) => (name.trim() === '' ? '' : sceneNameProblem(name, layouts, exceptId))
+  const problem = (exceptId) => (name.trim() === '' ? '' : sceneNameProblem(name, layouts, exceptId, t))
   const submitAdd = () => {
-    const p = sceneNameProblem(name, layouts)
+    const p = sceneNameProblem(name, layouts, null, t)
     if (p) { setError(p); return }
     run(() => onCreate(name.trim(), kind), () => setAdding(false))
   }
   const submitRename = () => {
-    const p = sceneNameProblem(name, layouts, renaming.id)
+    const p = sceneNameProblem(name, layouts, renaming.id, t)
     if (p) { setError(p); return }
     run(() => onRename(renaming, name.trim()), () => setRenaming(null))
   }
@@ -62,10 +64,10 @@ export default function TwinSceneSwitcher({
     <div className={styles.sceneSwitcher}>
       {layouts.length > 0 && (
         <label className={styles.field}>
-          <span className={styles.srOnly}>Scene</span>
+          <span className={styles.srOnly}>{t('Scene')}</span>
           <select
             className={styles.select}
-            aria-label="Scene"
+            aria-label={t('Scene')}
             value={activeId ?? ''}
             disabled={disabled}
             onChange={(e) => onSelect(Number(e.target.value))}
@@ -76,7 +78,7 @@ export default function TwinSceneSwitcher({
       )}
       {canManage && (
         <>
-          <button type="button" className={styles.iconButton} disabled={disabled} onClick={openAdd} title="Add a scene" aria-label="Add a scene">
+          <button type="button" className={styles.iconButton} disabled={disabled} onClick={openAdd} title={t('Add a scene')} aria-label={t('Add a scene')}>
             <AddOutlined fontSize="small" />
           </button>
           <button
@@ -84,8 +86,8 @@ export default function TwinSceneSwitcher({
             className={styles.iconButton}
             disabled={disabled}
             onClick={() => { setError(''); setManaging(true) }}
-            title="Rename or delete scenes"
-            aria-label="Manage scenes"
+            title={t('Rename or delete scenes')}
+            aria-label={t('Manage scenes')}
           >
             <SettingsOutlined fontSize="small" />
           </button>
@@ -93,65 +95,65 @@ export default function TwinSceneSwitcher({
       )}
 
       <Dialog open={adding} onClose={() => setAdding(false)} fullWidth maxWidth="xs">
-        <DialogTitle>Add a scene</DialogTitle>
+        <DialogTitle>{t('Add a scene')}</DialogTitle>
         <DialogContent className={styles.dialogStack}>
           <TextField
             autoFocus
             fullWidth
             size="small"
-            label="Scene name"
+            label={t('Scene name')}
             value={name}
             onChange={(e) => { setName(e.target.value); setError('') }}
             onKeyDown={(e) => { if (e.key === 'Enter') submitAdd() }}
             error={!!problem(null)}
             helperText={problem(null) || ' '}
           />
-          <div className={styles.radioStack} role="radiogroup" aria-label="Start from">
-            <label><input type="radio" name="scene-kind" checked={kind === 'empty'} onChange={() => setKind('empty')} /> Start empty and place my own</label>
-            <label><input type="radio" name="scene-kind" checked={kind === 'sample'} onChange={() => setKind('sample')} /> Start from the sample line</label>
+          <div className={styles.radioStack} role="radiogroup" aria-label={t('Start from')}>
+            <label><input type="radio" name="scene-kind" checked={kind === 'empty'} onChange={() => setKind('empty')} /> {t('Start empty and place my own')}</label>
+            <label><input type="radio" name="scene-kind" checked={kind === 'sample'} onChange={() => setKind('sample')} /> {t('Start from the sample line')}</label>
           </div>
           {error && <Alert severity="error">{error}</Alert>}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setAdding(false)}>Cancel</Button>
-          <Button variant="contained" disabled={busy} onClick={submitAdd}>Add scene</Button>
+          <Button onClick={() => setAdding(false)}>{t('Cancel')}</Button>
+          <Button variant="contained" disabled={busy} onClick={submitAdd}>{t('Add scene')}</Button>
         </DialogActions>
       </Dialog>
 
       <Dialog open={managing} onClose={() => setManaging(false)} fullWidth maxWidth="xs">
-        <DialogTitle>Scenes</DialogTitle>
+        <DialogTitle>{t('Scenes')}</DialogTitle>
         <DialogContent className={styles.dialogStack}>
           <ul className={styles.sceneRows}>
             {layouts.map((l) => (
               <li key={l.id}>
                 <span>{l.name}</span>
                 <span>
-                  <Button size="small" onClick={() => { setName(l.name); setError(''); setRenaming(l) }}>Rename</Button>
+                  <Button size="small" onClick={() => { setName(l.name); setError(''); setRenaming(l) }}>{t('Rename')}</Button>
                   <Button
                     size="small"
                     color="error"
                     disabled={layouts.length <= 1}
                     onClick={() => { setError(''); setDeleting(l) }}
                   >
-                    Delete
+                    {t('Delete')}
                   </Button>
                 </span>
               </li>
             ))}
           </ul>
-          {layouts.length <= 1 && <p className={styles.dialogNote}>A line keeps at least one scene.</p>}
+          {layouts.length <= 1 && <p className={styles.dialogNote}>{t('A line keeps at least one scene.')}</p>}
         </DialogContent>
-        <DialogActions><Button onClick={() => setManaging(false)}>Close</Button></DialogActions>
+        <DialogActions><Button onClick={() => setManaging(false)}>{t('Close')}</Button></DialogActions>
       </Dialog>
 
       <Dialog open={!!renaming} onClose={() => setRenaming(null)} fullWidth maxWidth="xs">
-        <DialogTitle>Rename scene</DialogTitle>
+        <DialogTitle>{t('Rename scene')}</DialogTitle>
         <DialogContent className={styles.dialogStack}>
           <TextField
             autoFocus
             fullWidth
             size="small"
-            label="New name"
+            label={t('New name')}
             value={name}
             onChange={(e) => { setName(e.target.value); setError('') }}
             onKeyDown={(e) => { if (e.key === 'Enter') submitRename() }}
@@ -161,23 +163,23 @@ export default function TwinSceneSwitcher({
           {error && <Alert severity="error">{error}</Alert>}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setRenaming(null)}>Cancel</Button>
-          <Button variant="contained" disabled={busy} onClick={submitRename}>Rename</Button>
+          <Button onClick={() => setRenaming(null)}>{t('Cancel')}</Button>
+          <Button variant="contained" disabled={busy} onClick={submitRename}>{t('Rename')}</Button>
         </DialogActions>
       </Dialog>
 
       <Dialog open={!!deleting} onClose={() => setDeleting(null)} fullWidth maxWidth="xs">
-        <DialogTitle>Delete scene</DialogTitle>
+        <DialogTitle>{t('Delete scene')}</DialogTitle>
         <DialogContent className={styles.dialogStack}>
           <p className={styles.dialogNote}>
-            Delete “{deleting?.name}” with all its objects and data connections? This cannot be undone.
+            {t('Delete “{name}” with all its objects and data connections? This cannot be undone.', { name: deleting?.name })}
           </p>
           {error && <Alert severity="error">{error}</Alert>}
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setDeleting(null)}>Cancel</Button>
+          <Button onClick={() => setDeleting(null)}>{t('Cancel')}</Button>
           <Button color="error" variant="contained" disabled={busy} onClick={() => run(() => onDelete(deleting), () => setDeleting(null))}>
-            Delete scene
+            {t('Delete scene')}
           </Button>
         </DialogActions>
       </Dialog>

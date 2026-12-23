@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useModelLibrary } from './ModelLibraryProvider'
 import { useEffect, useRef, useState } from 'react'
 import styles from './DigitalTwin.module.css'
@@ -81,6 +82,7 @@ export default function TwinScene({
   const [white, changeBackground] = useViewToggle('whiteBackground', false)
   const [grid, changeGrid] = useViewToggle('gridVisible', true)
   const [numbers, changeNumbers] = useViewToggle('gridNumbers', false)
+  const t = useTranslation()
   const [controls, setControls] = useState(null)
   const enabledRef = useRef(controlsEnabled)
   enabledRef.current = controlsEnabled
@@ -147,10 +149,10 @@ export default function TwinScene({
         {children}
       </Canvas>
       <SceneCompass controls={controls} white={white} />
-      <div className={styles.viewControls} role="group" aria-label="Scene view" data-twin-background={white ? 'white' : 'dark'}>
-        <label><input type="checkbox" checked={white} onChange={changeBackground} />White background</label>
-        <label><input type="checkbox" checked={grid} onChange={changeGrid} />Grid</label>
-        <label><input type="checkbox" checked={grid && numbers} disabled={!grid} onChange={changeNumbers} />Numbers (m)</label>
+      <div className={styles.viewControls} role="group" aria-label={t('Scene view')} data-twin-background={white ? 'white' : 'dark'}>
+        <label><input type="checkbox" checked={white} onChange={changeBackground} />{t('White background')}</label>
+        <label><input type="checkbox" checked={grid} onChange={changeGrid} />{t('Grid')}</label>
+        <label><input type="checkbox" checked={grid && numbers} disabled={!grid} onChange={changeNumbers} />{t('Numbers (m)')}</label>
         {grid && <span>1 m × 1 m</span>}
       </div>
     </>

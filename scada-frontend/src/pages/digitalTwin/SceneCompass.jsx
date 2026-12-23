@@ -1,8 +1,10 @@
+import { useTranslation } from '@/i18n'
 import { useEffect, useRef, useState } from 'react'
 import { compassPoints, compassTurn, sceneHeading } from './sceneHeading'
 import styles from './DigitalTwin.module.css'
 
 export default function SceneCompass({ controls, white }) {
+  const t = useTranslation()
   const [angle, setAngle] = useState(0)
   const frame = useRef(null)
   useEffect(() => {
@@ -42,7 +44,7 @@ export default function SceneCompass({ controls, white }) {
   const turn = angle * 180 / Math.PI
   return (
     <div className={styles.compass} data-white={white} role="group"
-      aria-label={`Scene compass, facing ${bearing} ${degrees}°. North is −Z, east is +X.`}>
+      aria-label={t('Scene compass, facing {bearing} {degrees}°. North is −Z, east is +X.', { bearing, degrees })}>
       <svg viewBox="-52 -52 104 104" aria-hidden="true">
         <circle r="49" fill="var(--dial)" stroke="var(--rim)" />
         <g transform={`rotate(${turn})`}>
@@ -60,7 +62,7 @@ export default function SceneCompass({ controls, white }) {
       {compassPoints.map((name, index) => {
         const a = angle + index * Math.PI / 2
         return (
-          <button key={name} type="button" title={`Face ${name}`} aria-label={`Face ${name}`}
+          <button key={name} type="button" title={t('Face {direction}', { direction: t(name) })} aria-label={t('Face {direction}', { direction: t(name) })}
             disabled={!controls} onClick={() => face(index)}
             style={{ left: `${50 + 37.5 * Math.sin(a)}%`, top: `${50 - 37.5 * Math.cos(a)}%` }}>
             {name[0]}

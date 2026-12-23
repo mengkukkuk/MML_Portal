@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchParameters, fetchRecipes } from '@/api/digitalTwin'
@@ -13,6 +14,7 @@ const VERDICT_TEXT = { pass: 'OK · PASS', fail: 'NG · REJECT' }
 
 /** One camera of the Live Stations board: its newest picture, the verdict, the counts and earlier pictures. */
 export default function StationCard({ card, live, canEdit }) {
+  const t = useTranslation()
   const { obj, device, code, folder, state } = card
   const { frame, src, status, folderMissing } = useStationImage({ folder })
   const figures = stationFigures(obj, { device, readings: live.readings, now: live.now, staleMs: live.staleMs })
@@ -40,25 +42,25 @@ export default function StationCard({ card, live, canEdit }) {
   const taken = shown ? Date.parse(shown.taken_at) : NaN
   const caption = shown && Number.isFinite(taken)
     ? [shown.name, picked ? new Date(taken).toLocaleString() : new Date(taken).toLocaleTimeString(),
-      picked ? null : ageLabel(taken, live.now)].filter(Boolean).join(' · ')
+      picked ? null : ageLabel(taken, live.now, t)].filter(Boolean).join(' · ')
     : ''
   const address = device?.ip_address ? `${device.ip_address}${device.port ? `:${device.port}` : ''}` : null
   const dimmed = state !== 'live'
 
   return (
-    <article className={`${styles.card} ${dimmed ? styles.dimmed : ''}`} aria-label={`Station ${card.label}`}>
+    <article className={`${styles.card} ${dimmed ? styles.dimmed : ''}`} aria-label={t('Station {name}', { name: card.label })}>
       <header className={styles.head}>
         <span className={styles.code}>{code ?? '—'}</span>
         <h3>{card.label}</h3>
         {address && <span className={styles.addr}>{address}</span>}
         <span className={`${styles.state} ${state === 'live' ? styles.stateOk : ''}`}>
-          {state === 'live' ? 'Running' : state === 'offline' ? 'Offline' : 'Not linked'}
+          {state === 'live' ? t('Running') : state === 'offline' ? t('Offline') : t('Not linked')}
         </span>
       </header>
       <p className={styles.line}>
         {state === 'live'
           ? [recipe ? `Recipe #${recipe.recipe_id}${recipe.recipe_label ? ` (${recipe.recipe_label})` : ''}` : (sku ? `SKU ${sku}` : null),
-            device?.last_measured_at ? `last result ${ageLabel(Date.parse(device.last_measured_at), live.now)}` : null]
+            device?.last_measured_at ? t('last result {age}', { age: ageLabel(Date.parse(device.last_measured_at), live.now, t) }) : null]
             .filter(Boolean).join(' · ') || '—'
           : offlineText(device, live.now)}
       </p>
@@ -66,47 +68,47 @@ export default function StationCard({ card, live, canEdit }) {
       <div className={styles.body}>
         <div className={styles.frame}>
           {shownSrc ? (
-            <button type="button" className={styles.imageButton} onClick={() => setZoom(true)} aria-label="Enlarge picture">
-              <img src={shownSrc} alt={`Latest picture from ${card.label}`} />
+            <button type="button" className={styles.imageButton} onClick={() => setZoom(true)} aria-label={t('Enlarge picture')}>
+              <img src={shownSrc} alt={t('Latest picture from {name}', { name: card.label })} />
             </button>
           ) : (
             <p className={styles.empty}>
-              {status === 'loading' ? 'Loading picture…' : status === 'error'
-                ? 'The picture could not be loaded.'
-                : panelEmptyText({ folder, canEdit, folderMissing })}
+              {status === 'loading' ? t('Loading picture…') : status === 'error'
+                ? t('The picture could not be loaded.')
+                : panelEmptyText({ folder, canEdit, folderMissing }, t)}
             </p>
           )}
-          {picked && <span className={`${styles.tag} ${styles.tagPast}`}>EARLIER</span>}
+          {picked && <span className={`${styles.tag} ${styles.tagPast}`}>{t('EARLIER')}</span>}
         </div>
 
         <div className={styles.side}>
           {verdict.kind !== 'none' && !picked ? (
             <div className={`${styles.verdict} ${verdict.kind === 'pass' ? styles.verdictPass : styles.verdictFail}`}>
-              <span className={styles.verdictLabel}>Inspection verdict{verdict.serial ? ` · ${verdict.serial}` : ''}</span>
-              <strong>{VERDICT_TEXT[verdict.kind]}</strong>
-              {verdict.defect && <span className={styles.defect}>Defect: {verdict.defect}</span>}
+              <span className={styles.verdictLabel}>{t('Inspection verdict')}{verdict.serial ? ` · ${verdict.serial}` : ''}</span>
+              <strong>{t(VERDICT_TEXT[verdict.kind])}</strong>
+              {verdict.defect && <span className={styles.defect}>{t('Defect:')} {verdict.defect}</span>}
             </div>
           ) : (
             <div className={`${styles.verdict} ${styles.verdictNone}`}>
-              <span className={styles.verdictLabel}>Inspection verdict</span>
-              <strong>{picked ? 'Earlier picture' : state === 'live' ? 'No result yet' : 'No live verdict'}</strong>
+              <span className={styles.verdictLabel}>{t('Inspection verdict')}</span>
+              <strong>{picked ? t('Earlier picture') : state === 'live' ? t('No result yet') : t('No live verdict')}</strong>
             </div>
           )}
           <dl className={styles.tiles}>
-            <div><dt>Pass count</dt><dd>{count(figures.pass)}</dd></div>
-            <div><dt>Fail count</dt><dd className={figures.fail ? styles.failText : undefined}>{count(figures.fail)}</dd></div>
-            <div><dt>First-pass yield</dt><dd>{percent(figures.yieldPct)}</dd></div>
-            <div><dt>Cycle time</dt><dd>{ms(figures.cycleMs)}</dd></div>
+            <div><dt>{t('Pass count')}</dt><dd>{count(figures.pass)}</dd></div>
+            <div><dt>{t('Fail count')}</dt><dd className={figures.fail ? styles.failText : undefined}>{count(figures.fail)}</dd></div>
+            <div><dt>{t('First-pass yield')}</dt><dd>{percent(figures.yieldPct)}</dd></div>
+            <div><dt>{t('Cycle time')}</dt><dd>{ms(figures.cycleMs)}</dd></div>
           </dl>
         </div>
       </div>
       {caption && <p className={styles.caption}>{caption}</p>}
-      {picked && <button type="button" className={styles.link} onClick={() => setPicked(null)}>Back to live</button>}
+      {picked && <button type="button" className={styles.link} onClick={() => setPicked(null)}>{t('Back to live')}</button>}
 
       {folder && (
         <section>
           <button type="button" className={styles.link} aria-expanded={showHistory} onClick={() => setShowHistory((v) => !v)}>
-            {showHistory ? 'Hide earlier images' : 'Earlier images'}
+            {showHistory ? t('Hide earlier images') : t('Earlier images')}
           </button>
           {showHistory && (
             <StationHistory folder={folder} pickedKey={picked ? `${picked.day}/${picked.name}` : null} onPick={setPicked} />
@@ -115,8 +117,8 @@ export default function StationCard({ card, live, canEdit }) {
       )}
 
       {zoom && shownSrc && (
-        <div className={styles.zoom} onClick={() => setZoom(false)} role="dialog" aria-label="Picture, enlarged">
-          <img src={shownSrc} alt={`Picture from ${card.label}, enlarged`} />
+        <div className={styles.zoom} onClick={() => setZoom(false)} role="dialog" aria-label={t('Picture, enlarged')}>
+          <img src={shownSrc} alt={t('Picture from {name}, enlarged', { name: card.label })} />
         </div>
       )}
     </article>

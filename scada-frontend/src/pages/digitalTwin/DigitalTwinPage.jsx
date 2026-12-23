@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useEffect, useState } from 'react'
 import { Link, useBlocker, useSearchParams } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
@@ -31,6 +32,7 @@ const POLL_MS = 2000
  * it moves from the data columns an admin bound to each belt, product and machine.
  */
 export default function DigitalTwinPage() {
+  const t = useTranslation()
   const canEdit = useAuthStore((s) => s.user?.role ?? null) === 'admin'
   const queryClient = useQueryClient()
   const { snackbar, notify, closeSnackbar } = useNotify()
@@ -97,7 +99,7 @@ export default function DigitalTwinPage() {
       await queryClient.invalidateQueries({ queryKey: ['twin-lines'] })
       setLineCode(row.code)
     } catch (e) {
-      setSetupError(apiErrorMessage(e, 'Could not create the line.'))
+      setSetupError(apiErrorMessage(e, t('Could not create the line.')))
     } finally {
       setSetupBusy(false)
     }
@@ -121,7 +123,7 @@ export default function DigitalTwinPage() {
     try {
       await makeScene('Main', kind)
     } catch (e) {
-      setSetupError(apiErrorMessage(e, 'Could not create the scene.'))
+      setSetupError(apiErrorMessage(e, t('Could not create the scene.')))
     } finally {
       setSetupBusy(false)
     }
@@ -148,9 +150,9 @@ export default function DigitalTwinPage() {
 
   let body
   if (linesQuery.isError) {
-    body = <Alert severity="warning">{apiErrorMessage(linesQuery.error, 'The digital twin service is not available.')}</Alert>
+    body = <Alert severity="warning">{apiErrorMessage(linesQuery.error, t('The digital twin service is not available.'))}</Alert>
   } else if (linesQuery.isPending) {
-    body = <p className={styles.empty}>Loading the production line…</p>
+    body = <p className={styles.empty}>{t('Loading the production line…')}</p>
   } else if (!line) {
     body = (
       <TwinSetup
@@ -185,9 +187,9 @@ export default function DigitalTwinPage() {
   } else if (doc.scene) {
     body = <TwinViewer key={activeLayoutId} scene={doc.scene} live={live} selectedId={selectedId} onSelect={setSelectedId} canEdit={canEdit} />
   } else if (doc.error) {
-    body = <Alert severity="error">{apiErrorMessage(doc.error, 'The scene could not be loaded.')}</Alert>
+    body = <Alert severity="error">{apiErrorMessage(doc.error, t('The scene could not be loaded.'))}</Alert>
   } else {
-    body = <p className={styles.empty}>Loading the scene…</p>
+    body = <p className={styles.empty}>{t('Loading the scene…')}</p>
   }
 
   const dataOk = !live.error
@@ -195,9 +197,9 @@ export default function DigitalTwinPage() {
     <div className={styles.page}>
       <div className={styles.bar}>
         {/* The scene picker is the heading once there is a line; until then say where we are. */}
-        {!line && <span className={styles.title}>Digital Twin</span>}
+        {!line && <span className={styles.title}>{t('Digital Twin')}</span>}
         {lines.length > 1 && (
-          <label className={styles.field}>Line
+          <label className={styles.field}>{t('Line')}
             <select className={styles.select} value={line?.code ?? ''} onChange={(e) => { setLineCode(e.target.value); setLayoutId(null); setSelectedId(null) }}>
               {lines.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
             </select>
@@ -216,21 +218,21 @@ export default function DigitalTwinPage() {
           />
         )}
         {line && !editing && (
-          <nav className={styles.pageLinks} aria-label="Digital twin pages">
-            <Link className={styles.button} to={twinPath('stations', activeLayoutId, lines.length > 1 ? line.code : null)}>Live Stations</Link>
-            <Link className={styles.button} to={twinPath('alerts', activeLayoutId, lines.length > 1 ? line.code : null)}>Alerts</Link>
-            <Link className={styles.button} to={twinPath('setup', activeLayoutId, lines.length > 1 ? line.code : null)}>Config &amp; setup</Link>
+          <nav className={styles.pageLinks} aria-label={t('Digital twin pages')}>
+            <Link className={styles.button} to={twinPath('stations', activeLayoutId, lines.length > 1 ? line.code : null)}>{t('Live Stations')}</Link>
+            <Link className={styles.button} to={twinPath('alerts', activeLayoutId, lines.length > 1 ? line.code : null)}>{t('Alerts')}</Link>
+            <Link className={styles.button} to={twinPath('setup', activeLayoutId, lines.length > 1 ? line.code : null)}>{t('Config & setup')}</Link>
           </nav>
         )}
         <span className={styles.spacer} />
-        {doc.scene && <span className={styles.hint}>Drag to orbit · right-drag to pan · scroll to zoom · click an object for details</span>}
+        {doc.scene && <span className={styles.hint}>{t('Drag to orbit · right-drag to pan · scroll to zoom · click an object for details')}</span>}
         {doc.scene && canEdit && !editing && (
-          <button type="button" className={styles.button} onClick={() => setEditing(true)}>Edit scene</button>
+          <button type="button" className={styles.button} onClick={() => setEditing(true)}>{t('Edit scene')}</button>
         )}
-        {editing && <span className={`${styles.chip} ${styles.chipWarn}`}>Editing</span>}
+        {editing && <span className={`${styles.chip} ${styles.chipWarn}`}>{t('Editing')}</span>}
         {doc.scene && (
           <span className={`${styles.chip} ${dataOk ? styles.chipOk : styles.chipWarn}`}>
-            <span className={styles.dot} />{dataOk ? 'Live' : 'Data error'}
+            <span className={styles.dot} />{dataOk ? t('Live') : t('Data error')}
           </span>
         )}
       </div>

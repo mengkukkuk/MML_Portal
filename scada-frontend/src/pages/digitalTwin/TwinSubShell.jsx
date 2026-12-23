@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { Link } from 'react-router-dom'
 import { twinPath } from './twinLinks'
 import styles from './DigitalTwin.module.css'
@@ -13,13 +14,14 @@ export const SUB_PAGES = [
  * sections side by side (the open one marked). Carries the scene so back and forth keep it.
  */
 export default function TwinSubShell({ title, active, layoutId, lineCode, children }) {
+  const t = useTranslation()
   return (
     <div className={styles.page}>
       <div className={styles.bar}>
-        <Link className={styles.button} to={twinPath('line', layoutId, lineCode)}>← 3D line</Link>
-        <h2 className={styles.subTitle}>{title}</h2>
+        <Link className={styles.button} to={twinPath('line', layoutId, lineCode)}>{t('← 3D line')}</Link>
+        <h2 className={styles.subTitle}>{t(title)}</h2>
         <span className={styles.spacer} />
-        <nav className={styles.pageLinks} aria-label="Digital twin pages">
+        <nav className={styles.pageLinks} aria-label={t('Digital twin pages')}>
           {SUB_PAGES.map((p) => (
             <Link
               key={p.id}
@@ -27,7 +29,7 @@ export default function TwinSubShell({ title, active, layoutId, lineCode, childr
               to={twinPath(p.id, layoutId, lineCode)}
               aria-current={p.id === active ? 'page' : undefined}
             >
-              {p.label}
+              {t(p.label)}
             </Link>
           ))}
         </nav>

@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import Traffic from '@mui/icons-material/Traffic'
 import WarningAmber from '@mui/icons-material/WarningAmber'
 import NotificationsActive from '@mui/icons-material/NotificationsActive'
@@ -37,22 +38,23 @@ const icons = {
  * it to add it at the centre of the view (also the way to add one without a mouse drag).
  */
 export default function TwinPalette({ onAddAtCentre, onDraw, drawing, disabled }) {
+  const t = useTranslation()
   const { categories, warnings } = useModelLibrary()
   return (
     <div className={styles.palette}>
-      <p className={styles.paletteHint}>Drag onto the floor, or click to add at the centre of the view.</p>
+      <p className={styles.paletteHint}>{t('Drag onto the floor, or click to add at the centre of the view.')}</p>
       {warnings.map((message, i) => <p key={i} role="alert">{message}</p>)}
       <button type="button" className={`${styles.tile} ${styles.drawTile}`} aria-pressed={drawing}
         disabled={disabled} onClick={onDraw}>
         <Draw style={{ fontSize: 16 }} />
-        {drawing ? 'Stop drawing' : 'Draw a belt'}
+        {drawing ? t('Stop drawing') : t('Draw a belt')}
       </button>
       {categories.map(({ title, color, tiles }) => (
         <details key={title} className={styles.category} open>
-          <summary>{title} <span>{tiles.length}</span></summary>
-          {tiles.length === 0 && <p className={styles.paletteHint}>Upload a GLB in Config &amp; setup.</p>}
+          <summary>{tiles.some(tile => !tile.file) ? t(title) : title} <span>{tiles.length}</span></summary>
+          {tiles.length === 0 && <p className={styles.paletteHint}>{t('Upload a GLB in Config & setup.')}</p>}
           <div className={styles.categoryTiles}>
-            {tiles.map(({ key, label }) => {
+            {tiles.map(({ key, label, file }) => {
               const Icon = icons[key]
               return (
                 <button
@@ -68,7 +70,7 @@ export default function TwinPalette({ onAddAtCentre, onDraw, drawing, disabled }
                   onClick={() => onAddAtCentre(key)}
                 >
                   {Icon ? <Icon style={{ color, fontSize: 16 }} /> : <span className={styles.tileSwatch} style={{ background: color }} />}
-                  {label}
+                  {file ? label : t(label)}
                 </button>
               )
             })}

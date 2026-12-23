@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import Button from '@mui/material/Button'
 import Dialog from '@mui/material/Dialog'
 import DialogActions from '@mui/material/DialogActions'
@@ -30,13 +31,14 @@ export function ImportLayoutDialog({ open, container, onClose, onImport }) {
 }
 
 export function UnsavedChangesDialog({ open, container, onStay, onDiscard }) {
+  const t = useTranslation()
   return (
     <Dialog open={open} container={container} onClose={onStay}>
-      <DialogTitle>Discard unsaved changes?</DialogTitle>
-      <DialogContent><DialogContentText>Your draft has not been published. Discarding restores the current server revision.</DialogContentText></DialogContent>
+      <DialogTitle>{t('Discard unsaved changes?')}</DialogTitle>
+      <DialogContent><DialogContentText>{t('Your draft has not been published. Discarding restores the current server revision.')}</DialogContentText></DialogContent>
       <DialogActions>
-        <Button onClick={onStay}>Keep editing</Button>
-        <Button color="error" onClick={onDiscard}>Discard draft</Button>
+        <Button onClick={onStay}>{t('Keep editing')}</Button>
+        <Button color="error" onClick={onDiscard}>{t('Discard draft')}</Button>
       </DialogActions>
     </Dialog>
   )

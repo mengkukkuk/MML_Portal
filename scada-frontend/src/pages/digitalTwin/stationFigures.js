@@ -1,3 +1,7 @@
+import { translate } from '../../i18n/translate.js'
+
+const english = (text, params) => translate('en', text, params)
+
 /**
  * stationFigures - the numbers and words of a camera's station panel.
  *
@@ -32,22 +36,22 @@ export function stationFigures(obj, { device, readings, now, staleMs }) {
 }
 
 /** "12 s ago" - how long ago a frame was taken. Never negative. */
-export function ageLabel(takenAtMs, now) {
+export function ageLabel(takenAtMs, now, t = english) {
   if (!Number.isFinite(takenAtMs) || !Number.isFinite(now)) return '—'
   const s = Math.floor((now - takenAtMs) / 1000)
-  if (s < 5) return 'just now'
-  if (s < 60) return `${s} s ago`
-  if (s < 3600) return `${Math.floor(s / 60)} min ago`
-  if (s < 86_400) return `${Math.floor(s / 3600)} h ago`
-  return `${Math.floor(s / 86_400)} d ago`
+  if (s < 5) return t('just now')
+  if (s < 60) return t('{count} s ago', { count: s })
+  if (s < 3600) return t('{count} min ago', { count: Math.floor(s / 60) })
+  if (s < 86_400) return t('{count} h ago', { count: Math.floor(s / 3600) })
+  return t('{count} d ago', { count: Math.floor(s / 86_400) })
 }
 
-export function panelEmptyText({ folder, canEdit, folderMissing = false }) {
+export function panelEmptyText({ folder, canEdit, folderMissing = false }, t = english) {
   if (!folder) {
     return canEdit
-      ? 'No image folder chosen. Use Edit scene to pick one.'
-      : 'No image folder chosen for this camera.'
+      ? t('No image folder chosen. Use Edit scene to pick one.')
+      : t('No image folder chosen for this camera.')
   }
-  if (folderMissing) return `The folder ${folder} was not found in the image root.`
-  return `No image yet in ${folder}.`
+  if (folderMissing) return t('The folder {folder} was not found in the image root.', { folder })
+  return t('No image yet in {folder}.', { folder })
 }

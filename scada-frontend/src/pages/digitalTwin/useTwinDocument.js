@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '@/api/client'
@@ -14,6 +15,7 @@ import { normalizeScene } from './twinDoc'
  * lost race never costs the admin their unsaved work.
  */
 export default function useTwinDocument({ layoutId, notify, onConflict }) {
+  const t = useTranslation()
   const queryClient = useQueryClient()
   const query = useQuery({
     queryKey: ['twin-layout', layoutId],
@@ -53,19 +55,19 @@ export default function useTwinDocument({ layoutId, notify, onConflict }) {
       saved(draft, row.revision)
       queryClient.setQueryData(['twin-layout', layoutId], row)
       queryClient.invalidateQueries({ queryKey: ['twin-layouts'] })
-      notify?.('Scene saved.')
+      notify?.(t('Scene saved.'))
       return row
     } catch (e) {
       if (e?.response?.status === 409) {
         onConflict?.()
         return null
       }
-      notify?.(apiErrorMessage(e, 'Failed to save the scene.'), 'error')
+      notify?.(apiErrorMessage(e, t('Failed to save the scene.')), 'error')
       return null
     } finally {
       setSaving(false)
     }
-  }, [layoutId, draft, revision, saved, queryClient, notify, onConflict])
+  }, [layoutId, draft, revision, saved, queryClient, notify, onConflict, t])
 
   /** Replace the draft with the server's current revision (after a 409). */
   const reload = useCallback(async () => {
@@ -73,9 +75,9 @@ export default function useTwinDocument({ layoutId, notify, onConflict }) {
       const result = await query.refetch({ throwOnError: true })
       load(normalizeScene(result.data.doc), result.data.revision)
     } catch (e) {
-      notify?.(apiErrorMessage(e, 'The stored scene could not be loaded. Your draft is still intact.'), 'error')
+      notify?.(apiErrorMessage(e, t('The stored scene could not be loaded. Your draft is still intact.')), 'error')
     }
-  }, [query, load, notify])
+  }, [query, load, notify, t])
 
   return {
     scene: draft,

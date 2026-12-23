@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useState } from 'react'
 import { signalFor } from './signals'
 import StationPanel from './StationPanel'
@@ -10,27 +11,28 @@ const STATE_TEXT = { nodata: 'No data', stopped: 'Stopped', live: 'Live', retain
 
 /** The selected object's live facts, floated over the scene. */
 function ObjectPanel({ obj, device, speed, signal, onClose }) {
+  const t = useTranslation()
   return (
-    <aside className={styles.panel} aria-label="Selected object">
-      <h3>{obj.label} <button type="button" className={styles.button} onClick={onClose} style={{ float: 'right', padding: '0 8px' }}>×</button></h3>
+    <aside className={styles.panel} aria-label={t('Selected object')}>
+      <h3>{obj.label} <button type="button" className={styles.button} aria-label={t('Close')} onClick={onClose} style={{ float: 'right', padding: '0 8px' }}>×</button></h3>
       <dl>
-        <dt>Type</dt><dd>{signalFor(obj)?.label ?? obj.type}</dd>
+        <dt>{t('Type')}</dt><dd>{t(signalFor(obj)?.label ?? obj.type)}</dd>
         {signal && <>
-          <dt>Reading</dt><dd>{signal.unavailable ? 'NO DATA' : signal.value ?? signal.text}</dd>
-          {signal.state && <><dt>State</dt><dd>{signal.state}{signal.unmapped ? ' (default)' : ''}</dd></>}
+          <dt>{t('Reading')}</dt><dd>{signal.unavailable ? t('NO DATA') : signal.value ?? signal.text}</dd>
+          {signal.state && <><dt>{t('State')}</dt><dd>{signal.state}{signal.unmapped ? t(' (default)') : ''}</dd></>}
         </>}
         {obj.device_code && (
           <>
-            <dt>Device</dt><dd>{obj.device_code}{device ? (device.online ? ' · online' : ' · offline') : ' · not found'}</dd>
+            <dt>{t('Device')}</dt><dd>{obj.device_code}{device ? (device.online ? t(' · online') : t(' · offline')) : t(' · not found')}</dd>
           </>
         )}
-        {device?.last_ok != null && <><dt>Last result</dt><dd>{device.last_ok ? 'OK' : 'NG'}</dd></>}
-        {device?.yield_pct != null && <><dt>Yield</dt><dd>{device.yield_pct}%</dd></>}
+        {device?.last_ok != null && <><dt>{t('Last result')}</dt><dd>{device.last_ok ? 'OK' : 'NG'}</dd></>}
+        {device?.yield_pct != null && <><dt>{t('Yield')}</dt><dd>{device.yield_pct}%</dd></>}
         {speed && (
           <>
-            <dt>Speed</dt>
+            <dt>{t('Speed')}</dt>
             <dd className={speed.state === 'nodata' ? styles.warn : undefined}>
-              {speed.state === 'nodata' ? 'No data' : `${speed.mps.toFixed(2)} m/s`} · {STATE_TEXT[speed.state]}
+              {speed.state === 'nodata' ? t('No data') : `${speed.mps.toFixed(2)} m/s`} · {t(STATE_TEXT[speed.state])}
             </dd>
           </>
         )}
@@ -41,17 +43,18 @@ function ObjectPanel({ obj, device, speed, signal, onClose }) {
 
 /** The values a released product carries, kept readable after it leaves the belt. */
 function ReleasedPanel({ item, onClose }) {
+  const t = useTranslation()
   const stripe = resultStripe(item.result, item.numberedResult)
   return (
-    <aside className={styles.panel} aria-label="Selected product">
-      <h3>{item.template.label} <button type="button" className={styles.button} onClick={onClose} style={{ float: 'right', padding: '0 8px' }}>×</button></h3>
+    <aside className={styles.panel} aria-label={t('Selected product')}>
+      <h3>{item.template.label} <button type="button" className={styles.button} aria-label={t('Close')} onClick={onClose} style={{ float: 'right', padding: '0 8px' }}>×</button></h3>
       <dl>
         {item.tags.map((t, i) => [
           <dt key={`l${i}`}>{t.label}</dt>,
           <dd key={`v${i}`}>{t.value == null || t.value === '' ? '–' : String(t.value)}</dd>,
         ])}
-        {stripe && <><dt>Result</dt><dd>{stripe.kind === 'other' ? String(item.result) : stripe.text}</dd></>}
-        {!item.tags.length && !stripe && <><dt>Tag</dt><dd>No values set up</dd></>}
+        {stripe && <><dt>{t('Result')}</dt><dd>{stripe.kind === 'other' ? String(item.result) : stripe.text}</dd></>}
+        {!item.tags.length && !stripe && <><dt>{t('Tag')}</dt><dd>{t('No values set up')}</dd></>}
       </dl>
     </aside>
   )

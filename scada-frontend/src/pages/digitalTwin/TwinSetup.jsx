@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useState } from 'react'
 import { isLineCode, lineCodeFromName } from './lineCode'
 import styles from './DigitalTwin.module.css'
@@ -23,6 +24,7 @@ function BeltMark() {
 }
 
 function LineForm({ busy, error, onCreate }) {
+  const t = useTranslation()
   const [name, setName] = useState('')
   const [code, setCode] = useState('')
   const [codeTouched, setCodeTouched] = useState(false)
@@ -35,18 +37,18 @@ function LineForm({ busy, error, onCreate }) {
   return (
     <form className={styles.setupForm} onSubmit={submit}>
       <label className={styles.setupField}>
-        <span>Line name</span>
+        <span>{t('Line name')}</span>
         <input
           type="text"
           value={name}
-          placeholder="Production Line A"
+          placeholder={t('Production Line A')}
           maxLength={128}
           autoFocus
           onChange={(e) => setName(e.target.value)}
         />
       </label>
       <label className={styles.setupField}>
-        <span>Code</span>
+        <span>{t('Code')}</span>
         <input
           type="text"
           value={shownCode}
@@ -54,11 +56,11 @@ function LineForm({ busy, error, onCreate }) {
           aria-invalid={shownCode !== '' && !isLineCode(shownCode)}
           onChange={(e) => { setCodeTouched(true); setCode(e.target.value) }}
         />
-        <small>What devices and the API call this line. Letters, digits, - _ and . only.</small>
+        <small>{t('What devices and the API call this line. Letters, digits, - _ and . only.')}</small>
       </label>
       {error && <p className={styles.setupError} role="alert">{error}</p>}
       <button type="submit" className={styles.setupPrimary} disabled={!ready || busy}>
-        {busy ? 'Creating…' : 'Create line'}
+        {busy ? t('Creating…') : t('Create line')}
       </button>
     </form>
   )
@@ -74,18 +76,19 @@ function LineForm({ busy, error, onCreate }) {
 export default function TwinSetup({
   stage, lineName, canEdit, busy, error, onCreateLine, onCreateScene,
 }) {
+  const t = useTranslation()
   let title
   let body
   if (stage === 'line') {
-    title = canEdit ? 'Set up your production line' : 'No production line yet'
+    title = canEdit ? t('Set up your production line') : t('No production line yet')
     body = canEdit
-      ? 'The digital twin shows one production line in 3D, moving with the data your devices report. Name the line to begin.'
-      : 'An administrator needs to create a production line before the 3D view has anything to show.'
+      ? t('The digital twin shows one production line in 3D, moving with the data your devices report. Name the line to begin.')
+      : t('An administrator needs to create a production line before the 3D view has anything to show.')
   } else {
-    title = canEdit ? `Add a 3D scene to ${lineName}` : 'This line has no 3D scene yet'
+    title = canEdit ? t('Add a 3D scene to {lineName}', { lineName }) : t('This line has no 3D scene yet')
     body = canEdit
-      ? 'Start from a sample line to see how belts, cameras and products follow data, or start empty and place your own.'
-      : 'An administrator needs to create the 3D scene for this line.'
+      ? t('Start from a sample line to see how belts, cameras and products follow data, or start empty and place your own.')
+      : t('An administrator needs to create the 3D scene for this line.')
   }
   return (
     <section className={styles.setup} aria-labelledby="twin-setup-title">
@@ -97,10 +100,10 @@ export default function TwinSetup({
         {canEdit && stage === 'scene' && (
           <div className={styles.setupChoices}>
             <button type="button" className={styles.setupPrimary} disabled={busy} onClick={() => onCreateScene('sample')}>
-              Start with a sample line
+              {t('Start with a sample line')}
             </button>
             <button type="button" className={styles.setupSecondary} disabled={busy} onClick={() => onCreateScene('empty')}>
-              Start empty
+              {t('Start empty')}
             </button>
             {error && <p className={styles.setupError} role="alert">{error}</p>}
           </div>

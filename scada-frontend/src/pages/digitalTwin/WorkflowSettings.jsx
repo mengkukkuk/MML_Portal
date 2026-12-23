@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useState } from 'react'
 import { NumberField } from './fields'
 import WorkflowSourceDialog from './WorkflowSourceDialog'
@@ -9,6 +10,7 @@ const RULE_SUMMARY = { count: 'count goes up', row: 'each new row', trigger: 'tu
 
 /** What a workflow machine releases, onto which belt, and from which table. */
 function MachineSettings({ obj, scene, set }) {
+  const t = useTranslation()
   const [dialog, setDialog] = useState(false)
   const wf = machineWorkflow(obj)
   const templates = scene.objects.filter(isTemplate)
@@ -21,31 +23,31 @@ function MachineSettings({ obj, scene, set }) {
   return (
     <>
       <label className={styles.field}>
-        <span>Product</span>
+        <span>{t('Product')}</span>
         <select value={product?.id ?? ''} onChange={(e) => set({ productId: e.target.value || undefined })}>
-          <option value="">Select…</option>
+          <option value="">{t('Select…')}</option>
           {templates.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
       </label>
-      {templates.length === 0 && <p className={styles.note}>Switch Workflow on for a product first.</p>}
+      {templates.length === 0 && <p className={styles.note}>{t('Switch Workflow on for a product first.')}</p>}
       <label className={styles.field}>
-        <span>Conveyor</span>
+        <span>{t('Conveyor')}</span>
         <select value={belts.some((o) => o.id === wf.conveyorId) ? wf.conveyorId : ''}
           onChange={(e) => set({ conveyorId: e.target.value || undefined })}>
-          <option value="">Select…</option>
+          <option value="">{t('Select…')}</option>
           {belts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
       </label>
-      {wf.source && <div className={styles.bound}>{wf.source.table} · {RULE_SUMMARY[wf.rule]}</div>}
+      {wf.source && <div className={styles.bound}>{wf.source.table} · {t(RULE_SUMMARY[wf.rule])}</div>}
       <button type="button" className={styles.smallButton} onClick={() => setDialog(true)}>
-        {wf.source ? 'Change table and columns' : 'Choose table and columns'}
+        {wf.source ? t('Change table and columns') : t('Choose table and columns')}
       </button>
-      <NumberField label="Show STALE after (seconds)" value={wf.staleSeconds} min={1} step={1}
+      <NumberField label={t('Show STALE after (seconds)')} value={wf.staleSeconds} min={1} step={1}
         onCommit={(staleSeconds) => set({ staleSeconds })} />
-      {problem && <p className={styles.problem}>{problem}</p>}
+      {problem && <p className={styles.problem}>{t(problem)}</p>}
       {atEnd && (
         <p className={styles.problem}>
-          This machine is at the end of the belt, so products leave at once. Move it toward the start, or rotate the belt 180°.
+          {t('This machine is at the end of the belt, so products leave at once. Move it toward the start, or rotate the belt 180°.')}
         </p>
       )}
       <WorkflowSourceDialog open={dialog} value={wf} onClose={() => setDialog(false)}
@@ -55,20 +57,21 @@ function MachineSettings({ obj, scene, set }) {
 }
 
 export default function WorkflowSettings({ obj, scene, onPatch }) {
+  const t = useTranslation()
   if (!canWorkflow(obj)) return null
   const current = obj.options?.workflow ?? {}
   const set = (change) => onPatch({ options: { workflow: { ...current, ...change } } })
   return (
-    <section className={styles.group} aria-label="Workflow">
-      <h4>Workflow</h4>
+    <section className={styles.group} aria-label={t('Workflow')}>
+      <h4>{t('Workflow')}</h4>
       <div className={styles.radios}>
         <label>
           <input type="checkbox" checked={current.enabled === true} onChange={(e) => set({ enabled: e.target.checked })} />
-          Workflow
+          {t('Workflow')}
         </label>
       </div>
       {current.enabled && (obj.type === 'product'
-        ? <p className={styles.note}>Template: machines can release it. It is hidden in the live view.</p>
+        ? <p className={styles.note}>{t('Template: machines can release it. It is hidden in the live view.')}</p>
         : <MachineSettings obj={obj} scene={scene} set={set} />)}
     </section>
   )

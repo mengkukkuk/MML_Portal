@@ -1,3 +1,4 @@
+import { useTranslation } from '@/i18n'
 import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import Alert from '@mui/material/Alert'
@@ -19,6 +20,7 @@ const noop = () => {}
  * and fuller than the popup in the 3D view. Read-only for everyone.
  */
 export default function LiveStationsPage() {
+  const t = useTranslation()
   const sel = useTwinSelection()
   const canEdit = useAuthStore((s) => s.user?.role ?? null) === 'admin'
   const doc = useTwinDocument({ layoutId: sel.layoutId, notify: noop, onConflict: noop })
@@ -35,17 +37,17 @@ export default function LiveStationsPage() {
 
   let body
   if (sel.isError) {
-    body = <Alert severity="warning">{apiErrorMessage(sel.error, 'The digital twin service is not available.')}</Alert>
+    body = <Alert severity="warning">{apiErrorMessage(sel.error, t('The digital twin service is not available.'))}</Alert>
   } else if (sel.isPending) {
-    body = <p className={styles.note}>Loading…</p>
+    body = <p className={styles.note}>{t('Loading…')}</p>
   } else if (!sel.line || !sel.layoutId) {
-    body = <p className={styles.note}>There is no scene yet. Create one in the 3D line first.</p>
+    body = <p className={styles.note}>{t('There is no scene yet. Create one in the 3D line first.')}</p>
   } else if (doc.error) {
-    body = <Alert severity="error">{apiErrorMessage(doc.error, 'The scene could not be loaded.')}</Alert>
+    body = <Alert severity="error">{apiErrorMessage(doc.error, t('The scene could not be loaded.'))}</Alert>
   } else if (!doc.scene) {
-    body = <p className={styles.note}>Loading the scene…</p>
+    body = <p className={styles.note}>{t('Loading the scene…')}</p>
   } else if (cards.length === 0) {
-    body = <p className={styles.note}>No cameras in this scene. Add a camera in Edit scene on the 3D line.</p>
+    body = <p className={styles.note}>{t('No cameras in this scene. Add a camera in Edit scene on the 3D line.')}</p>
   } else {
     body = (
       <div className={styles.board}>
