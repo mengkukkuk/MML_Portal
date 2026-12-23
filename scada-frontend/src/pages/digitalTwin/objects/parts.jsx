@@ -30,13 +30,13 @@ function drawTag(label, detail, warn, titleSize) {
   const c = document.createElement('canvas')
   const g = c.getContext('2d')
   const titleFont = `600 ${30 * scale}px system-ui, sans-serif`
-  const detailFont = '700 26px system-ui, sans-serif'
+  const detailFont = `700 ${26 * scale}px system-ui, sans-serif`
   g.font = titleFont
   const titleWidth = g.measureText(label).width + 16 * scale
   g.font = detailFont
-  const pillWidth = detail ? Math.min(2048, g.measureText(detail).width + 28) : 0
+  const pillWidth = detail ? Math.min(2048, g.measureText(detail).width + 28 * scale) : 0
   c.width = Math.min(2048, Math.ceil(Math.max(titleWidth, pillWidth)))
-  c.height = titleHeight + (detail ? 56 : 0)
+  c.height = titleHeight * (detail ? 2 : 1)
   g.textAlign = 'center'
   g.textBaseline = 'middle'
   g.font = titleFont
@@ -49,10 +49,10 @@ function drawTag(label, detail, warn, titleSize) {
     g.font = detailFont
     g.fillStyle = warn ? '#f59e0b' : 'rgba(40,110,190,0.85)'
     g.beginPath()
-    g.roundRect((c.width - pillWidth) / 2, titleHeight + 6, pillWidth, 40, 20)
+    g.roundRect((c.width - pillWidth) / 2, titleHeight + 6 * scale, pillWidth, 40 * scale, 20 * scale)
     g.fill()
     g.fillStyle = warn ? '#1b1200' : '#dff0ff'
-    g.fillText(detail, c.width / 2, titleHeight + 27, pillWidth - 28)
+    g.fillText(detail, c.width / 2, titleHeight + 27 * scale, pillWidth - 28 * scale)
   }
   return c
 }
@@ -71,8 +71,8 @@ export function Tag({ position, label, detail, warn, titleSize = 100 }) {
   useEffect(() => () => texture.dispose(), [texture])
   const { width, height } = texture.image
   const unit = 0.021 / 56
-  // Keep the badge anchored while the title grows upward.
-  const anchor = detail ? 56 / height : 0.5
+  // Grow larger title and data pairs upward so they stay clear of the model.
+  const anchor = detail ? Math.min(0.5, 56 / height) : 0.5
   return (
     <sprite position={position} center={[0.5, anchor]} scale={[unit * width, unit * height, 1]} renderOrder={10}>
       <spriteMaterial map={texture} sizeAttenuation={false} depthTest={false} transparent />

@@ -13,7 +13,8 @@ function makeTexture(text, color, ratio, scroll, caption, titleSize) {
   const ctx = canvas.getContext('2d')
   const height = caption ? 48 : 128
   const width = Math.min(2048, Math.max(96, Math.round(height * ratio)))
-  const font = caption ? `600 ${30 * titleSize / 100}px system-ui` : 'bold 91px "IBM Plex Mono", monospace'
+  const size = (caption ? 30 : 91) * titleSize / 100
+  const font = caption ? `600 ${size}px system-ui` : `bold ${size}px "IBM Plex Mono", monospace`
   ctx.font = font
   const period = scroll ? Math.ceil(ctx.measureText(text).width + width * 0.65) : width
   const scale = Math.min(1, 4096 / period)
@@ -26,7 +27,13 @@ function makeTexture(text, color, ratio, scroll, caption, titleSize) {
   ctx.textBaseline = 'middle'
   ctx.font = font
   ctx.textAlign = scroll ? 'left' : 'center'
-  ctx.fillText(text, scroll ? 0 : width / 2, height * 0.53, period * 0.96)
+  // Tall glyphs and descenders must stay inside the fixed display bezel.
+  const { actualBoundingBoxAscent: above, actualBoundingBoxDescent: below } = ctx.measureText(text)
+  const fit = Math.min(1, (height - 4) / Math.max(1, above + below))
+  const baseline = Math.max(2 + above * fit, Math.min(height * 0.53, height - 2 - below * fit))
+  ctx.translate(scroll ? 0 : width / 2, baseline)
+  ctx.scale(1, fit)
+  ctx.fillText(text, 0, 0, period * 0.96)
   const texture = new CanvasTexture(canvas)
   texture.colorSpace = SRGBColorSpace
   texture.generateMipmaps = false
@@ -79,7 +86,7 @@ export default function DisplayFace({ obj, signal }) {
       <meshBasicMaterial color={dark} toneMapped={false} />
     </mesh>
     <Strip caption titleSize={obj.options.titleSize} text={obj.label} color="#d1e0f0" ratio={ratio / 0.245} />
-    <Strip text={motion === 'alternate' ? lines[index % lines.length] : lines.join(' ')}
+    <Strip titleSize={obj.options.titleSize} text={motion === 'alternate' ? lines[index % lines.length] : lines.join(' ')}
       color={valid ? ink : '#ffbc58'} ratio={ratio / 0.655} motion={motion} rate={rate} />
   </>
 }

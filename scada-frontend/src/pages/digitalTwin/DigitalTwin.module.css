@@ -72,6 +72,16 @@ a.button:hover { background: var(--bg-elev); }
   --north: #c62637;
   color: #172b42;
 }
+.compass button {
+  position: absolute; transform: translate(-50%, -50%); pointer-events: auto;
+  width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: inherit; font: inherit; font-size: 11px; font-weight: 700;
+  cursor: pointer; touch-action: manipulation;
+}
+.compass button:first-of-type { color: var(--north); }
+.compass button:hover, .compass button:focus-visible {
+  background: var(--dial); box-shadow: inset 0 0 0 1px currentColor;
+}
 .viewControls {
   position: absolute; top: var(--space-3); left: var(--space-3);
   display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px;

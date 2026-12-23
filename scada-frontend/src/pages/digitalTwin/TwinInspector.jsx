@@ -122,7 +122,7 @@ export default function TwinInspector({
         )}
         <TextField label="Name" value={obj.label} onCommit={(v) => onPatch({ label: v.trim() || obj.label })} />
         <label className={styles.field}>
-          <span>Title text size</span>
+          <span>Title and data text size</span>
           <select value={obj.options?.titleSize ?? (optionalTitle ? '' : 100)}
             onChange={e => onPatch({ options: { titleSize: Number(e.target.value) || undefined } })}>
             {optionalTitle && <option value="">Hidden (default)</option>}
