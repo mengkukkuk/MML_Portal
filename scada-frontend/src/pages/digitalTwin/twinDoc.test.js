@@ -1,8 +1,40 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { commitDraft, createSession, redoDraft, undoDraft } from '../monitor/editorSession.js'
+import { duplicateObject } from './twinDoc.js'
 import { GRID, MAX_OBJECTS, VARIANTS, addObject, attachTarget, beltFrame, beltOffset, emptyScene, modelRotation, moveObject, newObject, normalizeScene, patchObject, removeObject, rotateObject, snapPoint, lengthAlongBelt } from './twinDoc.js'
 
 const belt = (scene, at = [0, 0]) => addObject(scene, { ...newObject('conveyor', at, scene), id: 'conv-1' })
+
+test('duplicate keeps GLB settings and links independently in one undoable edit', () => {
+  const camera = { ...newObject('camera', [1, 2]), device_code: 'cam1', rotY: 90,
+    options: { variant: 'glb:vision', liveBinding: { column: 'value' } } }
+  const session = createSession(addObject(emptyScene(), camera))
+  const next = duplicateObject(session.draft, camera.id)
+  const [source, copy] = next.objects
+  assert.notEqual(copy.id, source.id)
+  assert.notDeepEqual(copy.position, source.position)
+  assert.equal(copy.position[1], source.position[1])
+  assert.equal(copy.device_code, 'cam1')
+  assert.equal(copy.rotY, 90)
+  assert.deepEqual(copy.options, source.options)
+  assert.notEqual(copy.options.liveBinding, source.options.liveBinding)
+  assert.equal(duplicateObject(next, copy.id).objects[2].label, 'Camera 1 (copy 2)')
+  const undone = undoDraft(commitDraft(session, next))
+  assert.deepEqual(undone.draft, session.draft)
+  assert.deepEqual(redoDraft(undone).draft, next)
+})
+
+test('duplicate stays on a rotated belt near its end and respects scene limits', () => {
+  const scene = rotateObject(belt(emptyScene()), 'conv-1')
+  const product = newObject('product', [0, -2.9], scene)
+  const next = duplicateObject(addObject(scene, product), product.id)
+  assert.equal(next.objects[2].options.conveyorId, 'conv-1')
+  assert.notDeepEqual(next.objects[2].position, next.objects[1].position)
+  assert.equal(duplicateObject(scene, 'unknown'), scene)
+  const full = { ...scene, objects: Array(MAX_OBJECTS).fill(product) }
+  assert.equal(duplicateObject(full, product.id), full)
+})
 
 test('snapPoint rounds both axes to the grid', () => {
   assert.deepEqual(snapPoint([0.26, 0.74]), [0.5, 0.5])

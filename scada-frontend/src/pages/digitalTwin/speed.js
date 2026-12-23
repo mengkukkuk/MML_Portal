@@ -28,6 +28,9 @@ export function collectBindings(scene) {
     const opts = o.options ?? {}
     if (opts.speed?.mode === 'binding') take(opts.speed.binding)
     take(opts.liveBinding)
+    for (const animation of opts.animations ?? []) {
+      if (!animation.workflow) take(animation.binding)
+    }
     take(opts.runBinding)
     take(opts.statusBinding)
     take(opts.showValue?.binding)

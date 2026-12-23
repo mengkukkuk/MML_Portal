@@ -18,7 +18,7 @@ import TwinPalette, { DRAG_TYPE } from './TwinPalette'
 import SceneGizmo from './SceneGizmo'
 import TwinScene from './TwinScene'
 import {
-  TYPES, VARIANTS, addObject, moveObject, newObject, patchObject, removeObject, rotateObject, snapPoint,
+  MAX_OBJECTS, TYPES, VARIANTS, addObject, duplicateObject, moveObject, newObject, patchObject, removeObject, rotateObject, snapPoint,
 } from './twinDoc'
 import styles from './TwinEditor.module.css'
 
@@ -26,12 +26,11 @@ const ARROWS = {
   ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1],
 }
 
-/** Where on an object the binding being edited is stored. */
-function bindingTarget(obj, field) {
-  return field === 'speed' ? obj.options.speed?.binding : obj.options[field]
-}
-
 function withBinding(obj, field, binding) {
+  if (typeof field === 'number') {
+    const animations = obj.options.animations.map((a, i) => i === field ? { ...a, binding: binding ?? undefined } : a)
+    return { options: { animations } }
+  }
   if (field === 'speed') {
     return { options: { speed: { ...obj.options.speed, binding: binding ?? undefined } } }
   }
@@ -47,7 +46,7 @@ function withBinding(obj, field, binding) {
  * dialog and keeps the draft; leaving with unsaved changes asks first.
  */
 export default function TwinEditor({
-  doc, devices, selectedId, onSelect, speeds, tones, signals, head, conflictOpen, onConflictClose, onExit,
+  doc, devices, selectedId, onSelect, speeds, tones, signals, readings, head, conflictOpen, onConflictClose, onExit,
 }) {
   const { models } = useModelLibrary()
   const chrome = useEditorChrome()
@@ -67,6 +66,16 @@ export default function TwinEditor({
     scene, saving, dirty, preview, beginGesture, endGesture, abortGesture,
   } = doc
   const selected = scene.objects.find((o) => o.id === selectedId) ?? null
+  const [catalog, setCatalog] = useState(null)
+  const [panel, setPanel] = useState({})
+  const modelKey = JSON.stringify([selectedId, selected?.options?.variant])
+  useEffect(() => { setPanel({}) }, [modelKey])
+  const current = panel.key === modelKey && chrome.inspectorOpen ? panel : {}
+  const inspection = {
+    ...current, modelKey, setCatalog, readings,
+    catalog: catalog?.modelKey === modelKey ? catalog : null,
+    update: (patch) => setPanel(prev => ({ ...(prev.key === modelKey ? prev : {}), key: modelKey, ...patch })),
+  }
   const busy = saving || !!binding
 
   // The click that ends a drag can land beside the object once it snaps; it must not deselect it.
@@ -77,6 +86,13 @@ export default function TwinEditor({
   }, [onSelect, chrome])
 
   const edit = useCallback((fn) => doc.commit((s) => fn(s)), [doc])
+
+  const duplicate = () => {
+    const next = duplicateObject(scene, selectedId)
+    if (next === scene) return
+    edit(() => next)
+    select(next.objects.at(-1).id)
+  }
 
   const addAt = useCallback((type, point) => {
     const [x, z] = snapPoint(point)
@@ -194,6 +210,8 @@ export default function TwinEditor({
     setBinding(null)
   }
   const bindingObj = binding && scene.objects.find((o) => o.id === binding.id)
+  const motionRule = typeof binding?.field === 'number' && bindingObj?.options.animations?.[binding.field]
+  const bindingName = motionRule ? motionRule.target.split(':').slice(1).join(':') : bindingObj?.label
 
   return (
     <>
@@ -231,6 +249,8 @@ export default function TwinEditor({
               speeds={speeds}
               tones={tones}
               signals={signals}
+              readings={readings}
+              inspection={inspection}
               selectedId={selectedId}
               onSelect={select}
               onObjectDown={onObjectDown}
@@ -238,13 +258,13 @@ export default function TwinEditor({
               controlsEnabled={!dragging && !transforming}
               probeRef={probeRef}
             >
-              {selected && !busy && !dragging && (
+              {selected && !busy && !dragging && !inspection.mode && (
                 <SceneGizmo key={`${selected.id}-${gizmoVersion}`} scene={scene} obj={selected}
                   preview={preview} onStart={() => { beginGesture(); setTransforming(true) }}
                   onFinish={finishTransform} />
               )}
             </TwinScene>
-            {selected && (
+            {selected && !inspection.mode && (
               <div className={styles.gizmoHint}>
                 <strong>X</strong> <strong>Y</strong> <strong>Z</strong>
                 {transforming ? 'Esc to cancel' : 'Drag arrows to move · arcs to rotate'}
@@ -258,6 +278,8 @@ export default function TwinEditor({
             canRedo={doc.session.future.length > 0}
             hasSelection={!!selected}
             canRotate={!!selected}
+            canDuplicate={!!selected && !busy && !dragging && !transforming && scene.objects.length < MAX_OBJECTS}
+            onDuplicate={duplicate}
             dirty={dirty}
             saving={saving}
             onUndo={doc.undo}
@@ -271,6 +293,7 @@ export default function TwinEditor({
         )}
         inspector={(
           <TwinInspector
+            inspection={inspection}
             obj={selected}
             scene={scene}
             devices={devices}
@@ -285,9 +308,9 @@ export default function TwinEditor({
       <TwinBindingDialog
         open={!!binding && !!bindingObj}
         binding={binding?.binding ?? null}
-        title={binding?.field === 'speed' ? `Speed of ${bindingObj?.label ?? ''}` : `Data column for ${bindingObj?.label ?? ''}`}
+        title={binding?.field === 'speed' ? `Speed of ${bindingObj?.label ?? ''}` : `Data column for ${bindingName ?? ''}`}
         allowText={binding?.field === 'liveBinding' && bindingObj?.options.variant === 'message'}
-        requireTs={binding?.field === 'speed' || (binding?.field === 'liveBinding' && bindingObj?.options.timeoutSeconds > 0)}
+        requireTs={motionRule?.timeout > 0 || binding?.field === 'speed' || (binding?.field === 'liveBinding' && bindingObj?.options.timeoutSeconds > 0)}
         onClose={() => setBinding(null)}
         onSave={saveBinding}
       />

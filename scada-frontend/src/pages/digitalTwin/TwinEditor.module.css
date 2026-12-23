@@ -62,3 +62,24 @@
 .field textarea { resize: vertical; }
 .tagRow { display: grid; grid-template-columns: 1fr 1.4fr auto; align-items: end; gap: 4px; }
 .tagRow button { padding: 4px 8px; }
+
+.motionTabs, .motionPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.motionTabs {
+  grid-template-columns: auto auto auto; padding: 3px; gap: 2px;
+  border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.motionTabs button, .componentTree button, .ruleItem {
+  border: 0; border-radius: var(--radius-sm); color: var(--fg-muted); background: transparent;
+  cursor: pointer; font: inherit; text-align: left; padding: 6px; overflow-wrap: anywhere;
+}
+.motionTabs button { text-align: center; font-size: 11px; padding: 6px 2px; }
+.componentTree { max-height: 36vh; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm); }
+.componentTree > div { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; }
+.componentTree span { text-align: center; color: var(--fg-muted); }
+.componentTree button:nth-child(2) { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ruleItem { border: 1px solid var(--border-soft); }
+.ruleItem small { display: block; margin-top: 3px; }
+.motionTabs button:hover, .componentTree button:hover, .ruleItem:hover { background: var(--bg-elev); }
+.motionTabs button[aria-pressed=true], .componentTree button[aria-pressed=true], .ruleItem[aria-pressed=true] {
+  background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent);
+}

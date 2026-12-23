@@ -73,7 +73,9 @@ product. The other two rules stay available.
   oldest first. It needs a table that only adds rows: a row edited in place counts again. Rows
   that arrive late with an older timestamp are not picked up.
 - **Count:** counts are followed separately for each identity (batch and product, say). A rise of
-  N releases N products with the same tag values. An identity that first appears in a newer row
+  N releases N products. Where a tag line or the result uses the count column, each product shows
+  its own number, oldest first: 20 to 30 shows 21 to 30 (changed 2026-12-23). A rise of more than
+  20 releases the highest 20. Other tag values are the row's. An identity that first appears in a newer row
   releases its count; when the first read was full (50 rows), so the identity may only have been
   out of view, it releases one (changed after review, 2026-12-22). A drop releases nothing and becomes the new starting point. With no
   identity columns, only the newest row's count is followed.

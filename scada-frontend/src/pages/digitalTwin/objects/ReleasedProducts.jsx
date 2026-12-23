@@ -36,7 +36,7 @@ function Released({ item, belt, machine, model, compact, selected, push, onSelec
       <group rotation={modelRotation(template)}>
         <ProductBody obj={template} model={model} selected={selected} />
       </group>
-      <TravellerTag position={[0, h / 2 + 0.05, 0]} tags={item.tags} result={item.result}
+      <TravellerTag position={[0, h / 2 + 0.05, 0]} tags={item.tags} result={item.result} numberedResult={item.numberedResult}
         compact={compact} raised={item.uid % 2 === 0} order={item.uid} />
     </group>
   )

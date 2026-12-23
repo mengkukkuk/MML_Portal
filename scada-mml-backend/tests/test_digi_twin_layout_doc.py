@@ -225,3 +225,26 @@ def test_workflow_settings_are_valid_complete_or_not():
 ])
 def test_bad_workflow_settings_are_rejected(doc):
     bad(doc, "m-1", "workflow")
+
+
+def test_component_animations_round_trip():
+    rule = {"target": "0.2:Press_head", "type": "move", "axis": "y", "pivot": [0, 0, 0],
+            "clip": 0, "value": 0, "min": 0, "max": 100, "from": 0, "to": -0.425,
+            "binding": BINDING, "color": "#00cc88", "smooth": True}
+    options = {"variant": "glb:demo-press", "animations": [rule, {**rule, "type": "play"}]}
+    for kind in layout_doc.TYPES:
+        layout_doc.validate(scene(obj(type=kind, options=options)))
+    for field, invalid in [("type", "bad"), ("target", ""), ("axis", "q"), ("clip", -1),
+                           ("pivot", [1, 2]), ("to", float("nan")), ("binding", {}), ("timeout", -1)]:
+        broken = {**options, "animations": [{**rule, field: invalid}]}
+        bad(scene(obj(options=broken)), "animation")
+    bad(scene(obj(options={"animations": [rule]})), "GLB")
+    clip = {**rule, "type": "play", "workflow": True}
+    trigger = {**options, "animations": [clip]}
+    layout_doc.validate(scene(obj(type="machine", options=trigger)))
+    bad(scene(obj(type="product", options=trigger)), "workflow playback")
+    stroke = {**rule, "workflow": True, "delay": 0, "travel": 0.5, "hold": 0.2}
+    layout_doc.validate(scene(obj(type="machine", options={**options, "animations": [stroke]})))
+    for invalid in ({"workflow": "true"}, {"type": "scrub"}, {"once": True},
+                    {"travel": 0}, {"hold": -1}, {"delay": "bad"}):
+        bad(scene(obj(type="machine", options={**options, "animations": [{**clip, **invalid}]})), "animation")

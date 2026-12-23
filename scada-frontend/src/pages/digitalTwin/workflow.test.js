@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   canWorkflow, detectReleases, feedWorkflow, isTemplate, machineNote, machineWorkflow, nearBeltEnd,
-  resultStripe, sourceColumns, tagText, workflowProblem,
+  resultStripe, sourceColumns, tagLines, tagText, workflowProblem,
 } from './workflow.js'
 import { patchObject, starterScene } from './twinDoc.js'
 
@@ -130,4 +130,29 @@ test('count: with more rows than one read holds, a returning row releases one, n
   const old = (sec, qty) => row(sec, { batch: 'OLD', qty })
   assert.deepEqual(run(wf(), others, [old(2, 901), ...others.slice(1)], [old(3, 903), ...others.slice(1)]), [0, 1, 2])
   assert.deepEqual(run(wf(), others, [row(2, { batch: 'NEW', qty: 0 }), ...others.slice(1)]), [0, 0])
+})
+test('count: each product carries its own number, oldest first', () => {
+  const cfg = wf({ tags: [{ label: 'Lot', col: 'lot' }, { label: 'Count', col: 'qty' }], resultCol: 'qty' })
+  const next = (from, to) => detectReleases(cfg, detectReleases(cfg, null, [row(1, { qty: from })]).state, [row(2, { qty: to })]).releases
+  const out = next('20', '30')
+  assert.deepEqual(out.map((r) => r.tags[1].value), [21, 22, 23, 24, 25, 26, 27, 28, 29, 30])
+  assert.deepEqual(out.map((r) => r.result), [21, 22, 23, 24, 25, 26, 27, 28, 29, 30])
+  assert.equal(out[0].tags[0].value, 'L1')
+  // a count used as the result is a number, never pass or fail
+  assert.equal(out[0].numberedResult, true)
+  assert.deepEqual(resultStripe(1, true), { kind: 'other', text: '1' })
+  // more than one read may release: the numbers end at the current count
+  const capped = next(0, 50)
+  assert.deepEqual([capped.length, capped[0].result, capped.at(-1).result], [20, 31, 50])
+})
+test('a small tag keeps the number', () => {
+  const [release] = detectReleases(
+    wf({ tags: [{ label: 'Lot', col: 'lot' }, { label: 'Count', col: 'qty' }] }),
+    detectReleases(wf(), null, [row(1, { qty: 1 })]).state, [row(2, { qty: 2 })],
+  ).releases
+  assert.deepEqual(tagLines(release.tags, false, false).map((t) => t.label), ['Lot', 'Count'])
+  assert.deepEqual(tagLines(release.tags, true, false).map((t) => t.label), ['Count'])
+  assert.deepEqual(tagLines([{ label: 'Lot', value: 'L1' }], true, false).map((t) => t.label), ['Lot'])
+  // the number is only in the result stripe: leave the stripe room to show it
+  assert.deepEqual(tagLines([{ label: 'Lot', value: 'L1' }], true, true), [])
 })

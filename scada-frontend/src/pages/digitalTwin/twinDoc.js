@@ -210,6 +210,36 @@ export function addObject(scene, obj) {
   return obj.type === 'product' ? replaceAt(next, next.objects.length - 1, withAttachment(next, obj)) : next
 }
 
+export function duplicateObject(scene, id) {
+  const source = scene.objects.find(o => o.id === id)
+  if (!source || scene.objects.length >= MAX_OBJECTS) return scene
+  const copy = structuredClone(source)
+  copy.id = freeId(source.type, new Set(scene.objects.map(o => o.id)))
+  const base = source.label.replace(/ \(copy(?: \d+)?\)$/, '')
+  const labels = new Set(scene.objects.map(o => o.label))
+  copy.label = base + ' (copy)'
+  for (let n = 2; labels.has(copy.label); n++) copy.label = base + ' (copy ' + n + ')'
+
+  // Move attached products along their belt, including when it is rotated.
+  const belt = source.type === 'product' && scene.objects.find(o => o.id === source.options?.conveyorId)
+  if (belt) {
+    const { dir, length } = beltFrame(belt)
+    const along = productProjection(belt, source)?.along ?? 0
+    const step = Math.min(length / 2, Math.max(GRID, source.size[0] + 0.1))
+    const distance = along + step > length / 2 ? -step : step
+    copy.position[0] += dir.x * distance
+    copy.position[2] += dir.z * distance
+  } else {
+    const axis = source.type === 'conveyor' ? 2 : 0
+    const direction = new Vector3().setComponent(axis, 1).applyEuler(modelRotation(source))
+    direction.y = 0
+    if (direction.lengthSq() < 1e-8) direction.set(1, 0, 0)
+    const distance = Math.ceil(source.size[axis] / GRID) * GRID + GRID
+    copy.position = new Vector3(...source.position).addScaledVector(direction.normalize(), distance).toArray()
+  }
+  return addObject(scene, copy)
+}
+
 export function patchObject(scene, id, patch) {
   const i = indexOf(scene, id)
   if (i < 0) return scene

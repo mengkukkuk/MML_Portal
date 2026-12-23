@@ -72,6 +72,41 @@ def _check_binding(where: str, field: str, b: Any) -> None:
             raise Invalid(f"{where}: {field} needs a {part}")
 
 
+def _check_animations(where: str, options: dict, obj_type: str) -> None:
+    if "animations" not in options:
+        return
+    rules = options["animations"]
+    if not isinstance(rules, list) or not str(options.get("variant", "")).startswith("glb:"):
+        raise Invalid(f"{where}: animations require a GLB and a list of rules")
+    for index, rule in enumerate(rules):
+        label = f"{where} animation {index + 1}"
+        if not isinstance(rule, dict) or not _text(rule.get("target")):
+            raise Invalid(f"{label}: missing component")
+        kind = rule.get("type")
+        if kind not in ("move", "rotate", "spin", "scale", "color", "glow", "visible", "scroll", "play", "scrub"):
+            raise Invalid(f"{label}: unknown animation type")
+        if rule.get("axis") not in ("x", "y", "z") or (kind == "scroll" and rule["axis"] == "z"):
+            raise Invalid(f"{label}: invalid axis")
+        if not _triple(rule.get("pivot")) or not all(_num(rule.get(k)) for k in ("min", "max", "from", "to", "value")):
+            raise Invalid(f"{label}: invalid pivot or mapping")
+        if not _num(rule.get("timeout", 0)) or rule.get("timeout", 0) < 0:
+            raise Invalid(f"{label}: invalid timeout")
+        if type(rule.get("clip")) is not int or rule["clip"] < 0:
+            raise Invalid(f"{label}: invalid clip")
+        color = rule.get("color")
+        if not isinstance(color, str) or len(color) != 7 or color[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in color[1:]):
+            raise Invalid(f"{label}: invalid color")
+        if any(not isinstance(rule.get(k, False), bool) for k in ("flash", "once", "invert", "smooth", "workflow")):
+            raise Invalid(f"{label}: invalid animation switch")
+        if rule.get("workflow") and (obj_type != "machine" or kind == "scrub" or rule.get("once")):
+            raise Invalid(f"{label}: workflow playback requires a machine animation with a single trigger")
+        for key, minimum in (("delay", 0), ("travel", 0.05), ("hold", 0)):
+            if key in rule and (not _num(rule[key]) or rule[key] < minimum):
+                raise Invalid(f"{label}: invalid cycle {key}")
+        if "binding" in rule:
+            _check_binding(label, "binding", rule["binding"])
+
+
 def _check_camera_options(where: str, options: dict, obj_type: str) -> None:
     """The camera's live image folder and the data columns behind its station panel."""
     present = [k for k in ("imageFolder", *CAMERA_BINDINGS) if k in options]
@@ -234,6 +269,7 @@ def validate(doc: Any) -> None:
             raise Invalid(f"{where}: options must be an object")
         if "speed" in options:
             _check_speed(where, options["speed"], o["type"])
+        _check_animations(where, options, o["type"])
         _check_camera_options(where, options, o["type"])
         _check_workflow(where, options, o["type"])
         if o["type"] == "machine":

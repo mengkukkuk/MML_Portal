@@ -2,6 +2,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Select from '@mui/material/Select'
 import { useModelLibrary } from './ModelLibraryProvider'
 import { VARIANTS } from './twinDoc'
+import AnimationInspector from './AnimationInspector'
 import SignalSettings from './SignalSettings'
 import { signalFor } from './signals'
 import SpeedSection from './SpeedSection'
@@ -71,7 +72,7 @@ function CameraSections({ obj, imageFolders, imageFoldersStatus, onPatch, onConn
 }
 
 export default function TwinInspector({
-  obj, scene, devices, onPatch, onConnect, imageFolders = [], imageFoldersStatus = 'ready',
+  obj, scene, devices, inspection, onPatch, onConnect, imageFolders = [], imageFoldersStatus = 'ready',
 }) {
   const { models } = useModelLibrary()
   if (!obj) return <p className={styles.empty}>Select an object in the scene to edit it, or drag a symbol in from the left.</p>
@@ -86,21 +87,27 @@ export default function TwinInspector({
   const move = (axis, v) => onPatch({
     position: obj.position.map((p, j) => (j === axis ? v : p)),
   })
+  const animationTools = models.has(obj.options?.variant) && (
+    <AnimationInspector scene={scene} key={inspection.modelKey} obj={obj} inspection={inspection} onPatch={onPatch} onConnect={onConnect} />
+  )
+  if (animationTools && inspection.mode) return <div className={styles.inspector}>{animationTools}</div>
   return (
     <div className={styles.inspector}>
+      {animationTools}
       <section className={styles.group}>
         <h4>{signal?.label ?? TYPE_TEXT[obj.type]}</h4>
         {!signal && (designs.length > 0 || missing) && (
           <label className={styles.field}>
             <span>Design</span>
             <select value={obj.options?.variant ?? ''}
-              onChange={(e) => onPatch({ options: { variant: e.target.value || undefined } })}>
+              onChange={(e) => onPatch({ options: { variant: e.target.value || undefined, animations: undefined } })}>
               <option value="">{obj.type === 'camera' ? 'Downward camera' : TYPE_TEXT[obj.type]}</option>
               {missing && <option value={obj.options.variant}>Unavailable model</option>}
               {designs.map((v) => (
                 <option key={v.key} value={v.key}>{v.label}</option>
               ))}
             </select>
+            {!!obj.options.animations?.length && <small>Changing the design clears its animations.</small>}
           </label>
         )}
         <TextField label="Name" value={obj.label} onCommit={(v) => onPatch({ label: v.trim() || obj.label })} />

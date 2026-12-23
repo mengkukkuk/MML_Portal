@@ -76,6 +76,7 @@ export default function useWorkflow({ scene, now }) {
       if (enqueue(run, releases.map((release) => ({
         ...release,
         machineId: machine.id,
+        machineVariant: machine.options.variant,
         conveyorId: belt.id,
         template,
         len: tagged ? Math.max(along, TAGGED_SPACE_M) : along,

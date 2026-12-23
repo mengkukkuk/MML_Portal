@@ -1,6 +1,32 @@
 {
   "categories": [
     {
+      "name": "Animation examples",
+      "type": "machine",
+      "models": [
+        {
+          "id": "demo-press",
+          "name": "Demo press",
+          "file": "examples/demo-press.glb",
+          "size": [
+            2.4,
+            2.43,
+            1.2
+          ]
+        },
+        {
+          "id": "9c6244855890468e860fe461da7bc29e",
+          "name": "demo-press2",
+          "size": [
+            2.482,
+            2.43,
+            1.2
+          ],
+          "file": "uploads/9c6244855890468e860fe461da7bc29e.glb"
+        }
+      ]
+    },
+    {
       "name": "Warehouse",
       "type": "machine",
       "models": [
@@ -59,6 +85,16 @@
             1.552
           ],
           "file": "uploads/11c1dca324cf47b1b95a05e4fc1b389d.glb"
+        },
+        {
+          "id": "feba4851eae348e9a38530efcb60a0ad",
+          "name": "demo-press",
+          "size": [
+            2.482,
+            2.43,
+            1.2
+          ],
+          "file": "uploads/feba4851eae348e9a38530efcb60a0ad.glb"
         }
       ]
     }

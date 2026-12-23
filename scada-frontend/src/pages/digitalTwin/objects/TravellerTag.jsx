@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'react'
 import { CanvasTexture, SRGBColorSpace } from 'three'
-import { resultStripe, tagText } from '../workflow'
+import { resultStripe, tagLines, tagText } from '../workflow'
 
 /**
  * The tie-on card that travels with a released product, like the traveller tag that
@@ -79,13 +79,13 @@ function drawTag(lines, stripe, raised) {
 }
 
 /**
- * `compact` keeps the first line only. `raised` hangs the card a card's height higher on
+ * `compact` keeps one line: the product's number if it has one, else the first. `raised` hangs the card a card's height higher on
  * a longer string: alternate products use it so neighbours do not cover each other.
  * Draws nothing for a product without tag data.
  */
-export default function TravellerTag({ position, tags, result, compact, raised = false, order = 0 }) {
-  const lines = compact ? tags.slice(0, 1) : tags
-  const stripe = compact && lines.length ? null : resultStripe(result)
+export default function TravellerTag({ position, tags, result, numberedResult, compact, raised = false, order = 0 }) {
+  const lines = tagLines(tags, compact, numberedResult)
+  const stripe = compact && lines.length ? null : resultStripe(result, numberedResult)
   const empty = !lines.length && !stripe
   const signature = JSON.stringify([lines, stripe, raised])
   const texture = useMemo(() => {

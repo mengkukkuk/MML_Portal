@@ -4,6 +4,7 @@ import styles from './DigitalTwin.module.css'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { Plane, Raycaster, Vector2, Vector3 } from 'three'
+import { GlbContext } from './objects/LibraryModel'
 import { signalFor } from './signals'
 import Signal3D from './objects/Signal3D'
 import Camera3D from './objects/Camera3D'
@@ -49,7 +50,7 @@ function FloorProbe({ probeRef }) {
  * an object never also swings the view; `controlsEnabled` brings it back.
  */
 export default function TwinScene({
-  scene, speeds, tones, signals, selectedId, onSelect, onObjectDown, animate = true,
+  scene, speeds, tones, signals, readings, inspection, selectedId, onSelect, onObjectDown, animate = true,
   controlsEnabled = true, probeRef, workflow, children,
 }) {
   const { models } = useModelLibrary()
@@ -100,28 +101,30 @@ export default function TwinScene({
         <directionalLight position={[8, 14, 6]} intensity={1.2} />
         <gridHelper args={white ? [60, 120, '#9baabd', '#dce3eb'] : [60, 120, '#2c3d62', '#1a2640']} />
         <OrbitControls ref={controls} makeDefault enabled={controlsEnabled} maxPolarAngle={Math.PI / 2.05} />
-        {scene.objects.map((o) => {
-          // In the live view a template is only seen as the copies machines release.
-          if (workflow && isTemplate(o)) return null
-          if (signalFor(o)) return <Signal3D key={o.id} {...common(o)} signal={signals?.get(o.id)} />
-          if (o.type === 'conveyor') return <Conveyor3D key={o.id} {...common(o)} speed={speeds.get(o.id)} />
-          if (o.type === 'machine') return <Machine3D key={o.id} {...common(o)} tone={tones.get(o.id)} note={workflow?.notes.get(o.id)} />
-          if (o.type === 'camera') return <Camera3D key={o.id} {...common(o)} tone={tones.get(o.id)} />
-          return (
-            <Product3D
-              key={o.id}
-              {...common(o)}
-              belt={byId.get(o.options?.conveyorId) ?? null}
-              speed={speeds.get(o.id)}
+        <GlbContext.Provider value={{ readings, inspection, clipReleases: workflow?.run.clipReleases }}>
+          {scene.objects.map((o) => {
+            // In the live view a template is only seen as the copies machines release.
+            if (workflow && isTemplate(o)) return null
+            if (signalFor(o)) return <Signal3D key={o.id} {...common(o)} signal={signals?.get(o.id)} />
+            if (o.type === 'conveyor') return <Conveyor3D key={o.id} {...common(o)} speed={speeds.get(o.id)} />
+            if (o.type === 'machine') return <Machine3D key={o.id} {...common(o)} tone={tones.get(o.id)} note={workflow?.notes.get(o.id)} cycles={workflow?.run.cycles} />
+            if (o.type === 'camera') return <Camera3D key={o.id} {...common(o)} tone={tones.get(o.id)} />
+            return (
+              <Product3D
+                key={o.id}
+                {...common(o)}
+                belt={byId.get(o.options?.conveyorId) ?? null}
+                speed={speeds.get(o.id)}
+              />
+            )
+          })}
+          {workflow && (
+            <ReleasedProducts
+              run={workflow.run} scene={scene} speeds={speeds} models={models}
+              selectedId={selectedId} onSelect={onSelect} onChange={workflow.changed}
             />
-          )
-        })}
-        {workflow && (
-          <ReleasedProducts
-            run={workflow.run} scene={scene} speeds={speeds} models={models}
-            selectedId={selectedId} onSelect={onSelect} onChange={workflow.changed}
-          />
-        )}
+          )}
+        </GlbContext.Provider>
         {probeRef && <FloorProbe probeRef={probeRef} />}
         {children}
       </Canvas>

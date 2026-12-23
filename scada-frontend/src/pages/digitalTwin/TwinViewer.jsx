@@ -41,7 +41,7 @@ function ObjectPanel({ obj, device, speed, signal, onClose }) {
 
 /** The values a released product carries, kept readable after it leaves the belt. */
 function ReleasedPanel({ item, onClose }) {
-  const stripe = resultStripe(item.result)
+  const stripe = resultStripe(item.result, item.numberedResult)
   return (
     <aside className={styles.panel} aria-label="Selected product">
       <h3>{item.template.label} <button type="button" className={styles.button} onClick={onClose} style={{ float: 'right', padding: '0 8px' }}>×</button></h3>
@@ -73,6 +73,7 @@ export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit 
         speeds={live.speeds}
         tones={live.tones}
         signals={live.signals}
+        readings={live.readings}
         selectedId={selectedId}
         onSelect={select}
         workflow={workflow}

@@ -1,6 +1,7 @@
 import UndoOutlined from '@mui/icons-material/UndoOutlined'
 import RedoOutlined from '@mui/icons-material/RedoOutlined'
 import RotateRightOutlined from '@mui/icons-material/RotateRightOutlined'
+import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined'
 import DeleteOutlineOutlined from '@mui/icons-material/DeleteOutlineOutlined'
 import RestartAltOutlined from '@mui/icons-material/RestartAltOutlined'
 import FileUploadOutlined from '@mui/icons-material/FileUploadOutlined'
@@ -13,7 +14,7 @@ function Command({ label, icon, ...props }) {
 }
 
 export default function MimicCommandBar({
-  canUndo, canRedo, hasSelection, canRotate, dirty, saving,
+  canUndo, canRedo, hasSelection, canRotate, canDuplicate, onDuplicate, dirty, saving,
   onUndo, onRedo, onRotate, onDelete, onReset, onImport, onExport, onCancel, onSave,
 }) {
   return (
@@ -22,6 +23,7 @@ export default function MimicCommandBar({
         <Command label="Undo" icon={<UndoOutlined fontSize="small" />} disabled={saving || !canUndo} onClick={onUndo} />
         <Command label="Redo" icon={<RedoOutlined fontSize="small" />} disabled={saving || !canRedo} onClick={onRedo} />
         <Command label="Rotate 90°" icon={<RotateRightOutlined fontSize="small" />} disabled={saving || !canRotate} onClick={onRotate} />
+        {onDuplicate && <Command label="Duplicate" icon={<ContentCopyOutlined fontSize="small" />} disabled={saving || !canDuplicate} onClick={onDuplicate} />}
         <Command label="Delete" icon={<DeleteOutlineOutlined fontSize="small" />} disabled={saving || !hasSelection} onClick={onDelete} />
         <Command label="Reset" icon={<RestartAltOutlined fontSize="small" />} disabled={saving} onClick={onReset} />
         {onImport && <Command label="Import" icon={<FileUploadOutlined fontSize="small" />} disabled={saving} onClick={onImport} />}

@@ -138,11 +138,18 @@ export function detectReleases(wf, state, rows) {
 
   const releases = []
   for (const { row, n } of found.sort((a, b) => a.t - b.t)) {
-    const release = {
-      tags: tags.map((t) => ({ label: t.label, value: row[t.col] ?? null })),
-      result: resultCol ? row[resultCol] ?? null : null,
+    const take = Math.min(n, MAX_BURST - releases.length)
+    // Under the count rule each product is one step of the count, ending where the row now stands.
+    const first = rule === 'count' ? Math.floor(toNumber(row[valueCol])) - take + 1 : null
+    const counted = (col) => first !== null && col === valueCol
+    for (let i = 0; i < take; i += 1) {
+      const read = (col) => (counted(col) ? first + i : row[col] ?? null)
+      releases.push({
+        tags: tags.map((t) => ({ label: t.label, value: read(t.col), ...(counted(t.col) && { piece: true }) })),
+        result: resultCol ? read(resultCol) : null,
+        ...(counted(resultCol) && { numberedResult: true }),
+      })
     }
-    for (let i = 0; i < n && releases.length < MAX_BURST; i += 1) releases.push(release)
   }
   return { state: next, releases }
 }
@@ -168,8 +175,18 @@ export function tagText(value) {
   return text.length > MAX_TAG_CHARS ? `${text.slice(0, MAX_TAG_CHARS - 1)}…` : text
 }
 
-export function resultStripe(value) {
+/** The tag lines a card has room for. A small card keeps one: the product's number if it has one. */
+export function tagLines(tags, compact, numberedResult) {
+  if (!compact) return tags
+  const piece = tags.find((t) => t.piece)
+  if (piece) return [piece]
+  return numberedResult ? [] : tags.slice(0, 1) // no line: the stripe shows the number
+}
+
+/** `numbered` values are a product's own count, so 1 and 0 do not mean pass and fail. */
+export function resultStripe(value, numbered = false) {
   if (value == null || value === '') return null
+  if (numbered) return { kind: 'other', text: tagText(value) }
   const word = String(value).trim().toLowerCase()
   if (['true', '1', 'ok', 'pass'].includes(word)) return { kind: 'pass', text: 'PASS' }
   if (['false', '0', 'ng', 'fail'].includes(word)) return { kind: 'fail', text: 'FAIL' }

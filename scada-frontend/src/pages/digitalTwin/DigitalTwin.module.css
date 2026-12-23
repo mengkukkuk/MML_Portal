@@ -68,6 +68,23 @@ a.button:hover { background: var(--bg-elev); }
   padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius);
   background: rgba(17, 26, 44, 0.92); color: var(--fg); font-size: 12px;
 }
+[data-twin-background='white'] ~ .panel {
+  background: #fff;
+  --fg: #172334;
+  --fg-muted: #47596b;
+  --border: #c3ced9;
+  --accent: #155e9e;
+  --accent-soft: #edf5fc;
+  --warn: #924900;
+}
+[data-twin-background='dark'] ~ .panel {
+  --fg: #f1f5fa;
+  --fg-muted: #bdcbde;
+  --border: #50617a;
+  --accent: #8dc7ff;
+  --accent-soft: #243249;
+  --warn: #ffbc58;
+}
 .panel h3 { margin: 0 0 var(--space-2); font-size: 13px; }
 .panel dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; margin: 0; }
 .panel dt { color: var(--fg-muted); }

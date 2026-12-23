@@ -67,6 +67,69 @@ colours. Size is [length X, height Y, width Z] in metres. The viewer centres
 the model and fits each axis independently. Match the original proportions
 to avoid stretching. Changing the default size affects new placements only.
 
+## Test the Animation Inspector
+
+In the layout editor, add **Animation examples → Demo press**. Open
+**Animations → Play embedded clip** with **Entire model** selected. The
+two-second `Press_cycle` moves the head and turns the flywheel. A fixed input
+of 1 runs the clip at normal speed. Connect a numeric run flag to pause it
+at 0 and resume it at 1. Choose **Once when speed becomes positive** for
+one stroke on each rising edge.
+
+For product-driven playback, configure **Properties → Workflow** on the imported
+machine with a product template, conveyor and source. In **Animations**, select
+the clip and set **Playback trigger → Workflow · once per product**. New clips
+default to this trigger when Workflow is already enabled. **Preview once** tests
+the clip without releasing a product. Save the layout and open the live view.
+Each product entering the belt queues one full playback at the clip's original
+speed. A stopped or crowded belt delays the trigger until the product can enter.
+
+### Trigger a piston stroke without a clip
+
+1. Configure **Properties → Workflow** on an imported machine.
+2. Under **Components**, select the moving piston or its assembly. For the
+   Demo press, select `Press_head` and remove any clip driving that same part.
+3. Choose **Add animation → Linear movement** and select
+   **Animation trigger → Workflow · once per product**.
+4. For the Demo press at its default size, choose parent axis Y and set travel
+   distance to −0.425 m. Set one-way time to 0.5 s and hold to 0.2 s.
+5. Click **Preview once**. The head moves down, holds, then returns home.
+   Save the layout to run this cycle for each product in live view.
+
+Each rule can have a start delay. Component rules on one machine share a
+cycle, so the next product waits for the longest rule to finish animating.
+The conveyor continues moving independently. Colors, illumination and
+visibility use an active time and then revert. Workflow rules use product
+releases instead of polling a separate column for each part.
+
+For independent controls, remove the clip rule first. Open **Components**,
+select the named assembly or mesh, then choose **Add animation**. Try these
+settings with **Preview** before connecting a column.
+
+| Component | Type | Input | Output |
+| --- | --- | --- | --- |
+| Press_head | Linear movement, Y | 0 to 100 | 0 to −0.425 m |
+| Flywheel | Continuous rotation, Z | 0 to 60 | 0 to 60 RPM |
+| Status_lamp | Illumination | 1 to 1 | Green on 1 |
+| Workpiece | Visibility | 1 to 1 | Visible on 1 |
+
+**Connect data column** replaces the fixed input with the latest reading.
+Continuous mappings clamp inputs to their endpoints. Switch ranges include
+both endpoints. To change color at several values, add one rule per range.
+With overlapping active color rules, the last active rule wins.
+Preview values and temporary hiding are local to the editor. **Save layout**
+stores the rules with each placement. Duplicates can use different data.
+
+## Preparing a GLB
+
+Keep moving parts as separate named nodes. A merged mesh is a single target.
+Select a parent to drive its children together. The Inspector identifies nodes
+by hierarchy position and name. Check targets after replacing a file or
+reordering its nodes. Rotation uses local axes and pivot offsets in original
+GLB units. Translation uses the parent's axes in metres. Texture scrolling
+requires a base color texture and UV coordinates. Clip controls appear for
+files containing standard glTF animation tracks.
+
 ## Maintain the library
 
 - Use unique, permanent IDs containing letters A-Z, digits, underscores or
