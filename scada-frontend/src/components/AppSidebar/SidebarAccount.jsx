@@ -23,8 +23,10 @@ import TranslateRounded from '@mui/icons-material/TranslateRounded'
 import RefreshIcon from '@mui/icons-material/Refresh'
 import KeyOutlined from '@mui/icons-material/KeyOutlined'
 import LogoutRounded from '@mui/icons-material/LogoutRounded'
+import PaletteOutlined from '@mui/icons-material/PaletteOutlined'
 import { useLanguageStore, useTranslation } from '@/i18n'
 import { useAuthStore } from '@/stores/auth'
+import { THEMES, useSettingsStore } from '@/stores/settings'
 import { changePassword } from '@/api/auth'
 import { apiErrorMessage } from '@/api/client'
 import { useDatasourceSelection } from './useDatasourceSelection'
@@ -40,6 +42,9 @@ import styles from './AppSidebar.module.css'
  * menu it opens, which pops out to the right of the sidebar so it never covers
  * the navigation. Data sources and language change in place, without closing
  * the menu, since picking several plants is several clicks.
+ *
+ * The color theme is picked here too. Settings keeps its own larger picker,
+ * but that page is admin-only.
  */
 export default function SidebarAccount({ collapsed }) {
   const tr = useTranslation()
@@ -48,6 +53,11 @@ export default function SidebarAccount({ collapsed }) {
   const signOut = useAuthStore((s) => s.signOut)
   const language = useLanguageStore((s) => s.language)
   const setLanguage = useLanguageStore((s) => s.setLanguage)
+  const theme = useSettingsStore((s) => s.theme)
+  const applyTheme = useSettingsStore((s) => s.applyTheme)
+  const themeIndex = THEMES.findIndex((t) => t.id === theme)
+  const activeTheme = THEMES[themeIndex]
+  const nextTheme = THEMES[(themeIndex + 1) % THEMES.length]
   const { sources, selected, ids, implicit, toggle, isPending } = useDatasourceSelection()
 
   const displayName = user?.display_name || user?.username || tr('Operator')
@@ -153,6 +163,24 @@ export default function SidebarAccount({ collapsed }) {
             <span lang="en" data-on={language === 'en' || undefined}>EN</span>
             <span aria-hidden="true">/</span>
             <span lang="th" data-on={language === 'th' || undefined}>ไทย</span>
+          </span>
+        </MenuItem>
+        {/* One row, like Language: tapping a swatch picks it, and tapping the
+            row (or Enter from the keyboard) steps to the next theme. */}
+        <MenuItem dense onClick={() => applyTheme(nextTheme.id)} aria-label={`${tr('Color theme')}: ${activeTheme.name}`}>
+          <ListItemIcon><PaletteOutlined fontSize="small" /></ListItemIcon>
+          <ListItemText primary={tr('Color theme')} />
+          <span className={styles.themeSwatches}>
+            {THEMES.map((t) => (
+              <span
+                key={t.id}
+                className={styles.themeSwatch}
+                data-on={theme === t.id || undefined}
+                title={t.name}
+                style={{ background: t.preview.bg, borderColor: t.preview.accent }}
+                onClick={(e) => { e.stopPropagation(); applyTheme(t.id) }}
+              />
+            ))}
           </span>
         </MenuItem>
         {/* A full document reload, not a refetch: the same thing F5 does, in

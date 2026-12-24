@@ -914,6 +914,7 @@ export const messages = {
   'Config & setup': 'การตั้งค่า',
   'Drag to orbit · right-drag to pan · scroll to zoom · click an object for details': 'ลากเพื่อหมุนมุมมอง · คลิกขวาค้างแล้วลากเพื่อเลื่อน · เลื่อนล้อเมาส์เพื่อซูม · คลิกวัตถุเพื่อดูรายละเอียด',
   'Edit scene': 'แก้ไขฉาก',
+  'Admins only': 'สำหรับผู้ดูแลระบบเท่านั้น',
   'Editing': 'กำลังแก้ไข',
   'Data error': 'ข้อมูลผิดพลาด',
   'Line name': 'ชื่อไลน์การผลิต',

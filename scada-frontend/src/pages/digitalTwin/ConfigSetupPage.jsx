@@ -15,7 +15,7 @@ import styles from './ConfigSetup.module.css'
 
 /**
  * Config & setup (/digital-twin/setup): the SKUs of the line, and for every camera its
- * connection, recipe, parameter definitions and values. Read-only for non-admins.
+ * connection, recipe, parameter definitions and values. Admin only (see routes.jsx).
  */
 export default function ConfigSetupPage() {
   const sel = useTwinSelection()

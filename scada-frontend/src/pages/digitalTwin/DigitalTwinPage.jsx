@@ -221,13 +221,15 @@ export default function DigitalTwinPage() {
           <nav className={styles.pageLinks} aria-label={t('Digital twin pages')}>
             <Link className={styles.button} to={twinPath('stations', activeLayoutId, lines.length > 1 ? line.code : null)}>{t('Live Stations')}</Link>
             <Link className={styles.button} to={twinPath('alerts', activeLayoutId, lines.length > 1 ? line.code : null)}>{t('Alerts')}</Link>
-            <Link className={styles.button} to={twinPath('setup', activeLayoutId, lines.length > 1 ? line.code : null)}>{t('Config & setup')}</Link>
+            {canEdit
+              ? <Link className={styles.button} to={twinPath('setup', activeLayoutId, lines.length > 1 ? line.code : null)}>{t('Config & setup')}</Link>
+              : <button type="button" className={styles.button} disabled title={t('Admins only')}>{t('Config & setup')}</button>}
           </nav>
         )}
         <span className={styles.spacer} />
         {doc.scene && <span className={styles.hint}>{t('Drag to orbit · right-drag to pan · scroll to zoom · click an object for details')}</span>}
-        {doc.scene && canEdit && !editing && (
-          <button type="button" className={styles.button} onClick={() => setEditing(true)}>{t('Edit scene')}</button>
+        {doc.scene && !editing && (
+          <button type="button" className={styles.button} disabled={!canEdit} title={canEdit ? undefined : t('Admins only')} onClick={() => setEditing(true)}>{t('Edit scene')}</button>
         )}
         {editing && <span className={`${styles.chip} ${styles.chipWarn}`}>{t('Editing')}</span>}
         {doc.scene && (

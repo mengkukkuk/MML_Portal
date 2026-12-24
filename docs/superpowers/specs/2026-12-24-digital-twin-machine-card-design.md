@@ -63,3 +63,13 @@ filter_val}, col }`. The dialog has three groups: Product details, Counter, Batc
 - A card saved before this has no `counter` and still reads `cols.counter` from the product row. Opening its
   dialog fills the Counter group from the history table (else the product row); saving moves it over.
 - History "Same as above" shows a counter only when the counter comes from that same table.
+
+## Batch history has its own read (2026-12-24)
+
+`history` is `{source, cols}`, the same source shape as the card's and the
+counter's: its own connection, table, date column and filter. Without it the
+history follows the product details.
+
+Older cards stored `{table, ts_col, cols}` and borrowed the product connection
+and filter. They are still read that way (`historySetup`), and the dialog saves
+them in the new shape.

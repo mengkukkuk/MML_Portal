@@ -1,5 +1,6 @@
 import { useTranslation } from '@/i18n'
 import { Link } from 'react-router-dom'
+import { useAuthStore } from '@/stores/auth'
 import { twinPath } from './twinLinks'
 import styles from './DigitalTwin.module.css'
 
@@ -15,6 +16,7 @@ export const SUB_PAGES = [
  */
 export default function TwinSubShell({ title, active, layoutId, lineCode, children }) {
   const t = useTranslation()
+  const isAdmin = useAuthStore((s) => s.user?.role === 'admin')
   return (
     <div className={styles.page}>
       <div className={styles.bar}>
@@ -22,7 +24,9 @@ export default function TwinSubShell({ title, active, layoutId, lineCode, childr
         <h2 className={styles.subTitle}>{t(title)}</h2>
         <span className={styles.spacer} />
         <nav className={styles.pageLinks} aria-label={t('Digital twin pages')}>
-          {SUB_PAGES.map((p) => (
+          {SUB_PAGES.map((p) => (p.id === 'setup' && !isAdmin ? (
+            <button key={p.id} type="button" className={styles.button} disabled title={t('Admins only')}>{t(p.label)}</button>
+          ) : (
             <Link
               key={p.id}
               className={`${styles.button} ${p.id === active ? styles.buttonOn : ''}`}
@@ -31,7 +35,7 @@ export default function TwinSubShell({ title, active, layoutId, lineCode, childr
             >
               {t(p.label)}
             </Link>
-          ))}
+          )))}
         </nav>
       </div>
       <div className={styles.subBody}>{children}</div>

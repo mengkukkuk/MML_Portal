@@ -122,7 +122,7 @@ export const router = createBrowserRouter(
             {
               path: 'digital-twin/setup',
               element: page(ConfigSetupPage, canvas),
-              handle: { title: 'Digital Twin · Config & setup' },
+              handle: { title: 'Digital Twin · Config & setup', requiresRole: 'admin' },
             },
             {
               path: 'monitor/previous-images',
@@ -164,7 +164,7 @@ export const router = createBrowserRouter(
             {
               path: 'settings',
               element: page(SettingsPage),
-              handle: { title: 'Settings', icon: SettingsOutlined },
+              handle: { title: 'Settings', icon: SettingsOutlined, requiresRole: 'admin' },
             },
             {
               path: 'accounts',

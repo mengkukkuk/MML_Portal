@@ -46,16 +46,18 @@ const BASE_ITEMS = [
   { path: '/settings', title: 'Settings', Icon: SettingsOutlined },
 ]
 
+const ADMIN_ONLY = ['/overview', '/settings']
+
 /**
  * AppSidebar — collapsible left navigation rendered inside AppShell, and the
  * only app chrome: there is no header bar. Top to bottom it carries the page
  * heading (collapse toggle, page title, clock), the navigation, the account
  * button (data sources, language, refresh, password, sign out — see
  * SidebarAccount) and the "Powered by" mark.
- * Navigation items are role-aware: the Accounts link is only shown to admin
- * users. While any selected source has a tag in alarm, the Alarms entry carries
- * a red "!" badge. Props: collapsed (Boolean) — when true, hides text labels;
- * onToggle() — requests collapse/expand from AppShell.
+ * Navigation items are role-aware: the Overview, Settings and Accounts links
+ * are only shown to admin users. While any selected source has a tag in alarm,
+ * the Alarms entry carries a red "!" badge. Props: collapsed (Boolean) — when
+ * true, hides text labels; onToggle() — requests collapse/expand from AppShell.
  */
 export default function AppSidebar({ collapsed, onToggle }) {
   const tr = useTranslation()
@@ -69,7 +71,9 @@ export default function AppSidebar({ collapsed, onToggle }) {
 
   const activeIndex = '/' + (location.pathname.split('/')[1] || '')
 
-  const visibleItems = hasReports ? BASE_ITEMS : BASE_ITEMS.filter((i) => i.path !== '/reports')
+  const visibleItems = BASE_ITEMS.filter((i) => (
+    (i.path !== '/reports' || hasReports) && (role === 'admin' || !ADMIN_ONLY.includes(i.path))
+  ))
 
   const items =
     role === 'admin'
