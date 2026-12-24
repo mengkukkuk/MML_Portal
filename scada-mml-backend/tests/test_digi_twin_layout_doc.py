@@ -314,3 +314,60 @@ def test_unusable_splitter_rules_are_rejected(split):
 
 def test_only_a_conveyor_has_a_lane_rule():
     bad(scene(obj("m", "machine", options={"split": {"mode": "ratio"}})), "m", "conveyor")
+
+
+CARD = {
+    "enabled": True,
+    "imageFolder": "machine-pack",
+    "source": {"datasource_id": 679, "table": "staging_trigger", "ts_col": "update_at",
+               "filter_col": "station", "filter_val": "Pack"},
+    "cols": {"product": "product_name", "size": "product_size", "container": "product_con",
+             "batch": "bath_id", "counter": "counter"},
+}
+
+
+def card(type="machine", variant=None, **changes):
+    options = {"machineCard": {**CARD, **changes}}
+    if variant:
+        options["variant"] = variant
+    return scene(obj("m-1", type, options=options))
+
+
+def test_machine_card_settings_are_valid_complete_or_not():
+    layout_doc.validate(card())
+    layout_doc.validate(scene(obj("m-1", "machine", options={"machineCard": {"enabled": True}})))
+    layout_doc.validate(card(variant="tower", enabled=False))
+
+
+@pytest.mark.parametrize("doc", [
+    card(type="conveyor"),
+    card(variant="tower"),
+    card(enabled="yes"),
+    card(imageFolder="a/b"),
+    card(source={"table": "staging_trigger"}),
+    card(source={**CARD["source"], "datasource_id": "679"}),
+    card(cols={"price": "cost"}),
+    card(cols={"product": " "}),
+    card(cols=["product_name"]),
+    scene(obj("m-1", "machine", options={"machineCard": "yes"})),
+])
+def test_bad_machine_card_settings_are_rejected(doc):
+    bad(doc, "m-1", "machine card")
+
+
+HISTORY = {"table": "staging_counter", "ts_col": "update_at", "cols": {"batch": "bath_id", "counter": "count01"}}
+
+
+def test_machine_card_history_table_is_optional():
+    layout_doc.validate(card(history=HISTORY))
+    layout_doc.validate(card(history={"table": "staging_counter", "ts_col": "update_at"}))
+
+
+@pytest.mark.parametrize("history", [
+    "staging_counter",
+    {"table": "staging_counter"},
+    {**HISTORY, "cols": {"size": "count01"}},
+    {**HISTORY, "cols": {"batch": ""}},
+])
+def test_bad_machine_card_history_is_rejected(history):
+    bad(card(history=history), "m-1", "machine card")

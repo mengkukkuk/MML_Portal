@@ -240,6 +240,52 @@ def _check_workflow(where: str, options: dict, obj_type: str) -> None:
         fail(f"reads at most {MAX_WORKFLOW_COLS} different columns")
 
 
+CARD_COLUMNS = ("product", "size", "container", "batch", "counter")
+CARD_HISTORY_COLUMNS = ("product", "batch", "counter")
+
+
+def _check_machine_card(where: str, options: dict, obj_type: str) -> None:
+    """The table and image folder behind a machine's live card. Half set up is fine
+    (the scene is saved while being set up); what is present must be usable."""
+    if "machineCard" not in options:
+        return
+
+    def fail(why: str):
+        raise Invalid(f"{where}: machine card {why}")
+
+    card = options["machineCard"]
+    if not isinstance(card, dict) or not isinstance(card.get("enabled", False), bool):
+        fail("must be an object with a true/false 'enabled'")
+    if obj_type != "machine":
+        fail("belongs to a machine")
+    if card.get("enabled") and options.get("variant") in _SIGNAL_VARIANTS:
+        fail("is not available for signals and displays")
+    if "imageFolder" in card and not _folder_name_ok(card["imageFolder"]):
+        fail("imageFolder must be a folder name (no slashes or colons)")
+
+    source = card.get("source")
+    if source is not None:
+        if not isinstance(source, dict) or not _text(source.get("table")) or not _text(source.get("ts_col")):
+            fail("source needs a table and a ts_col")
+        ds = source.get("datasource_id")
+        if ds is not None and type(ds) is not int:
+            fail("datasource_id must be a whole number")
+        for field in ("filter_col", "filter_val"):
+            if source.get(field) is not None and not isinstance(source[field], str):
+                fail(f"{field} must be text")
+
+    def check_cols(cols, allowed, what):
+        if not isinstance(cols, dict) or not set(cols) <= set(allowed) or not all(map(_text, cols.values())):
+            fail(f"{what} maps {', '.join(allowed)} to column names")
+
+    check_cols(card.get("cols", {}), CARD_COLUMNS, "cols")
+    history = card.get("history")
+    if history is not None:
+        if not isinstance(history, dict) or not _text(history.get("table")) or not _text(history.get("ts_col")):
+            fail("history needs a table and a ts_col")
+        check_cols(history.get("cols", {}), CARD_HISTORY_COLUMNS, "history cols")
+
+
 def _check_split(where: str, split: Any) -> None:
     """A splitter's lane rule: a left:right ratio, or a main lane left while a condition holds."""
     def fail(why: str):
@@ -336,6 +382,7 @@ def validate(doc: Any) -> None:
         _check_animations(where, options, o["type"])
         _check_camera_options(where, options, o["type"])
         _check_workflow(where, options, o["type"])
+        _check_machine_card(where, options, o["type"])
         _check_belt(where, options, o["type"])
         if o["type"] == "machine":
             _check_signal(where, options)

@@ -7,6 +7,8 @@ import AnimationInspector from './AnimationInspector'
 import SignalSettings from './SignalSettings'
 import { signalFor } from './signals'
 import SpeedSection from './SpeedSection'
+import MachineCardSettings from './MachineCardSettings'
+import { canMachineCard } from './machineCard'
 import WorkflowSettings from './WorkflowSettings'
 import { isTemplate } from './workflow'
 import BeltSettings from './BeltSettings'
@@ -153,6 +155,10 @@ export default function TwinInspector({
       </section>
 
       {signal && <SignalSettings key={obj.id} obj={obj} onPatch={onPatch} onConnect={onConnect} />}
+      {canMachineCard(obj) && (
+        <MachineCardSettings key={`card-${obj.id}`} obj={obj} onPatch={onPatch}
+          imageFolders={imageFolders} imageFoldersStatus={imageFoldersStatus} />
+      )}
       <WorkflowSettings key={`workflow-${obj.id}`} obj={obj} scene={scene} onPatch={onPatch} />
       {obj.type === 'conveyor' && (
         <BeltSettings obj={obj} scene={scene} readings={readings} onPatch={onPatch} onConnect={onConnect} />

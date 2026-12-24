@@ -1,5 +1,7 @@
 import { useTranslation } from '@/i18n'
 import { useState } from 'react'
+import MachinePanel from './MachinePanel'
+import { machineCard } from './machineCard'
 import { signalFor } from './signals'
 import StationPanel from './StationPanel'
 import TwinScene from './TwinScene'
@@ -63,6 +65,7 @@ function ReleasedPanel({ item, onClose }) {
 /** Read-only live view of a scene. */
 export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit = false }) {
   const selected = scene.objects.find((o) => o.id === selectedId) ?? null
+  const card = machineCard(selected)
   const workflow = useWorkflow({ scene, now: live.now, diverts: live.diverts })
   const [released, setReleased] = useState(null)
   const select = (id) => {
@@ -96,7 +99,8 @@ export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit 
           onClose={() => onSelect(null)}
         />
       )}
-      {selected && selected.type !== 'camera' && (
+      {card && <MachinePanel key={selected.id} obj={selected} card={card} onClose={() => onSelect(null)} />}
+      {selected && !card && selected.type !== 'camera' && (
         <ObjectPanel
           obj={selected}
           device={live.byCode.get(selected.device_code)}
