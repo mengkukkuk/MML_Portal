@@ -263,16 +263,23 @@ def _check_machine_card(where: str, options: dict, obj_type: str) -> None:
     if "imageFolder" in card and not _folder_name_ok(card["imageFolder"]):
         fail("imageFolder must be a folder name (no slashes or colons)")
 
-    source = card.get("source")
-    if source is not None:
+    def check_source(source, what):
         if not isinstance(source, dict) or not _text(source.get("table")) or not _text(source.get("ts_col")):
-            fail("source needs a table and a ts_col")
+            fail(f"{what} needs a table and a ts_col")
         ds = source.get("datasource_id")
         if ds is not None and type(ds) is not int:
             fail("datasource_id must be a whole number")
         for field in ("filter_col", "filter_val"):
             if source.get(field) is not None and not isinstance(source[field], str):
                 fail(f"{field} must be text")
+
+    if card.get("source") is not None:
+        check_source(card["source"], "source")
+    counter = card.get("counter")
+    if counter is not None:
+        if not isinstance(counter, dict) or not _text(counter.get("col")):
+            fail("counter needs a source and a col")
+        check_source(counter.get("source"), "counter source")
 
     def check_cols(cols, allowed, what):
         if not isinstance(cols, dict) or not set(cols) <= set(allowed) or not all(map(_text, cols.values())):
@@ -281,7 +288,12 @@ def _check_machine_card(where: str, options: dict, obj_type: str) -> None:
     check_cols(card.get("cols", {}), CARD_COLUMNS, "cols")
     history = card.get("history")
     if history is not None:
-        if not isinstance(history, dict) or not _text(history.get("table")) or not _text(history.get("ts_col")):
+        if not isinstance(history, dict):
+            fail("history must be an object")
+        # Its own source, or (older cards) a table that borrows the card's connection and filter.
+        if "source" in history:
+            check_source(history["source"], "history source")
+        elif not _text(history.get("table")) or not _text(history.get("ts_col")):
             fail("history needs a table and a ts_col")
         check_cols(history.get("cols", {}), CARD_HISTORY_COLUMNS, "history cols")
 

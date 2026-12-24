@@ -371,3 +371,46 @@ def test_machine_card_history_table_is_optional():
 ])
 def test_bad_machine_card_history_is_rejected(history):
     bad(card(history=history), "m-1", "machine card")
+
+
+COUNTER = {"source": {"datasource_id": 679, "table": "staging_counter", "ts_col": "update_at",
+                      "filter_col": "pos", "filter_val": "Fill"}, "col": "count01"}
+
+
+def test_machine_card_counter_has_its_own_source():
+    layout_doc.validate(card(counter=COUNTER))
+    layout_doc.validate(card(counter={"source": {"table": "staging_counter", "ts_col": "update_at"}, "col": "count01"}))
+
+
+@pytest.mark.parametrize("counter", [
+    "staging_counter",
+    {"col": "count01"},
+    {**COUNTER, "col": " "},
+    {"source": COUNTER["source"]},
+    {**COUNTER, "source": {"table": "staging_counter"}},
+    {**COUNTER, "source": {**COUNTER["source"], "datasource_id": "679"}},
+    {**COUNTER, "source": {**COUNTER["source"], "filter_val": 5}},
+])
+def test_bad_machine_card_counter_is_rejected(counter):
+    bad(card(counter=counter), "m-1", "machine card")
+
+
+OWN_HISTORY = {"source": {"datasource_id": 679, "table": "staging_counter", "ts_col": "update_at",
+                          "filter_col": "merge_filter", "filter_val": "line1-Fill-1"},
+               "cols": {"batch": "bath_id", "counter": "count01"}}
+
+
+def test_machine_card_history_has_its_own_source():
+    layout_doc.validate(card(history=OWN_HISTORY))
+    layout_doc.validate(card(history={"source": {"table": "staging_counter", "ts_col": "update_at"}}))
+
+
+@pytest.mark.parametrize("history", [
+    {"source": "staging_counter"},
+    {"source": {"table": "staging_counter"}},
+    {**OWN_HISTORY, "source": {**OWN_HISTORY["source"], "datasource_id": "679"}},
+    {**OWN_HISTORY, "source": {**OWN_HISTORY["source"], "filter_val": 5}},
+    {**OWN_HISTORY, "cols": {"size": "count01"}},
+])
+def test_bad_machine_card_history_source_is_rejected(history):
+    bad(card(history=history), "m-1", "machine card")

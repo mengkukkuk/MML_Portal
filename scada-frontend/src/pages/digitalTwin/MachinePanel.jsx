@@ -1,11 +1,13 @@
 import { useTranslation } from '@/i18n'
 import { useEffect, useState } from 'react'
-import { CARD_FIELDS, batchHistory, cardValue, historyFeed, latestRow } from './machineCard'
+import { CARD_FIELDS, batchHistory, cardValue, counterFeed, historyFeed, latestRow, laterTime } from './machineCard'
 import useMachineRows, { CARD_ROW_LIMIT } from './useMachineRows'
 import useStationImage from './useStationImage'
 import styles from './MachinePanel.module.css'
 
 const MAIN = ['product', 'size', 'container']
+const NO_FEED = {}
+const COUNTER_NOTE = { error: 'The counter table could not be read.', empty: 'No counter rows yet.' }
 const LABEL = Object.fromEntries(CARD_FIELDS.map(([key, label]) => [key, label]))
 const DATA_NOTE = {
   unset: 'Choose a table and columns in Edit scene.',
@@ -63,6 +65,9 @@ export default function MachinePanel({ obj, card, onClose }) {
   const [zoom, setZoom] = useState(false)
   const feed = historyFeed(card)
   const past = useMachineRows(feed, { enabled: history })
+  // The counter has its own table; only an older card still takes it from the product row.
+  const own = counterFeed(card)
+  const counted = useMachineRows(own ?? NO_FEED, { enabled: !!own })
 
   useEffect(() => {
     const onKey = (e) => {
@@ -78,7 +83,17 @@ export default function MachinePanel({ obj, card, onClose }) {
   const row = state === 'ready' ? latestRow(rows, card) : null
   const batches = history && past.state === 'ready' ? batchHistory(past.rows, feed) : []
   const noteFor = (read) => DATA_NOTE[read.state === 'ready' && !read.rows.length ? 'empty' : read.state]
-  const note = noteFor(history ? past : { rows, state })
+  const read = noteFor(history ? past : { rows, state })
+
+  const countRow = !own ? row : counted.state === 'ready' ? latestRow(counted.rows, own) : null
+  const countColumn = own ? own.cols.counter : card.cols.counter
+  const updated = laterTime(cardValue(row, card.source?.ts_col), own ? cardValue(countRow, own.source?.ts_col) : null)
+  // With its own counter on screen the product read is only part of the card: a
+  // missing one is not a fault, and missing rows are named as the product's.
+  let note = read
+  if (!history && own && read === DATA_NOTE.unset) note = undefined
+  if (!history && own && read === DATA_NOTE.empty) note = 'No product rows yet.'
+  const countNote = own && COUNTER_NOTE[counted.state === 'ready' && !counted.rows.length ? 'empty' : counted.state]
 
   const line = (label, column, value) => (
     <div key={label}>
@@ -125,14 +140,15 @@ export default function MachinePanel({ obj, card, onClose }) {
               </dl>
               <dl className={styles.more}>
                 {line(LABEL.batch, card.cols.batch, cardValue(row, card.cols.batch))}
-                {line(LABEL.counter, card.cols.counter, grouped(cardValue(row, card.cols.counter)))}
+                {line(LABEL.counter, countColumn, grouped(cardValue(countRow, countColumn)))}
                 <div className={styles.updated}>
                   <dt>{t('Last updated at')}</dt>
-                  <dd>{when(cardValue(row, card.source?.ts_col)) ?? '–'}</dd>
+                  <dd>{when(updated) ?? '–'}</dd>
                 </div>
               </dl>
             </div>
             {note && <p className={styles.note}>{t(note)}</p>}
+            {countNote && <p className={styles.note}>{t(countNote)}</p>}
           </>
         )}
         <button type="button" className={styles.bevel} onClick={() => setHistory((v) => !v)}>

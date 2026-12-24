@@ -8,24 +8,36 @@ import DialogContent from '@mui/material/DialogContent'
 import DialogTitle from '@mui/material/DialogTitle'
 import { apiErrorMessage } from '@/api/client'
 import { useBindingCatalogue } from '../monitor/useBindingCatalogue'
-import { CARD_FIELDS, HISTORY_FIELDS, cardProblem, guessColumns } from './machineCard'
+import { DETAIL_FIELDS, HISTORY_FIELDS, counterSetup, guessColumns, historySetup, setupProblem, startingFilter } from './machineCard'
 import styles from './TwinEditor.module.css'
 
+const choiceFrom = (source) => ({
+  datasourceId: source?.datasource_id ?? '',
+  table: source?.table ?? '',
+  tsCol: source?.ts_col ?? '',
+  filterCol: source?.filter_col ?? '',
+  filterVal: source?.filter_val ?? '',
+})
+
+const sourceFrom = (choice) => ({
+  datasource_id: choice.datasourceId === '' ? null : Number(choice.datasourceId),
+  table: choice.table,
+  ts_col: choice.tsCol,
+  filter_col: choice.filterCol || null,
+  filter_val: choice.filterCol ? String(choice.filterVal) : null,
+})
+
 function formFrom(card) {
-  const source = card?.source
+  const { counter: _, ...cols } = card?.cols ?? {}
+  const counter = counterSetup(card)
+  const past = historySetup(card)
   return {
-    datasourceId: source?.datasource_id ?? '',
-    table: source?.table ?? '',
-    tsCol: source?.ts_col ?? '',
-    filterCol: source?.filter_col ?? '',
-    filterVal: source?.filter_val ?? '',
-    cols: card?.cols ?? {},
-    historyTable: card?.history?.table ?? '',
-    historyTs: card?.history?.ts_col ?? '',
-    historyCols: card?.history?.cols ?? {},
+    ...choiceFrom(card?.source),
+    cols,
+    counter: { ...choiceFrom(counter?.source), col: counter?.col ?? '', guess: false },
+    history: { ...choiceFrom(past?.source), cols: past?.cols ?? {}, guess: false },
     // Only a table picked just now has its columns filled in for the user.
     guess: false,
-    guessHistory: false,
   }
 }
 
@@ -35,24 +47,28 @@ const timeColumn = (times) => ['update_at', 'updated_at', 'ts'].find((c) => time
 
 function settingsFrom(form) {
   return {
-    source: {
-      datasource_id: form.datasourceId === '' ? null : Number(form.datasourceId),
-      table: form.table,
-      ts_col: form.tsCol,
-      filter_col: form.filterCol || null,
-      filter_val: form.filterCol ? String(form.filterVal) : null,
-    },
+    source: form.table ? sourceFrom(form) : undefined,
     cols: chosen(form.cols),
-    history: form.historyTable
-      ? { table: form.historyTable, ts_col: form.historyTs, cols: chosen(form.historyCols) }
+    counter: form.counter.table ? { source: sourceFrom(form.counter), col: form.counter.col } : undefined,
+    history: form.history.table
+      ? { source: sourceFrom(form.history), cols: chosen(form.history.cols) }
       : undefined,
   }
 }
 
 function problemWith(form) {
   if (form.filterCol && form.filterVal === '') return 'Choose the filter value.'
-  if (form.historyTable && !form.historyTs) return 'Choose the history date-and-time column.'
-  return cardProblem(settingsFrom(form))
+  const { counter, history } = form
+  if (history.table) {
+    if (!history.tsCol) return 'Choose the history date-and-time column.'
+    if (history.filterCol && history.filterVal === '') return 'Choose the history filter value.'
+  }
+  if (counter.table) {
+    if (!counter.tsCol) return 'Choose the counter date-and-time column.'
+    if (!counter.col) return 'Choose the counter column.'
+    if (counter.filterCol && counter.filterVal === '') return 'Choose the counter filter value.'
+  }
+  return setupProblem(settingsFrom(form))
 }
 
 function Columns({ label, value, names, empty, onChange }) {
@@ -68,115 +84,145 @@ function Columns({ label, value, names, empty, onChange }) {
   )
 }
 
-/** Which table a machine card reads, and which column fills each line of it. */
+/** One read: connection, table, time column and the row filter. */
+function SourceFields({ listId, choice, catalogue, noTable, onTable, onChange }) {
+  const t = useTranslation()
+  const { datasourcesQuery, tablesQuery, columnsQuery, valuesQuery } = catalogue
+  const tables = tablesQuery.data ?? []
+  const missing = choice.filterCol && columnsQuery.data && !allColumns(columnsQuery.data).includes(choice.filterCol)
+  return (
+    <>
+      <label className={styles.field}>
+        <span>{t('Connection')}</span>
+        <select value={choice.datasourceId} onChange={(e) => onTable(e.target.value, '')}>
+          <option value="">{t('Follow header selection')}</option>
+          {(datasourcesQuery.data ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+        </select>
+      </label>
+      <label className={styles.field}>
+        <span>{t('Table')}</span>
+        <select value={choice.table} onChange={(e) => onTable(choice.datasourceId, e.target.value)}>
+          <option value="">{noTable}</option>
+          {choice.table && !tables.some((x) => x.table === choice.table) && (
+            <option value={choice.table}>{choice.table}</option>
+          )}
+          {tables.map((x) => <option key={x.table} value={x.table}>{x.label ?? x.table}</option>)}
+        </select>
+      </label>
+      {tablesQuery.isError && <Alert severity="error">{apiErrorMessage(tablesQuery.error, t('Could not list tables.'))}</Alert>}
+      {columnsQuery.isError && <Alert severity="error">{apiErrorMessage(columnsQuery.error, t('Could not list columns.'))}</Alert>}
+      {choice.table && (
+        <>
+          <Columns label={t('Date-and-time column (required)')} value={choice.tsCol}
+            names={columnsQuery.data?.datetime_columns ?? []} empty="—" onChange={(tsCol) => onChange({ tsCol })} />
+          <Columns label={t('Filter column')} value={choice.filterCol} names={columnsQuery.data?.filter_columns ?? []}
+            empty={t('None')} onChange={(filterCol) => onChange({ filterCol, filterVal: '' })} />
+          {/* Typed or picked: a machine can be set up before its first row is written. */}
+          {choice.filterCol && (
+            <label className={styles.field}>
+              <span>{t('Filter value')}</span>
+              <input type="text" list={listId} value={choice.filterVal}
+                onChange={(e) => onChange({ filterVal: e.target.value })} />
+              <datalist id={listId}>
+                {(valuesQuery.data ?? []).map((v) => <option key={v} value={v} />)}
+              </datalist>
+            </label>
+          )}
+          {missing && (
+            <Alert severity="warning">{t('This table has no {column} column, so it cannot be filtered.', { column: choice.filterCol })}</Alert>
+          )}
+        </>
+      )}
+    </>
+  )
+}
+
+/** Which tables a machine card reads, and which column fills each line of it. */
 export default function MachineCardDialog({ open, value, onClose, onSave }) {
   const t = useTranslation()
   const [form, setForm] = useState(() => formFrom(value))
   useEffect(() => { if (open) setForm(formFrom(value)) }, [open]) // eslint-disable-line react-hooks/exhaustive-deps
   const set = (patch) => setForm((f) => ({ ...f, ...patch }))
-  const pickTable = (datasourceId, table) => setForm({ ...formFrom(null), datasourceId, table, guess: !!table })
-  const pickHistory = (historyTable) => set({ historyTable, historyTs: '', historyCols: {}, guessHistory: !!historyTable })
+  const setCounter = (patch) => setForm((f) => ({ ...f, counter: { ...f.counter, ...patch } }))
+  // The counter and the history are their own reads, so changing the product table leaves them alone.
+  const pickTable = (datasourceId, table) => setForm((f) => (
+    { ...formFrom(null), counter: f.counter, history: f.history, datasourceId, table, guess: !!table }))
+  const pickCounter = (datasourceId, table) => setCounter({ ...choiceFrom(null), datasourceId, table, col: '', guess: !!table })
+  const setHistory = (patch) => setForm((f) => ({ ...f, history: { ...f.history, ...patch } }))
+  const pickHistory = (datasourceId, table) => setHistory({ ...choiceFrom(null), datasourceId, table, cols: {}, guess: !!table })
 
-  const { datasourcesQuery, tablesQuery, columnsQuery, valuesQuery } = useBindingCatalogue({ open, form })
-  const cols = columnsQuery.data
+  const catalogue = useBindingCatalogue({ open, form })
+  const counted = useBindingCatalogue({ open, form: form.counter })
+  const past = useBindingCatalogue({ open, form: form.history })
+  const cols = catalogue.columnsQuery.data
+  const counterCols = counted.columnsQuery.data
+  const counterNames = allColumns(counterCols)
   const every = allColumns(cols)
   const times = cols?.datetime_columns ?? []
-  // The same catalogue, asked about the history table.
-  const past = useBindingCatalogue({
-    open: open && !!form.historyTable, form: { datasourceId: form.datasourceId, table: form.historyTable, filterCol: '' },
-  }).columnsQuery
-  const pastNames = allColumns(past.data)
-  const pastTimes = past.data?.datetime_columns ?? []
-  const filterMissing = form.filterCol && past.data && !pastNames.includes(form.filterCol)
+  const pastCols = past.columnsQuery.data
+  const pastNames = allColumns(pastCols)
+  // A filter column its own table does not have would make every read fail.
+  const filterMissing = [[form, cols], [form.counter, counterCols], [form.history, pastCols]].some(
+    ([choice, found]) => choice.table && choice.filterCol && found && !allColumns(found).includes(choice.filterCol))
   const problem = problemWith(form)
 
   useEffect(() => {
     if (!cols || !form.guess) return
+    const { counter: _, ...found } = guessColumns(every)
     set({
       guess: false,
-      cols: guessColumns(every),
+      cols: found,
       tsCol: timeColumn(times),
       filterCol: ['pos', 'station'].find((c) => cols.filter_columns?.includes(c)) ?? '',
     })
   }, [cols, form.guess]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    if (!past.data || !form.guessHistory) return
-    const found = guessColumns(pastNames)
-    set({
-      guessHistory: false,
-      historyTs: timeColumn(pastTimes),
-      historyCols: Object.fromEntries(HISTORY_FIELDS.flatMap(([key]) => (found[key] ? [[key, found[key]]] : []))),
+    if (!counterCols || !form.counter.guess) return
+    setCounter({
+      guess: false,
+      tsCol: timeColumn(counterCols.datetime_columns ?? []),
+      col: guessColumns(counterNames).counter ?? '',
+      ...startingFilter(form, counterCols.filter_columns),
     })
-  }, [past.data, form.guessHistory]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [counterCols, form.counter.guess]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!pastCols || !form.history.guess) return
+    const found = guessColumns(pastNames)
+    setHistory({
+      guess: false,
+      tsCol: timeColumn(pastCols.datetime_columns ?? []),
+      cols: Object.fromEntries(HISTORY_FIELDS.flatMap(([key]) => (found[key] ? [[key, found[key]]] : []))),
+      ...startingFilter(form, pastCols.filter_columns),
+    })
+  }, [pastCols, form.history.guess]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     // Keys typed here must not reach the editor's Delete / arrow shortcuts behind it.
     <Dialog open={open} onClose={onClose} fullWidth maxWidth="sm" onKeyDown={(e) => e.stopPropagation()}>
       <DialogTitle>{t('Table and columns')}</DialogTitle>
       <DialogContent className={styles.dialogBody}>
-        <label className={styles.field}>
-          <span>{t('Connection')}</span>
-          <select value={form.datasourceId} onChange={(e) => pickTable(e.target.value, '')}>
-            <option value="">{t('Follow header selection')}</option>
-            {(datasourcesQuery.data ?? []).map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        </label>
-        <label className={styles.field}>
-          <span>{t('Table')}</span>
-          <select value={form.table} onChange={(e) => pickTable(form.datasourceId, e.target.value)}>
-            <option value="">{t('Select a table…')}</option>
-            {form.table && !(tablesQuery.data ?? []).some((x) => x.table === form.table) && (
-              <option value={form.table}>{form.table}</option>
-            )}
-            {(tablesQuery.data ?? []).map((x) => <option key={x.table} value={x.table}>{x.label ?? x.table}</option>)}
-          </select>
-        </label>
-        {tablesQuery.isError && <Alert severity="error">{apiErrorMessage(tablesQuery.error, t('Could not list tables.'))}</Alert>}
-        {columnsQuery.isError && <Alert severity="error">{apiErrorMessage(columnsQuery.error, t('Could not list columns.'))}</Alert>}
-        <Columns label={t('Date-and-time column (required)')} value={form.tsCol} names={times} empty="—"
-          onChange={(tsCol) => set({ tsCol })} />
-        <Columns label={t('Filter column')} value={form.filterCol} names={cols?.filter_columns ?? []} empty={t('None')}
-          onChange={(filterCol) => set({ filterCol, filterVal: '' })} />
-        {/* Typed or picked: a machine can be set up before its first row is written. */}
-        {form.filterCol && (
-          <label className={styles.field}>
-            <span>{t('Filter value')}</span>
-            <input type="text" list="machine-card-values" value={form.filterVal}
-              onChange={(e) => set({ filterVal: e.target.value })} />
-            <datalist id="machine-card-values">
-              {(valuesQuery.data ?? []).map((v) => <option key={v} value={v} />)}
-            </datalist>
-          </label>
-        )}
-        {CARD_FIELDS.map(([key, label]) => (
+        <h4 className={styles.dialogSection}>{t('Product details')}</h4>
+        <SourceFields listId="machine-card-values" choice={form} catalogue={catalogue}
+          noTable={t('Select a table…')} onTable={pickTable} onChange={set} />
+        {DETAIL_FIELDS.map(([key, label]) => (
           <Columns key={key} label={t(label)} value={form.cols[key] ?? ''} names={every} empty={t('None')}
             onChange={(column) => set({ cols: { ...form.cols, [key]: column } })} />
         ))}
-        <label className={styles.field}>
-          <span>{t('Batch history table')}</span>
-          <select value={form.historyTable} onChange={(e) => pickHistory(e.target.value)}>
-            <option value="">{t('Same as above')}</option>
-            {form.historyTable && !(tablesQuery.data ?? []).some((x) => x.table === form.historyTable) && (
-              <option value={form.historyTable}>{form.historyTable}</option>
-            )}
-            {(tablesQuery.data ?? []).map((x) => <option key={x.table} value={x.table}>{x.label ?? x.table}</option>)}
-          </select>
-        </label>
-        {form.historyTable && (
-          <>
-            <Columns label={t('History date-and-time column')} value={form.historyTs} names={pastTimes} empty="—"
-              onChange={(historyTs) => set({ historyTs })} />
-            {HISTORY_FIELDS.map(([key, label]) => (
-              <Columns key={key} label={t('History: {field}', { field: t(label) })} value={form.historyCols[key] ?? ''}
-                names={pastNames} empty={t('None')}
-                onChange={(column) => set({ historyCols: { ...form.historyCols, [key]: column } })} />
-            ))}
-            {filterMissing && (
-              <Alert severity="warning">{t('The history table has no {column} column, so it cannot be filtered.', { column: form.filterCol })}</Alert>
-            )}
-          </>
-        )}
+        <h4 className={styles.dialogSection}>{t('Counter')}</h4>
+        <SourceFields listId="machine-card-counter-values" choice={form.counter} catalogue={counted}
+          noTable={t('Not connected')} onTable={pickCounter} onChange={setCounter} />
+        <Columns label={t('Counter column')} value={form.counter.col} names={counterNames} empty={t('None')}
+          onChange={(col) => setCounter({ col })} />
+        <h4 className={styles.dialogSection}>{t('Batch history')}</h4>
+        <SourceFields listId="machine-card-history-values" choice={form.history} catalogue={past}
+          noTable={t('Same as product details')} onTable={pickHistory} onChange={setHistory} />
+        {form.history.table && HISTORY_FIELDS.map(([key, label]) => (
+          <Columns key={key} label={t('History: {field}', { field: t(label) })} value={form.history.cols[key] ?? ''}
+            names={pastNames} empty={t('None')}
+            onChange={(column) => setHistory({ cols: { ...form.history.cols, [key]: column } })} />
+        ))}
         {problem && <Alert severity="warning">{t(problem)}</Alert>}
       </DialogContent>
       <DialogActions>

@@ -1,7 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  CARD_FIELDS, batchHistory, canMachineCard, cardColumns, cardProblem, cardValue, guessColumns, historyFeed, latestRow, machineCard,
+  CARD_FIELDS, DETAIL_FIELDS, batchHistory, canMachineCard, cardColumns, cardProblem, cardValue, counterFeed, startingFilter,
+  counterSetup, guessColumns, historyFeed, historySetup, latestRow, laterTime, machineCard, setupProblem,
 } from './machineCard.js'
 
 const CFG = {
@@ -97,4 +98,111 @@ test('history reads its own table on the same connection and filter, or else the
     cols: history.cols,
   })
   assert.deepEqual(cardColumns(historyFeed({ ...CFG, history })), ['update_at', 'bath_id', 'count01'])
+})
+
+const COUNTER = {
+  source: { datasource_id: 132, table: 'staging_counter', ts_col: 'stop_record_at', filter_col: 'station', filter_val: '1' },
+  col: 'count01',
+}
+
+test('the counter has its own group, apart from the product details', () => {
+  assert.deepEqual(DETAIL_FIELDS.map(([key]) => key), ['product', 'size', 'container', 'batch'])
+})
+
+test('the counter is read on its own connection, table and filter', () => {
+  const feed = counterFeed({ ...CFG, counter: COUNTER })
+  assert.deepEqual(feed, { source: COUNTER.source, cols: { counter: 'count01' } })
+  assert.deepEqual(cardColumns(feed), ['stop_record_at', 'count01'])
+  assert.equal(cardProblem(feed), '')
+})
+
+test('a card saved before the counter had its own connection has no counter feed', () => {
+  assert.equal(counterFeed(CFG), null)
+})
+
+test('the dialog starts the counter from what an older card already reads', () => {
+  assert.equal(counterSetup({ ...CFG, counter: COUNTER }), COUNTER)
+  const history = { table: 'staging_counter', ts_col: 'update_at', cols: { batch: 'bath_id', counter: 'count01' } }
+  assert.deepEqual(counterSetup({ ...CFG, history }), {
+    source: { ...CFG.source, table: 'staging_counter' }, col: 'count01',
+  })
+  assert.deepEqual(counterSetup(CFG), { source: CFG.source, col: 'counter' })
+  assert.equal(counterSetup({ source: CFG.source, cols: { product: 'product_name' } }), null)
+  assert.equal(counterSetup(undefined), null)
+})
+
+test('history without its own table shows the counter only when it comes from the same table', () => {
+  const cols = { product: 'product_name', batch: 'bath_id' }
+  const same = { source: { ...CFG.source, filter_val: 'other' }, col: 'count01' }
+  assert.deepEqual(historyFeed({ source: CFG.source, cols, counter: same }).cols, { ...cols, counter: 'count01' })
+  assert.deepEqual(historyFeed({ source: CFG.source, cols, counter: COUNTER }).cols, cols)
+  const elsewhere = { source: { ...CFG.source, datasource_id: 1 }, col: 'count01' }
+  assert.deepEqual(historyFeed({ source: CFG.source, cols: CFG.cols, counter: elsewhere }).cols, cols)
+})
+
+test('last updated is whichever read is newer', () => {
+  const early = '2026-12-21T13:28:42+07:00'
+  const late = '2026-12-22T09:00:00+07:00'
+  assert.equal(laterTime(early, late), late)
+  assert.equal(laterTime(late, early), late)
+  assert.equal(laterTime(null, early), early)
+  assert.equal(laterTime(early, null), early)
+  assert.equal(laterTime(null, null), null)
+})
+
+test('a newly picked counter or history table starts from the product filter when it has that column', () => {
+  const main = { filterCol: 'merge_filter', filterVal: 'line1-Fill-1' }
+  assert.deepEqual(startingFilter(main, ['pos', 'merge_filter']), main)
+  assert.deepEqual(startingFilter(main, ['pos', 'station']), { filterCol: 'pos', filterVal: '' })
+  assert.deepEqual(startingFilter({ filterCol: '', filterVal: '' }, ['station']), { filterCol: 'station', filterVal: '' })
+  assert.deepEqual(startingFilter(main, undefined), { filterCol: '', filterVal: '' })
+})
+
+test('a counter on its own is enough for a card, with or without a product table', () => {
+  assert.equal(setupProblem({ cols: {}, counter: COUNTER }), '')
+  assert.equal(setupProblem({ source: CFG.source, cols: {}, counter: COUNTER }), '')
+  assert.equal(setupProblem(CFG), '')
+  assert.equal(setupProblem({ cols: {} }), 'Choose a table and timestamp column.')
+  assert.equal(setupProblem({ source: CFG.source, cols: {} }), 'Choose at least one column.')
+  assert.equal(setupProblem({ cols: {}, counter: { source: COUNTER.source } }), 'Choose a table and timestamp column.')
+})
+
+test('a history table still needs the product connection it borrows', () => {
+  const history = { table: 'staging_counter', ts_col: 'update_at', cols: {} }
+  assert.equal(setupProblem({ cols: {}, history, counter: COUNTER }), 'Choose a table and timestamp column.')
+})
+
+test('a counter set to not connected stays that way', () => {
+  const history = { table: 'staging_counter', ts_col: 'update_at', cols: { counter: 'count01' } }
+  assert.equal(counterSetup({ source: CFG.source, cols: { product: 'product_name' }, history }), null)
+})
+
+const OWN_HISTORY = {
+  source: { datasource_id: 132, table: 'staging_counter', ts_col: 'stop_record_at', filter_col: 'merge_filter', filter_val: 'line1-Fill-1' },
+  cols: { batch: 'bath_id', counter: 'count01' },
+}
+
+test('batch history is read on its own connection, table and filter', () => {
+  assert.deepEqual(historyFeed({ ...CFG, history: OWN_HISTORY }), OWN_HISTORY)
+  assert.deepEqual(historyFeed({ cols: {}, history: { source: OWN_HISTORY.source } }), { source: OWN_HISTORY.source, cols: {} })
+})
+
+test('the dialog starts an older history from the product connection and filter', () => {
+  const older = { table: 'staging_counter', ts_col: 'stop_record_at', cols: { batch: 'bath_id' } }
+  assert.deepEqual(historySetup({ ...CFG, history: older }), {
+    source: { ...CFG.source, table: 'staging_counter', ts_col: 'stop_record_at' }, cols: { batch: 'bath_id' },
+  })
+  assert.equal(historySetup({ ...CFG, history: OWN_HISTORY }), OWN_HISTORY)
+  assert.equal(historySetup(CFG), null)
+  assert.equal(historySetup(undefined), null)
+})
+
+test('an older card takes its counter from a history that has its own connection', () => {
+  assert.deepEqual(counterSetup({ ...CFG, history: OWN_HISTORY }), { source: OWN_HISTORY.source, col: 'count01' })
+})
+
+test('a history with its own connection needs no product table', () => {
+  assert.equal(setupProblem({ cols: {}, history: OWN_HISTORY, counter: COUNTER }), '')
+  assert.equal(setupProblem({ cols: {}, history: OWN_HISTORY }), '')
+  assert.equal(setupProblem({ cols: {}, history: { source: OWN_HISTORY.source, cols: {} } }), 'Choose a table and timestamp column.')
 })

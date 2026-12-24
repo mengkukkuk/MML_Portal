@@ -15,6 +15,9 @@ export const CARD_FIELDS = [
   ['counter', 'Counter', ['counter', 'count_total', 'count01']],
 ]
 
+/** The fields read together from the card's own table. The counter is set up on its own. */
+export const DETAIL_FIELDS = CARD_FIELDS.filter(([key]) => key !== 'counter')
+
 /** Signals and displays are machines to the scene, but they make nothing. */
 export const canMachineCard = (obj) => obj?.type === 'machine' && !signalFor(obj)
 
@@ -28,13 +31,57 @@ export function machineCard(obj) {
 /** Columns a separate history table can be asked for. */
 export const HISTORY_FIELDS = CARD_FIELDS.filter(([key]) => ['batch', 'counter', 'product'].includes(key))
 
+/** The counter's own read, or null on a card saved before it had one. */
+export function counterFeed({ counter }) {
+  return counter ? { source: counter.source, cols: { counter: counter.col } } : null
+}
+
 /**
- * Where the batch history is read from: its own table when one is set, else the
- * card's. Connection and filter are the card's either way.
+ * The counter settings the dialog opens with. An older card takes them from
+ * wherever it already had a counter, its history table first: that is the one
+ * that counts.
  */
-export function historyFeed({ source, cols = {}, history }) {
-  if (!history?.table) return { source, cols }
+export function counterSetup(card) {
+  if (card?.counter) return card.counter
+  const { source, cols } = card ?? {}
+  // Only an older card maps a counter here; without one it was left unconnected on purpose.
+  if (!cols?.counter) return null
+  const past = historySetup(card)
+  if (past?.cols?.counter) return { source: past.source, col: past.cols.counter }
+  return { source, col: cols.counter }
+}
+
+/**
+ * The row filter to start a newly picked counter or history table with. It is
+ * usually the same machine as the product details, so their filter wins when the
+ * table has it.
+ */
+export function startingFilter({ filterCol, filterVal }, columns = []) {
+  const found = [filterCol, 'pos', 'station'].find((c) => c && columns.includes(c)) ?? ''
+  return { filterCol: found, filterVal: found && found === filterCol ? filterVal : '' }
+}
+
+/**
+ * The history's own settings, or null when it follows the product details. An
+ * older card named only a table, borrowing the product connection and filter.
+ */
+export function historySetup(card) {
+  const { source, history } = card ?? {}
+  if (history?.source) return history
+  if (!history?.table) return null
   return { source: { ...source, table: history.table, ts_col: history.ts_col }, cols: history.cols ?? {} }
+}
+
+/** Where the batch history is read from: its own settings, else the product details'. */
+export function historyFeed(card) {
+  const own = historySetup(card)
+  if (own) return { source: own.source, cols: own.cols ?? {} }
+  const { source, cols = {}, counter } = card
+  if (!counter) return { source, cols }
+  // The counter column only means something here if it comes from this same table.
+  const same = counter.source?.table === source?.table && counter.source?.datasource_id === source?.datasource_id
+  const { counter: _, ...rest } = cols
+  return { source, cols: same ? { ...rest, counter: counter.col } : rest }
 }
 
 export function cardColumns({ source, cols = {} }) {
@@ -45,6 +92,21 @@ export function cardProblem({ source, cols = {} }) {
   if (!source?.table || !source?.ts_col) return 'Choose a table and timestamp column.'
   if (!CARD_FIELDS.some(([key]) => cols[key])) return 'Choose at least one column.'
   return ''
+}
+
+const readable = (read) => !!(read?.table && read.ts_col)
+
+/**
+ * What stops a whole card from being saved. A counter or a history with its own
+ * connection is enough on its own; a history that still borrows the product
+ * connection needs it.
+ */
+export function setupProblem({ source, cols = {}, history, counter }) {
+  const own = !!(readable(counter?.source) && counter.col)
+    || !!(readable(history?.source) && Object.keys(history.cols ?? {}).length)
+  if (own && !source?.table && (!history || history.source)) return ''
+  const problem = cardProblem({ source, cols })
+  return own && problem === 'Choose at least one column.' ? '' : problem
 }
 
 export function guessColumns(names) {
@@ -63,6 +125,12 @@ export function cardValue(row, column) {
 }
 
 const time = (row, column) => Date.parse(row?.[column]) || 0
+
+/** The later of two time texts; either may be missing. */
+export function laterTime(a, b) {
+  if (!a || !b) return a ?? b
+  return (Date.parse(b) || 0) > (Date.parse(a) || 0) ? b : a
+}
 
 const newestFirst = (rows, cfg) => [...(rows ?? [])].sort((a, b) => time(b, cfg.source.ts_col) - time(a, cfg.source.ts_col))
 

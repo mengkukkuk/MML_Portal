@@ -52,3 +52,14 @@ Left unset, history comes from the card's table as designed above. The non-goal 
 
 Connection `localhost_public`, database `mmldata`. Mock rows go into `public.staging_trigger`
 and `public.staging_counter` (both empty before this work).
+
+## Counter has its own read (2026-12-24)
+
+The main counter usually comes from `staging_counter`, not from the table that describes the product, so it
+is set up on its own: `options.machineCard.counter = { source: {datasource_id, table, ts_col, filter_col,
+filter_val}, col }`. The dialog has three groups: Product details, Counter, Batch history.
+
+- "Last updated at" shows the newer of the product row and the counter row.
+- A card saved before this has no `counter` and still reads `cols.counter` from the product row. Opening its
+  dialog fills the Counter group from the history table (else the product row); saving moves it over.
+- History "Same as above" shows a counter only when the counter comes from that same table.
