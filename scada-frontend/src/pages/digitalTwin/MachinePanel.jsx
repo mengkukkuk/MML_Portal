@@ -23,7 +23,8 @@ function when(text) {
   return Number.isNaN(at.getTime()) ? text : at.toLocaleString()
 }
 
-function Picture({ obj, folder }) {
+/** The newest picture of the machine; a click opens it over the whole window. */
+function Picture({ obj, folder, zoom, onZoom }) {
   const t = useTranslation()
   const { src, status, folderMissing } = useStationImage({ folder })
   const waiting = !folder ? 'No image folder chosen.'
@@ -31,13 +32,23 @@ function Picture({ obj, folder }) {
       : status === 'error' ? 'The picture could not be loaded.'
         : status === 'loading' ? 'Loading picture…' : 'No picture in this folder yet.'
   return (
-    <div className={styles.frame}>
-      <div className={styles.picture}>
-        {src
-          ? <img src={src} alt={t('Photo of {name}', { name: obj.label })} />
-          : <p className={styles.wait}>{t(waiting)}</p>}
+    <>
+      <div className={styles.frame}>
+        <div className={styles.picture}>
+          {src ? (
+            <button type="button" className={styles.enlarge} onClick={() => onZoom(true)} aria-label={t('Enlarge picture')}>
+              <img src={src} alt={t('Photo of {name}', { name: obj.label })} />
+            </button>
+          ) : <p className={styles.wait}>{t(waiting)}</p>}
+        </div>
       </div>
-    </div>
+      {/* Outside the frame, whose cut corners would clip it. */}
+      {zoom && src && (
+        <div className={styles.zoom} onClick={() => onZoom(false)} role="dialog" aria-label={t('Picture, enlarged')}>
+          <img src={src} alt={t('Picture from {name}, enlarged', { name: obj.label })} />
+        </div>
+      )}
+    </>
   )
 }
 
@@ -49,18 +60,20 @@ export default function MachinePanel({ obj, card, onClose }) {
   const t = useTranslation()
   const { rows, state } = useMachineRows(card)
   const [history, setHistory] = useState(false)
+  const [zoom, setZoom] = useState(false)
   const feed = historyFeed(card)
   const past = useMachineRows(feed, { enabled: history })
 
   useEffect(() => {
     const onKey = (e) => {
       if (e.key !== 'Escape') return
-      if (history) setHistory(false)
+      if (zoom) setZoom(false)
+      else if (history) setHistory(false)
       else onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [history, onClose])
+  }, [zoom, history, onClose])
 
   const row = state === 'ready' ? latestRow(rows, card) : null
   const batches = history && past.state === 'ready' ? batchHistory(past.rows, feed) : []
@@ -105,7 +118,7 @@ export default function MachinePanel({ obj, card, onClose }) {
           </>
         ) : (
           <>
-            <Picture obj={obj} folder={card.imageFolder ?? ''} />
+            <Picture obj={obj} folder={card.imageFolder ?? ''} zoom={zoom} onZoom={setZoom} />
             <div className={styles.details}>
               <dl className={styles.main}>
                 {MAIN.map((key) => line(LABEL[key], card.cols[key], cardValue(row, card.cols[key])))}
