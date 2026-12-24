@@ -148,12 +148,17 @@ export default function TwinScene({
         {probeRef && <FloorProbe probeRef={probeRef} />}
         {children}
       </Canvas>
-      <SceneCompass controls={controls} white={white} />
-      <div className={styles.viewControls} role="group" aria-label={t('Scene view')} data-twin-background={white ? 'white' : 'dark'}>
-        <label><input type="checkbox" checked={white} onChange={changeBackground} />{t('White background')}</label>
-        <label><input type="checkbox" checked={grid} onChange={changeGrid} />{t('Grid')}</label>
-        <label><input type="checkbox" checked={grid && numbers} disabled={!grid} onChange={changeNumbers} />{t('Numbers (m)')}</label>
-        {grid && <span>1 m × 1 m</span>}
+      {/* The panels beside this take their light or dark colours from it. */}
+      <div className={styles.viewCorner} data-twin-background={white ? 'white' : 'dark'}>
+        <SceneCompass controls={controls} white={white} />
+        <div className={styles.viewControls} role="group" aria-label={t('Scene view')}>
+          <label><input type="checkbox" checked={white} onChange={changeBackground} />{t('White background')}</label>
+          <div>
+            <label><input type="checkbox" checked={grid} onChange={changeGrid} />{t('Grid')}</label>
+            {grid && <span>1 m × 1 m</span>}
+          </div>
+          <label><input type="checkbox" checked={grid && numbers} disabled={!grid} onChange={changeNumbers} />{t('Numbers (m)')}</label>
+        </div>
       </div>
     </>
   )

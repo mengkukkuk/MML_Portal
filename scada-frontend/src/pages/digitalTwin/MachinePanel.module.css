@@ -7,7 +7,7 @@
 /* Doubled so it wins over the composed rule, whichever stylesheet is loaded last. */
 .panel.panel {
   bottom: auto; gap: 0; padding: 0; border-radius: 0; overflow: hidden;
-  max-height: calc(100% - 3 * var(--space-3) - var(--compass-size, 0px));
+  max-height: calc(100% - 2 * var(--space-3));
   font-variant-numeric: tabular-nums;
 }
 
