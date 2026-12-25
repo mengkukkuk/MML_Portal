@@ -339,3 +339,21 @@ CREATE TABLE IF NOT EXISTS setup_writes (
     created_at    timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX IF NOT EXISTS ix_setup_writes_device ON setup_writes (device_id, id DESC);
+
+-- Camera parameters: every attempt to change the plant row bound to a camera of a scene
+-- (the binding itself lives in twin_layouts.doc). No foreign key: the log outlives the scene.
+CREATE TABLE IF NOT EXISTS camera_param_writes (
+    id            bigserial PRIMARY KEY,
+    layout_id     integer NOT NULL,
+    object_id     text NOT NULL,
+    username      text NOT NULL,
+    datasource_id integer NOT NULL,
+    table_name    text NOT NULL,
+    row_key       jsonb NOT NULL DEFAULT '{}'::jsonb,
+    old_values    jsonb NOT NULL DEFAULT '{}'::jsonb,
+    new_values    jsonb NOT NULL DEFAULT '{}'::jsonb,
+    ok            boolean NOT NULL,
+    message       text NOT NULL DEFAULT '',
+    created_at    timestamptz NOT NULL DEFAULT now()
+);
+CREATE INDEX IF NOT EXISTS ix_camera_param_writes_camera ON camera_param_writes (layout_id, object_id, id DESC);

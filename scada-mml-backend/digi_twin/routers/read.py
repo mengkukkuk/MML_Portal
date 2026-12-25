@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, Response
 
 import camera_thumbs
 
-from .. import devices, events, layouts, live_images, overview, pool, results, skus
+from .. import camera_params, devices, events, layouts, live_images, overview, pool, results, skus
 from auth import get_current_user, require_operator_or_admin
 from licensing import require_valid_license
 
@@ -123,6 +123,14 @@ def get_parameters(code: str, sku: str | None = None):
 def get_layouts(line: str):
     with pool.connection() as conn:
         return {"layouts": layouts.list_layouts(conn, line)}
+
+
+@router.get("/layouts/{layout_id}/objects/{object_id}/params")
+def get_camera_params(layout_id: int, object_id: str):
+    """The parameters bound to one camera of a scene. What is read comes from the stored scene."""
+    with pool.connection() as conn:
+        spec = camera_params.stored_config(conn, layout_id, object_id)
+    return camera_params.read(spec)
 
 
 @router.get("/layouts/{layout_id}")

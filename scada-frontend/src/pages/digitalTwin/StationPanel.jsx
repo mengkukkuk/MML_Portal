@@ -13,7 +13,7 @@ import styles from './StationPanel.module.css'
  * The picture always comes from the camera's image folder; the numbers from the data
  * columns bound in the editor (or the linked device's own counters).
  */
-export default function StationPanel({ obj, device, live, canEdit, onClose }) {
+export default function StationPanel({ obj, device, live, canEdit, layoutId, onClose }) {
   const t = useTranslation()
   const folder = obj.options?.imageFolder ?? ''
   const { frame, src, status, folderMissing } = useStationImage({ folder })
@@ -74,7 +74,7 @@ export default function StationPanel({ obj, device, live, canEdit, onClose }) {
 
       <div id="station-tabpanel" role="tabpanel" aria-labelledby={`station-tab-${tab}`} className={styles.tabBody}>
       {tab === 'setup' ? (
-        <StationSetup obj={obj} device={device} canEdit={canEdit} now={live.now} />
+        <StationSetup obj={obj} device={device} canEdit={canEdit} now={live.now} layoutId={layoutId} />
       ) : (
       <>
       <div className={styles.frame}>

@@ -63,7 +63,7 @@ function ReleasedPanel({ item, onClose }) {
 }
 
 /** Read-only live view of a scene. */
-export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit = false }) {
+export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit = false, layoutId }) {
   const selected = scene.objects.find((o) => o.id === selectedId) ?? null
   const card = machineCard(selected)
   const workflow = useWorkflow({ scene, now: live.now, diverts: live.diverts })
@@ -96,6 +96,7 @@ export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit 
           device={live.byCode.get(selected.device_code)}
           live={live}
           canEdit={canEdit}
+          layoutId={layoutId}
           onClose={() => onSelect(null)}
         />
       )}

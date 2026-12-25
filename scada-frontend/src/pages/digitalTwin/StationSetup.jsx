@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiErrorMessage } from '@/api/client'
 import { applyParameters, fetchParameters, fetchRecipes, resetParameters } from '@/api/digitalTwin'
+import CameraParamsPanel from './CameraParamsPanel'
 import ParameterRow from './ParameterRow'
 import { changedValues, pullStatus } from './setupForm'
 import { ms } from './stationFormat'
@@ -42,11 +43,26 @@ function Confirm({ label, question, confirmLabel, disabled, onConfirm, tone }) {
 }
 
 /**
+ * A camera bound to a plant table shows those columns; any other keeps the SKU's tolerance parameters.
+ */
+export default function StationSetup({ layoutId, ...props }) {
+  const { obj, device, canEdit } = props
+  if (!obj.options?.cameraParams || !layoutId) return <ToleranceSetup {...props} />
+  return (
+    <section className={styles.setup} aria-label="Engineering setup">
+      <CameraParamsPanel key={`${layoutId}:${obj.id}`} layoutId={layoutId} obj={obj} canEdit={canEdit} />
+      <h4 className={styles.h}>Live outputs</h4>
+      <Outputs device={device} />
+    </section>
+  )
+}
+
+/**
  * Engineering setup of one camera, beside its live inspection: tolerance parameters for the
  * line's active SKU, the device's own latest outputs, and whether the device has taken the
  * last Apply. Only an admin with write access unlocked can change anything.
  */
-export default function StationSetup({ obj, device, canEdit, now }) {
+function ToleranceSetup({ obj, device, canEdit, now }) {
   const code = obj.device_code
   const queryClient = useQueryClient()
   const lock = useWriteLock({ canEdit })

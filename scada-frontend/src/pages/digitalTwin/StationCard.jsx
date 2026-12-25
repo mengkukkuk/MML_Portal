@@ -2,6 +2,7 @@ import { useTranslation } from '@/i18n'
 import { useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { fetchParameters, fetchRecipes } from '@/api/digitalTwin'
+import CameraParamsPanel from './CameraParamsPanel'
 import StationHistory from './StationHistory'
 import { offlineText, verdictFor } from './stationBoard'
 import { ageLabel, panelEmptyText, stationFigures } from './stationFigures'
@@ -13,7 +14,7 @@ import styles from './StationBoard.module.css'
 const VERDICT_TEXT = { pass: 'OK · PASS', fail: 'NG · REJECT' }
 
 /** One camera of the Live Stations board: its newest picture, the verdict, the counts and earlier pictures. */
-export default function StationCard({ card, live, canEdit }) {
+export default function StationCard({ card, live, canEdit, layoutId }) {
   const t = useTranslation()
   const { obj, device, code, folder, state } = card
   const { frame, src, status, folderMissing } = useStationImage({ folder })
@@ -104,6 +105,10 @@ export default function StationCard({ card, live, canEdit }) {
       </div>
       {caption && <p className={styles.caption}>{caption}</p>}
       {picked && <button type="button" className={styles.link} onClick={() => setPicked(null)}>{t('Back to live')}</button>}
+
+      {obj.options?.cameraParams && (
+        <CameraParamsPanel key={`${layoutId}:${obj.id}`} layoutId={layoutId} obj={obj} canEdit={canEdit} />
+      )}
 
       {folder && (
         <section>

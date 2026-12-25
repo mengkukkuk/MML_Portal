@@ -17,6 +17,8 @@ SPEED_MODES = ("fixed", "binding", "inherit")
 MAX_EXPR_CHARS = 200
 MAX_FOLDER_CHARS = 128
 CAMERA_BINDINGS = ("passBinding", "failBinding", "cycleBinding")
+MAX_PARAM_RULES = 4
+MAX_PARAM_COLUMNS = 100
 # A folder *name*, never a path: any real Windows folder name, so no separators, drive
 # colon, control characters, "."/".." or trailing dot/space (same rule as live_images).
 _FOLDER_BAD = frozenset('/\\:')
@@ -70,6 +72,42 @@ def _check_binding(where: str, field: str, b: Any) -> None:
     for part in ("table", "value_col"):
         if not isinstance(b.get(part), str) or not b[part].strip():
             raise Invalid(f"{where}: {field} needs a {part}")
+
+
+def _db_name_ok(v: Any) -> bool:
+    return isinstance(v, str) and bool(v.strip()) and len(v) <= 63
+
+
+def _check_camera_params(where: str, options: dict, obj_type: str) -> None:
+    """The plant row a camera's parameters live in. Shape only: whether the source, table
+    and columns still exist is checked on every read, because the structure may change."""
+    if "cameraParams" not in options:
+        return
+
+    def fail(why: str):
+        raise Invalid(f"{where}: camera parameters {why}")
+
+    spec = options["cameraParams"]
+    if obj_type != "camera":
+        fail("belong to a camera")
+    if not isinstance(spec, dict):
+        fail("must be an object")
+    ds = spec.get("datasource_id")
+    if not isinstance(ds, int) or isinstance(ds, bool) or ds <= 0:
+        fail("need a data source")
+    if not _db_name_ok(spec.get("table")):
+        fail("need a table")
+    rules = spec.get("rows")
+    if not (isinstance(rules, list) and 1 <= len(rules) <= MAX_PARAM_RULES and all(
+        isinstance(r, dict) and _db_name_ok(r.get("column"))
+        and isinstance(r.get("value"), str) and 0 < len(r["value"]) <= 200
+        for r in rules
+    )):
+        fail(f"need 1 to {MAX_PARAM_RULES} 'column = value' rules")
+    columns = spec.get("columns")
+    if not (isinstance(columns, list) and 1 <= len(columns) <= MAX_PARAM_COLUMNS
+            and all(map(_db_name_ok, columns)) and len(set(columns)) == len(columns)):
+        fail(f"need 1 to {MAX_PARAM_COLUMNS} different columns")
 
 
 def _check_animations(where: str, options: dict, obj_type: str) -> None:
@@ -393,6 +431,7 @@ def validate(doc: Any) -> None:
             _check_speed(where, options["speed"], o["type"])
         _check_animations(where, options, o["type"])
         _check_camera_options(where, options, o["type"])
+        _check_camera_params(where, options, o["type"])
         _check_workflow(where, options, o["type"])
         _check_machine_card(where, options, o["type"])
         _check_belt(where, options, o["type"])

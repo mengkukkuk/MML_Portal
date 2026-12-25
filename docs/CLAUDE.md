@@ -252,9 +252,12 @@ There is no MERLIC software on site, so `python -m digi_twin.simulate_device see
   device. Routes `/api/digital-twin/image-folders/*`; the folder list is admin-only.
 - **Sub-pages** (`/digital-twin/stations|alerts|setup`; scene in `?layout=&line=`): Live Stations (a card per camera), Alerts
   (**a mock** with sample rows, no API — live alarms stay on `/alarms`), Config & setup (SKUs, connection, recipes, definitions,
-  values). Config & setup can mirror a camera's values into **one row of one table of a saved data source**: `plant_write.py` is the
-  only twin code that writes to a plant — admin-only, one guarded `UPDATE` after a confirmed preview, never the portal's own database
+  values). Config & setup can mirror a camera's values into **one row of one table of a saved data source**: that write is `plant_write.py` — admin-only, one guarded `UPDATE` after a confirmed preview, never the portal's own database
   or a `SENSITIVE_TABLES` table, rolled back unless exactly one row matches, every attempt logged in `setup_writes`.
+- **Camera parameters** (`camera_params.py`, the second writer to plant data): a camera object can carry
+  `options.cameraParams` (data source, table, row rule, columns), chosen on Config & setup and shown/edited on its panel.
+  Reads and writes take the target from the stored scene; a write is admin-only, refused if the row's identity (key,
+  unique columns, `sku`) or an old value moved, and logged in `camera_param_writes`.
 - **Degrades alone**: schema init at boot never aborts startup; every twin route answers 503 until the schema exists and
   retries it (at most every 10 s), while the rest of the portal is unaffected. Inserts also `pg_notify('digi_twin_events')`
   for the real-time (SSE) stream, which is not wired yet.

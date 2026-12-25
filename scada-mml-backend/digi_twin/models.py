@@ -236,6 +236,44 @@ class WriteRequest(_Strict):
     sku: Code
 
 
+# A column value as the browser sends it back: what it was shown, or what was typed.
+Scalar = StrictBool | StrictInt | StrictFloat | StrictStr | None
+
+
+class RowRuleIn(_Strict):
+    column: str
+    value: str = Field(min_length=1, max_length=200)
+
+    @field_validator("column")
+    @classmethod
+    def _names(cls, v):
+        return _db_name(v)
+
+
+class CameraParamsProbeIn(_Strict):
+    """The admin's picker: which table, and which rule picks the row to show."""
+    datasource_id: int = Field(gt=0)
+    table: str
+    rows: list[RowRuleIn] = Field(min_length=1, max_length=4)
+
+    @field_validator("table")
+    @classmethod
+    def _names(cls, v):
+        return _db_name(v)
+
+
+class CameraChangeIn(_Strict):
+    column: str
+    old: Scalar
+    new: Scalar
+
+
+class CameraParamsWriteIn(_Strict):
+    """Only the edits and what the person was looking at: the target comes from the stored scene."""
+    row_key: dict[str, Scalar] = Field(min_length=1, max_length=64)
+    changes: list[CameraChangeIn] = Field(min_length=1, max_length=100)
+
+
 class _Doc(_Strict):
     doc: dict[str, Any]
 

@@ -3,11 +3,12 @@ import { useQuery } from '@tanstack/react-query'
 import Alert from '@mui/material/Alert'
 import Snackbar from '@mui/material/Snackbar'
 import { apiErrorMessage } from '@/api/client'
-import { fetchDevices, fetchSkus, fetchTwinLines } from '@/api/digitalTwin'
+import { fetchDevices, fetchSkus, fetchTwinLayout, fetchTwinLines } from '@/api/digitalTwin'
 import { useAuthStore } from '@/stores/auth'
 import ModelLibraryProvider from './ModelLibraryProvider'
 import ModelSetup from './ModelSetup'
 import CameraConfigCard from './CameraConfigCard'
+import CameraParamsSection from './CameraParamsSection'
 import SkuBar from './SkuBar'
 import TwinSubShell from './TwinSubShell'
 import useTwinSelection from './useTwinSelection'
@@ -30,6 +31,11 @@ export default function ConfigSetupPage() {
   const devices = useQuery({
     queryKey: ['twin-devices', lineCode], queryFn: () => fetchDevices(lineCode), enabled: !!lineCode, refetchInterval: 5000,
   })
+  const layout = useQuery({
+    queryKey: ['twin-layout', sel.layoutId], queryFn: () => fetchTwinLayout(sel.layoutId), enabled: !!sel.layoutId, staleTime: 0,
+  })
+  const sceneCameras = (layout.data?.doc?.objects ?? []).filter((o) => o.type === 'camera')
+  const sceneName = sel.layouts.find((l) => l.id === sel.layoutId)?.name ?? ''
   const activeCode = (lines.data ?? []).find((l) => l.code === lineCode)?.active_sku_code ?? null
   const skuList = skus.data ?? []
   const effective = skuList.some((s) => s.code === selected) ? selected : (activeCode ?? skuList[0]?.code ?? null)
@@ -49,7 +55,7 @@ export default function ConfigSetupPage() {
         <SkuBar skus={skuList} selected={effective} onSelect={setSelected} line={lineCode} activeCode={activeCode}
           canEdit={canEdit} notify={notify} />
         {devices.isPending ? <p className={styles.note}>Loading cameras…</p>
-          : cameras.length === 0 ? <p className={styles.note}>This line has no cameras yet.</p>
+          : cameras.length === 0 ? (sceneCameras.length === 0 && <p className={styles.note}>This line has no cameras yet.</p>)
             : (
               <div className={styles.cards}>
                 {cameras.map((d) => <CameraConfigCard key={d.code} device={d} sku={effective} canEdit={canEdit} notify={notify} />)}
@@ -61,6 +67,10 @@ export default function ConfigSetupPage() {
 
   return (
     <TwinSubShell title="Config & setup" active="setup" layoutId={sel.layoutId} lineCode={lineCode}>
+      {layout.data && (
+        <CameraParamsSection layoutId={sel.layoutId} sceneName={sceneName} lineCode={lineCode}
+          lineName={sel.line?.name} cameras={sceneCameras} />
+      )}
       {canEdit && <ModelLibraryProvider><ModelSetup notify={notify} /></ModelLibraryProvider>}
       {body}
       <Snackbar open={toast.open} autoHideDuration={5000} onClose={() => setToast((t) => ({ ...t, open: false }))}>

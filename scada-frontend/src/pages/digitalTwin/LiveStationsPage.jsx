@@ -17,7 +17,8 @@ const noop = () => {}
 
 /**
  * Live Stations (/digital-twin/stations): only the live camera panels of the open scene, larger
- * and fuller than the popup in the 3D view. Read-only for everyone.
+ * and fuller than the popup in the 3D view. Read-only, except that an admin can unlock and edit a
+ * camera's bound parameters (CameraParamsPanel).
  */
 export default function LiveStationsPage() {
   const t = useTranslation()
@@ -51,7 +52,7 @@ export default function LiveStationsPage() {
   } else {
     body = (
       <div className={styles.board}>
-        {cards.map((c) => <StationCard key={c.id} card={c} live={live} canEdit={canEdit} />)}
+        {cards.map((c) => <StationCard key={c.id} card={c} live={live} canEdit={canEdit} layoutId={sel.layoutId} />)}
       </div>
     )
   }

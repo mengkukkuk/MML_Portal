@@ -185,7 +185,7 @@ export default function DigitalTwinPage() {
       </div>
     )
   } else if (doc.scene) {
-    body = <TwinViewer key={activeLayoutId} scene={doc.scene} live={live} selectedId={selectedId} onSelect={setSelectedId} canEdit={canEdit} />
+    body = <TwinViewer key={activeLayoutId} scene={doc.scene} live={live} selectedId={selectedId} onSelect={setSelectedId} canEdit={canEdit} layoutId={activeLayoutId} />
   } else if (doc.error) {
     body = <Alert severity="error">{apiErrorMessage(doc.error, t('The scene could not be loaded.'))}</Alert>
   } else {

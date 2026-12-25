@@ -17,7 +17,8 @@ from digi_twin import ddl, images, keys, pool, settings
 
 _DATA_TABLES = (
     "twin_events, device_readings, inspection_images, device_state, inspection_results, "
-    "setup_writes, setup_targets, twin_layouts, parameter_values, parameter_defs, sku_device_settings, devices, lines, skus"
+    "setup_writes, setup_targets, camera_param_writes, twin_layouts, parameter_values, parameter_defs, sku_device_settings, "
+    "devices, lines, skus"
 )
 
 

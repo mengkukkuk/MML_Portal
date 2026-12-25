@@ -414,3 +414,38 @@ def test_machine_card_history_has_its_own_source():
 ])
 def test_bad_machine_card_history_source_is_rejected(history):
     bad(card(history=history), "m-1", "machine card")
+
+
+# --- camera parameter binding ----------------------------------------------
+PARAMS = {"datasource_id": 680, "table": "sku_machine",
+          "rows": [{"column": "location", "value": "Line 13"}, {"column": "status_code", "value": "on process"}],
+          "columns": ["threshold1", "edge1"]}
+
+
+def camera_params(params=PARAMS, type="camera"):
+    return scene(obj("cam-1", type, size=[0.5, 1.4, 0.5], options={"cameraParams": params}))
+
+
+def test_camera_params_accepted_on_a_camera():
+    layout_doc.validate(camera_params())
+
+
+@pytest.mark.parametrize("params", [
+    "sku_machine",
+    {**PARAMS, "table": " "},
+    {**PARAMS, "datasource_id": 0},
+    {**PARAMS, "datasource_id": True},
+    {**PARAMS, "rows": []},
+    {**PARAMS, "rows": PARAMS["rows"] * 3},
+    {**PARAMS, "rows": [{"column": "location", "value": ""}]},
+    {**PARAMS, "rows": [{"column": "location", "value": 13}]},
+    {**PARAMS, "columns": []},
+    {**PARAMS, "columns": ["edge1", "edge1"]},
+    {**PARAMS, "columns": ["e" * 64]},
+])
+def test_bad_camera_params_refused(params):
+    bad(camera_params(params), "cam-1", "camera parameters")
+
+
+def test_camera_params_refused_on_a_machine():
+    bad(camera_params(type="machine"), "cam-1", "camera parameters")

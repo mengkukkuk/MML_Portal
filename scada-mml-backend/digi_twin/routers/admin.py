@@ -4,11 +4,11 @@ from fastapi import APIRouter, Depends, Form, Response, UploadFile
 
 from .. import model_library
 
-from .. import devices, keys, layout_doc, layouts, live_images, plant_write, pool, setup_targets, skus
-from ..errors import Invalid, NotFound, WriteFailed
+from .. import camera_params, devices, keys, layout_doc, layouts, live_images, plant_write, pool, setup_targets, skus
+from ..errors import Conflict, Invalid, NotFound, WriteFailed
 from ..models import (
-    ActiveSkuIn, DeviceIn, DevicePatch, LayoutCreate, LayoutSave, LineIn, ParamDefsIn,
-    ParamValuesIn, RecipeIn, SetupTargetIn, SkuIn, SkuPatch, WriteRequest,
+    ActiveSkuIn, CameraParamsProbeIn, CameraParamsWriteIn, DeviceIn, DevicePatch, LayoutCreate, LayoutSave,
+    LineIn, ParamDefsIn, ParamValuesIn, RecipeIn, SetupTargetIn, SkuIn, SkuPatch, WriteRequest,
 )
 from auth import require_admin
 from licensing import require_valid_license
@@ -168,6 +168,35 @@ def delete_layout(layout_id: int, _admin: dict = Depends(require_admin)):
     with pool.connection() as conn:
         layouts.delete_layout(conn, layout_id)
     return Response(status_code=204)
+
+
+# --- camera parameters (bound columns of one plant row) ----------------------
+@router.post("/camera-params/probe")
+def probe_camera_params(body: CameraParamsProbeIn, _admin: dict = Depends(require_admin)):
+    """Columns, types and current values, for choosing a camera's parameters."""
+    return camera_params.probe(body.datasource_id, body.table, [r.model_dump() for r in body.rows])
+
+
+@router.put("/layouts/{layout_id}/objects/{object_id}/params")
+def put_camera_params(layout_id: int, object_id: str, body: CameraParamsWriteIn,
+                      admin: dict = Depends(require_admin)):
+    """Write edited values into the matched row. Logged whether it works or not."""
+    with pool.connection() as conn:
+        spec = camera_params.stored_config(conn, layout_id, object_id)
+    changes = [c.model_dump() for c in body.changes]
+
+    def log(ok: bool, message: str, old: dict, new: dict) -> None:
+        with pool.connection() as c:
+            camera_params.log_write(c, layout_id=layout_id, object_id=object_id, user=admin["username"],
+                                    config=spec, row_key=body.row_key, old=old, new=new, ok=ok, message=message)
+
+    try:
+        result = camera_params.write(spec, body.row_key, changes)
+    except (Conflict, Invalid, WriteFailed) as e:
+        log(False, str(e), {c["column"]: c["old"] for c in changes}, {c["column"]: c["new"] for c in changes})
+        raise
+    log(True, "Written", result["old"], result["new"])
+    return {"written": True, **result}
 
 
 # --- camera image folders ---------------------------------------------------

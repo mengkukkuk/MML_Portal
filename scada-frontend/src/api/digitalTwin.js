@@ -237,3 +237,24 @@ export async function saveTwinModel({ category, kind, file, name, size }) {
   const { data } = await apiClient.post(`/digital-twin/${route}`, form, { timeout: 90000 })
   return data
 }
+
+// --- Camera parameters: chosen columns of the one plant row a camera's binding matches
+/** Admin picker: every column of the table and what the rule's row holds now. */
+export async function probeCameraParams({ datasource_id, table, rows }) {
+  const { data } = await apiClient.post('/digital-twin/camera-params/probe', { datasource_id, table, rows })
+  return data // { table, matched, row_key, sku, columns: [{ name, data_type, kind, nullable, max_length, value, locked, missing }] }
+}
+
+const paramsPath = (layoutId, objectId) =>
+  `/digital-twin/layouts/${layoutId}/objects/${encodeURIComponent(objectId)}/params`
+
+export async function fetchCameraParams(layoutId, objectId) {
+  const { data } = await apiClient.get(paramsPath(layoutId, objectId))
+  return data // same shape as the probe, bound columns only
+}
+
+/** Never retried: a lost answer must not write twice. */
+export async function writeCameraParams(layoutId, objectId, body) {
+  const { data } = await apiClient.put(paramsPath(layoutId, objectId), body, { _noRetry: true })
+  return data // { written: true, old, new }
+}
