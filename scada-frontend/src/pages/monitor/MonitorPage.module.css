@@ -835,32 +835,36 @@
 }
 
 /* The canvas/rail split (.body) stays a fixed 50/50 grid at every width —
- * only the editor's palette/inspector drawers collapse below this breakpoint. */
+ * only the editor's palette/inspector become drawers below this breakpoint.
+ * A closed one keeps the same docked tab as on a wide screen, so either can be
+ * closed and reopened at any width, with or without toolbar buttons for it. */
 @media (max-width: 1399px) {
   .editorWorkspace,
   .editorWorkspace:has(.editorPaletteRail.editorRailClosed),
   .editorWorkspace:has(.editorInspectorRail.editorRailClosed),
   .editorWorkspace:has(.editorPaletteRail.editorRailClosed):has(.editorInspectorRail.editorRailClosed) {
-    grid-template-columns: minmax(0, 1fr);
+    grid-template-columns: 42px minmax(0, 1fr) 42px;
   }
+
+  .editorPaletteRail { grid-area: 1 / 1; }
+  .editorCenter { grid-area: 1 / 2; }
+  .editorInspectorRail { grid-area: 1 / 3; }
 
   /* Drawers over the sheet, clear of the toolbar above and the command bar
    * below, which stacks to two rows here — Save must stay reachable while a
-   * drawer is open. */
-  .editorPaletteRail,
-  .editorInspectorRail {
+   * drawer is open. Out of the grid, so they sit against the workspace edges. */
+  .editorPaletteRail:not(.editorRailClosed),
+  .editorInspectorRail:not(.editorRailClosed) {
+    grid-area: auto;
     position: absolute;
     top: 49px;
     bottom: 98px;
-    width: min(320px, calc(100% - 24px));
+    width: min(320px, calc(100% - 42px));
     box-shadow: var(--shadow-2);
   }
 
-  .editorPaletteRail { left: 0; }
-  .editorInspectorRail { right: 0; }
-  .editorPaletteRail.editorRailClosed,
-  .editorInspectorRail.editorRailClosed { display: none; }
-  .editorRailToggle { display: none; }
+  .editorPaletteRail:not(.editorRailClosed) { left: 0; }
+  .editorInspectorRail:not(.editorRailClosed) { right: 0; }
 }
 
 /* --- tag strip ----------------------------------------------------------

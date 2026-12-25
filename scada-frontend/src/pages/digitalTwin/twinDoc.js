@@ -63,10 +63,20 @@ export const VARIANTS = [
   { type: 'conveyor', key: 'cross', label: '4-way junction', size: [2, 0.4, 1] },
   { type: 'conveyor', key: 'splitter', label: 'Splitter', size: [2, 0.4, 1] },
   { type: 'conveyor', key: 'joiner', label: 'Joiner', size: [2, 0.4, 1] },
-  { type: 'product', key: 'bottle', label: 'Bottle', size: [0.16, 0.4, 0.16] },
-  { type: 'product', key: 'can', label: 'Can', size: [0.18, 0.28, 0.18] },
-  { type: 'product', key: 'glass', label: 'Glass', size: [0.2, 0.25, 0.2] },
+  { type: 'product', key: 'bottle', label: 'Bottle', group: 'Beverage', size: [0.16, 0.4, 0.16] },
+  { type: 'product', key: 'can', label: 'Can', group: 'Beverage', size: [0.18, 0.28, 0.18] },
+  { type: 'product', key: 'glass', label: 'Glass', group: 'Beverage', size: [0.2, 0.25, 0.2] },
   { type: 'product', key: 'carton', label: 'Carton box', size: [0.6, 0.4, 0.45] },
+  // Sizes are enlarged to read on a belt, in proportion within a line: a carton is 5 x 2 packs.
+  { type: 'product', key: 'cig-stick', label: 'Cigarette stick', group: 'Cigarette', size: [0.3, 0.05, 0.1] },
+  { type: 'product', key: 'cig-pack', label: 'Cigarette pack', group: 'Cigarette', holds: '20 sticks', size: [0.2, 0.32, 0.1] },
+  { type: 'product', key: 'cig-carton', label: 'Cigarette carton', group: 'Cigarette', holds: '10 packs', size: [1, 0.32, 0.2] },
+  { type: 'product', key: 'paper-sheet', label: 'Paper sheet', group: 'Printing', size: [0.6, 0.05, 0.42] },
+  { type: 'product', key: 'paper-stack', label: 'Paper stack', group: 'Printing', size: [0.6, 0.25, 0.42] },
+  { type: 'product', key: 'paper-reel', label: 'Paper reel', group: 'Printing', size: [0.45, 0.45, 0.6] },
+  { type: 'product', key: 'tablet', label: 'Tablet', group: 'Pharmaceutical', size: [0.1, 0.05, 0.1] },
+  { type: 'product', key: 'blister', label: 'Blister strip', group: 'Pharmaceutical', holds: '10 tablets', size: [0.55, 0.05, 0.24] },
+  { type: 'product', key: 'medicine-box', label: 'Medicine box', group: 'Pharmaceutical', size: [0.6, 0.18, 0.28] },
 ]
 
 function freeId(type, taken) {

@@ -1,3 +1,4 @@
+import { Fragment } from 'react'
 import { useTranslation } from '@/i18n'
 import Traffic from '@mui/icons-material/Traffic'
 import WarningAmber from '@mui/icons-material/WarningAmber'
@@ -20,7 +21,17 @@ import Add from '@mui/icons-material/Add'
 import CallSplit from '@mui/icons-material/CallSplit'
 import CallMerge from '@mui/icons-material/CallMerge'
 import Draw from '@mui/icons-material/Draw'
+import SmokingRooms from '@mui/icons-material/SmokingRooms'
+import ViewColumn from '@mui/icons-material/ViewColumn'
+import ViewModule from '@mui/icons-material/ViewModule'
+import Description from '@mui/icons-material/Description'
+import Layers from '@mui/icons-material/Layers'
+import Album from '@mui/icons-material/Album'
+import Circle from '@mui/icons-material/Circle'
+import GridView from '@mui/icons-material/GridView'
+import Medication from '@mui/icons-material/Medication'
 import { useModelLibrary } from './ModelLibraryProvider'
+import { groupTiles } from './modelLibrary'
 import styles from './TwinEditor.module.css'
 
 export const DRAG_TYPE = 'application/x-twin-symbol'
@@ -31,6 +42,9 @@ const icons = {
   control: ElectricBolt, filler: Liquor, packer: TakeoutDining, palletizer: PrecisionManufacturing,
   curve: TurnLeft, tee: ForkLeft, cross: Add, splitter: CallSplit, joiner: CallMerge,
   horizontal: Videocam, bottle: WineBar, can: ViewInAr, glass: LocalDrink, carton: Inventory2,
+  'cig-stick': SmokingRooms, 'cig-pack': ViewColumn, 'cig-carton': ViewModule,
+  'paper-sheet': Description, 'paper-stack': Layers, 'paper-reel': Album,
+  tablet: Circle, blister: GridView, 'medicine-box': Medication,
 }
 
 /**
@@ -54,26 +68,32 @@ export default function TwinPalette({ onAddAtCentre, onDraw, drawing, disabled }
           <summary>{tiles.some(tile => !tile.file) ? t(title) : title} <span>{tiles.length}</span></summary>
           {tiles.length === 0 && <p className={styles.paletteHint}>{t('Upload a GLB in Config & setup.')}</p>}
           <div className={styles.categoryTiles}>
-            {tiles.map(({ key, label, file }) => {
-              const Icon = icons[key]
-              return (
-                <button
-                  key={key}
-                  type="button"
-                  className={styles.tile}
-                  draggable={!disabled}
-                  disabled={disabled}
-                  onDragStart={(e) => {
-                    e.dataTransfer.setData(DRAG_TYPE, key)
-                    e.dataTransfer.effectAllowed = 'copy'
-                  }}
-                  onClick={() => onAddAtCentre(key)}
-                >
-                  {Icon ? <Icon style={{ color, fontSize: 16 }} /> : <span className={styles.tileSwatch} style={{ background: color }} />}
-                  {file ? label : t(label)}
-                </button>
-              )
-            })}
+            {groupTiles(tiles).map(group => (
+              <Fragment key={group.name}>
+                {group.name && <h5 className={styles.line}>{t(group.name)}</h5>}
+                {group.tiles.map(({ key, label, file, holds }) => {
+                  const Icon = icons[key]
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      className={styles.tile}
+                      draggable={!disabled}
+                      disabled={disabled}
+                      onDragStart={(e) => {
+                        e.dataTransfer.setData(DRAG_TYPE, key)
+                        e.dataTransfer.effectAllowed = 'copy'
+                      }}
+                      onClick={() => onAddAtCentre(key)}
+                    >
+                      {Icon ? <Icon style={{ color, fontSize: 16 }} /> : <span className={styles.tileSwatch} style={{ background: color }} />}
+                      {file ? label : t(label)}
+                      {holds && <span className={styles.tileHolds}>{t(holds)}</span>}
+                    </button>
+                  )
+                })}
+              </Fragment>
+            ))}
           </div>
         </details>
       ))}

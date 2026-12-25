@@ -4,7 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { Box3, Vector3 } from 'three'
 import { fitScene } from './fitScene.js'
 import { LocalLoader } from './localLoader.js'
-import { modelLibrary } from './modelLibrary.js'
+import { groupTiles, modelLibrary } from './modelLibrary.js'
 import { addObject, emptyScene, newObject, normalizeScene, TYPES, VARIANTS } from './twinDoc.js'
 
 const entry = { id: 'robot', file: 'robot/arm.glb', name: 'Arm', size: [1, 2, 3] }
@@ -19,6 +19,18 @@ test('custom categories and existing categories preserve all built-ins', () => {
   const keys = categories.flatMap(c => c.tiles.map(t => t.key))
   for (const key of [...TYPES, ...VARIANTS.map(v => v.key), ...models.keys()]) assert.ok(keys.includes(key))
   assert.equal(categories.find(c => c.title === 'Machine').tiles.at(-1).key, 'glb:robot')
+})
+
+test('product designs are listed by production line, ungrouped and uploaded ones first', () => {
+  const { categories } = modelLibrary({ categories: [{ name: 'Product', type: 'product', models: [entry] }] })
+  const groups = groupTiles(categories.find(c => c.title === 'Product').tiles)
+  assert.deepEqual(groups.map(g => [g.name, g.tiles.map(t => t.key)]), [
+    ['', ['product', 'carton', 'glb:robot']],
+    ['Beverage', ['bottle', 'can', 'glass']],
+    ['Cigarette', ['cig-stick', 'cig-pack', 'cig-carton']],
+    ['Printing', ['paper-sheet', 'paper-stack', 'paper-reel']],
+    ['Pharmaceutical', ['tablet', 'blister', 'medicine-box']],
+  ])
 })
 
 test('an arbitrary category label uses a supported behaviour and can start empty', () => {

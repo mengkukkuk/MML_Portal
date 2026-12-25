@@ -3,6 +3,7 @@ import MenuItem from '@mui/material/MenuItem'
 import Select from '@mui/material/Select'
 import { useModelLibrary } from './ModelLibraryProvider'
 import { VARIANTS } from './twinDoc'
+import { groupTiles } from './modelLibrary'
 import AnimationInspector from './AnimationInspector'
 import SignalSettings from './SignalSettings'
 import { signalFor } from './signals'
@@ -118,9 +119,12 @@ export default function TwinInspector({
               onChange={(e) => onPatch({ options: { variant: e.target.value || undefined, animations: undefined } })}>
               <option value="">{obj.type === 'camera' ? t('Downward camera') : t(TYPE_TEXT[obj.type])}</option>
               {missing && <option value={obj.options.variant}>{t('Unavailable model')}</option>}
-              {designs.map((v) => (
-                <option key={v.key} value={v.key}>{v.file ? v.label : t(v.label)}</option>
-              ))}
+              {groupTiles(designs).map(({ name, tiles }) => {
+                const options = tiles.map((v) => (
+                  <option key={v.key} value={v.key}>{v.file ? v.label : t(v.label)}</option>
+                ))
+                return name ? <optgroup key={name} label={t(name)}>{options}</optgroup> : options
+              })}
             </select>
             {!!obj.options.animations?.length && <small>{t('Changing the design clears its animations.')}</small>}
           </label>

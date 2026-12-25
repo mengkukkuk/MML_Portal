@@ -1,32 +1,12 @@
 import { useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { DoubleSide } from 'three'
 import { FOREARM, UPPER, palletizerPose } from '../palletizer'
 import { fillerPose, packerPose } from '../lineMachine'
 import { SelectionEdges } from './parts'
+import { PRODUCT_MODELS } from './ProductModels'
+import { Box, Round, dark } from './shapes'
 
-const steel = '#a9bac7'
-const dark = '#263849'
 const kraft = '#c68c50'
-
-function Box({ at, size, color = steel, tilt = 0 }) {
-  return (
-    <mesh position={at} rotation-z={tilt}>
-      <boxGeometry args={size} />
-      <meshStandardMaterial color={color} metalness={0.22} />
-    </mesh>
-  )
-}
-
-function Round({ y, height, radius, bottom = radius, color = steel, glass = false }) {
-  return (
-    <mesh position={[0, y, 0]}>
-      <cylinderGeometry args={[radius, bottom, height, 24, 1, glass]} />
-      <meshStandardMaterial color={color} side={DoubleSide} transparent={glass} opacity={glass ? 0.42 : 1}
-        roughness={0.28} metalness={color === steel ? 0.55 : 0.08} />
-    </mesh>
-  )
-}
 
 function Bottle({ color }) {
   return <>
@@ -215,6 +195,7 @@ function Palletizer({ color, cycles, id }) {
 export function SymbolModel({ obj, selected, cycles }) {
   const variant = obj.options.variant
   const color = obj.color ?? '#566a8f'
+  const Product = PRODUCT_MODELS[variant]
   return (
     <group scale={obj.size}>
       <mesh>
@@ -226,6 +207,7 @@ export function SymbolModel({ obj, selected, cycles }) {
       {(variant === 'filler' || variant === 'packer') && <LineMachine color={color} filling={variant === 'filler'}
         id={obj.id} cycles={obj.options.workflow?.enabled && cycles} />}
       {variant === 'palletizer' && <Palletizer color={color} id={obj.id} cycles={obj.options.workflow?.enabled && cycles} />}
+      {Product && <Product color={obj.color} size={obj.size} />}
       {variant === 'carton' && <Carton color={obj.color} />}
       {variant === 'bottle' && <Bottle color={obj.color ?? '#209776'} />}
       {variant === 'can' && <>

@@ -11,6 +11,20 @@ const text = value => typeof value === 'string' && value.trim()
 const safeFile = file => text(file) && /[.]glb$/i.test(file) &&
   file.split('/').every(part => /^[a-z0-9_-][a-z0-9_. -]*$/i.test(part))
 
+/**
+ * A category's designs split by their `group` (the production line a product belongs to).
+ * Ungrouped ones, uploaded GLBs included, lead so none trails under another line's heading.
+ */
+export function groupTiles(tiles) {
+  const groups = new Map([['', []]])
+  for (const tile of tiles) {
+    const name = tile.group ?? ''
+    if (!groups.has(name)) groups.set(name, [])
+    groups.get(name).push(tile)
+  }
+  return [...groups].filter(([, list]) => list.length).map(([name, list]) => ({ name, tiles: list }))
+}
+
 // Only the stable key goes into a layout. Always resolve the file from the local library.
 export function modelLibrary(manifest) {
   const categories = builtins.map(([type, title, color, label]) => ({
