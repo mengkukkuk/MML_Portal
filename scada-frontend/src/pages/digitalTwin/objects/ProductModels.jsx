@@ -5,6 +5,7 @@
  */
 import { BoxGeometry, CylinderGeometry } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { MODEL_COLORS } from '../productTypes'
 import { Box, Round, dark } from './shapes'
 
 // Counted parts are merged into one geometry each, shared by every product on the belts:
@@ -23,10 +24,10 @@ function Part({ geometry, color, ...material }) {
   )
 }
 
-const cork = '#d08a3c'
+const cork = MODEL_COLORS['cig-stick']
 const gold = '#c9a24a'
-const livery = '#8f2436'
-const paper = '#f7f5ef'
+const livery = MODEL_COLORS['cig-pack']
+const paper = MODEL_COLORS['paper-sheet']
 const card = '#e9e4d8'
 const ink = '#4b535c'
 const cyan = '#00a7e1'
@@ -65,7 +66,7 @@ const cartonPacks = repeat(block(0.184, 0.48, 0.43), packPlaces(0.24))
 const cartonTops = repeat(block(0.13, 0.03, 0.29), packPlaces(0.49))
 
 /** Ten packs, five by two, standing in an open tray. */
-function CigaretteCarton({ color = livery }) {
+function CigaretteCarton({ color = MODEL_COLORS['cig-carton'] }) {
   return <>
     <Box at={[0, -0.24, 0]} size={[1, 0.52, 1]} color={card} />
     <Box at={[0, -0.24, 0]} size={[1.004, 0.14, 1.012]} color={color} />
@@ -96,7 +97,7 @@ function PaperSheet({ color = paper }) {
 
 const sheetEdges = repeat(block(1.006, 0.016, 1.006), spread(4, 0.2).map(y => [0, y, 0]))
 
-function PaperStack({ color = paper }) {
+function PaperStack({ color = MODEL_COLORS['paper-stack'] }) {
   return <>
     <Box size={[1, 1, 1]} color={color} />
     <Part geometry={sheetEdges} color="#b9b3a4" />
@@ -105,7 +106,7 @@ function PaperStack({ color = paper }) {
 }
 
 /** A web-press reel lying across the belt, core outwards. */
-function PaperReel({ color = paper }) {
+function PaperReel({ color = MODEL_COLORS['paper-reel'] }) {
   return (
     <group rotation-x={Math.PI / 2}>
       <Round y={0} height={1} radius={0.5} color={color} />
@@ -118,7 +119,7 @@ function PaperReel({ color = paper }) {
   )
 }
 
-const coral = '#e8825a'
+const coral = MODEL_COLORS.tablet
 
 function Tablet({ color = coral }) {
   return <>
@@ -134,7 +135,7 @@ const stripTablets = repeat(disc(0.145, 0.4, 0.333), pockets(0.04))
 const stripDomes = repeat(disc(0.17, 0.6, 0.39), pockets(0.14))
 
 /** Ten tablets under clear pockets on a foil backing, as a vision station inspects them. */
-function Blister({ color = coral }) {
+function Blister({ color = MODEL_COLORS.blister }) {
   return <>
     <Box at={[0, -0.33, 0]} size={[1, 0.34, 1]} color="#c3ccd4" />
     <Box at={[0, -0.155, 0]} size={[0.96, 0.02, 0.02]} color="#7d8b99" />
@@ -150,7 +151,7 @@ const barcode = mergeGeometries([0.012, 0.024, 0.008, 0.016, 0.03, 0.008, 0.02, 
     return new BoxGeometry(width, 0.34, 0.02).translate(start + width / 2, -0.1, 0.505)
   }))
 
-function MedicineBox({ color = '#17847c' }) {
+function MedicineBox({ color = MODEL_COLORS['medicine-box'] }) {
   return <>
     <Box size={[1, 1, 1]} color="#f6f7f5" />
     <Box at={[-0.28, 0, 0]} size={[0.24, 1.012, 1.012]} color={color} />

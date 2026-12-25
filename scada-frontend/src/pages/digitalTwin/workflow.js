@@ -5,10 +5,12 @@
  * Pure. Relative imports only: this runs under `node --test`, which cannot resolve `@/`.
  */
 import { signalFor } from './signals.js'
-import { beltOffset } from './twinDoc.js'
+import { beltEntry, beltOffset, lengthAlongBelt } from './twinDoc.js'
 import { verdict } from './verdict.js'
-import { isJoined, network } from './beltLinks.js'
+import { isJoined, network, routeFrom } from './beltLinks.js'
 import { shapeOf } from './beltPath.js'
+import { typedProduct } from './productTypes.js'
+import { cardCounter, machineCard } from './machineCard.js'
 
 export const RULES = ['count', 'row', 'trigger']
 export const ROW_LIMIT = 50
@@ -19,22 +21,37 @@ export const MAX_BURST = 20
 export const GAP_MS = 10000
 export const DEFAULT_STALE_S = 30
 const MAX_TAG_CHARS = 14
+// Tagged products come out further apart than their own length, so tags can be read.
+const TAGGED_SPACE_M = 1.2
 
 export const canWorkflow = (obj) => obj?.type === 'product' || (obj?.type === 'machine' && !signalFor(obj))
 
 export const isTemplate = (obj) => obj?.type === 'product' && obj.options?.workflow?.enabled === true
 
+/**
+ * With several products the Machine card does the counting: its counter replaces the
+ * table settings saved here, whose columns belong to another table. Never saved.
+ */
+function countedByCard(obj) {
+  const counter = cardCounter(machineCard(obj))
+  return {
+    rule: 'count', source: counter?.source, valueCol: counter?.col,
+    keyCols: counter?.batch ? [counter.batch] : [], tags: [], resultCol: undefined,
+  }
+}
+
 /** A machine's workflow settings with defaults filled in, or null when it has none. */
 export function machineWorkflow(obj) {
   const cfg = obj?.options?.workflow
   if (obj?.type !== 'machine' || !canWorkflow(obj) || cfg?.enabled !== true) return null
-  return {
+  const wf = {
     ...cfg,
     rule: RULES.includes(cfg.rule) ? cfg.rule : 'count',
     keyCols: cfg.keyCols ?? [],
     tags: cfg.tags ?? [],
     staleSeconds: cfg.staleSeconds ?? DEFAULT_STALE_S,
   }
+  return cfg.multi ? { ...wf, ...countedByCard(obj) } : wf
 }
 
 /** The distinct columns one read of the machine's table has to fetch. */
@@ -51,11 +68,17 @@ export function sourceColumns({ source, rule = 'count', valueCol, keyCols = [], 
 /** Why this machine cannot release anything yet, or '' when it can. */
 export function workflowProblem(wf, scene) {
   const find = (id) => scene.objects.find((o) => o.id === id)
-  if (!isTemplate(find(wf.productId))) return 'Choose a product.'
+  if (!wf.multi && !isTemplate(find(wf.productId))) return 'Choose a product.'
   if (find(wf.conveyorId)?.type !== 'conveyor') return 'Choose a conveyor.'
-  if (!wf.source?.table || !wf.source?.ts_col) return 'Choose a table and timestamp column.'
-  if (wf.rule !== 'row' && !wf.valueCol) {
-    return wf.rule === 'trigger' ? 'Choose the on/off column.' : 'Choose the count column.'
+  const readable = !!(wf.source?.table && wf.source?.ts_col)
+  if (wf.multi) {
+    if (!readable || !wf.valueCol) return 'Set up the counter on the Machine card.'
+    if (!wf.typeSource?.table || !wf.typeSource?.ts_col || !wf.typeCol) return 'Choose the product name column.'
+  } else {
+    if (!readable) return 'Choose a table and timestamp column.'
+    if (wf.rule !== 'row' && !wf.valueCol) {
+      return wf.rule === 'trigger' ? 'Choose the on/off column.' : 'Choose the count column.'
+    }
   }
   if (sourceColumns(wf).length > MAX_COLS) return `Use at most ${MAX_COLS} different columns.`
   return ''
@@ -157,18 +180,50 @@ export function detectReleases(wf, state, rows) {
   return { state: next, releases }
 }
 
+/** What a machine's baseline rests on: change any of it and counting starts again. The mapping is not part of it. */
+export function baselineKey(wf, selectionKey) {
+  return JSON.stringify([wf.source, wf.rule, wf.valueCol, wf.keyCols, wf.tags, wf.resultCol, selectionKey, wf.multi === true])
+}
+
+/** The releases of one read as things to put on the belt, each with the product it is drawn from. */
+export function launchItems({ scene, machine, wf, releases, models, turns, diverts }) {
+  const single = wf.multi ? null : scene.objects.find((o) => o.id === wf.productId)
+  const belt = scene.objects.find((o) => o.id === wf.conveyorId)
+  const [x, , z] = machine.position
+  const tagged = wf.tags.length > 0 || !!wf.resultCol
+  return releases.map((release) => {
+    const { template, mapped } = single ? { template: single } : typedProduct(wf, release.productType, models)
+    const along = lengthAlongBelt(template)
+    const at = beltEntry(belt, [x, z], template.size[1])
+    return {
+      ...release,
+      ...(!single && { mapped }),
+      machineId: machine.id,
+      machineVariant: machine.options.variant,
+      conveyorId: belt.id,
+      template,
+      len: tagged ? Math.max(along, TAGGED_SPACE_M) : along,
+      entry: at.s,
+      // A splitter picks the lane by its own rule, however the product reached it.
+      route: shapeOf(belt) === 'splitter' ? routeFrom(network(scene), belt, 'in', release, turns, diverts) : at.route,
+    }
+  })
+}
+
 /**
  * One poll of one machine. `entry` is what the last call returned (null at first).
+ * With several products every release is the one running now, `name`.
  * A read made before the view opened is ignored; a new `key`, a different connection
  * answering (`switched`) or a gap longer than GAP_MS starts again from a silent baseline.
  */
-export function feedWorkflow(entry, wf, { rows, readAt, mountedAt, key, sourceId = null }) {
+export function feedWorkflow(entry, wf, { rows, name, readAt, mountedAt, key, sourceId = null }) {
   if (!rows || readAt < mountedAt || entry?.readAt === readAt) return { entry, releases: [], switched: false }
   // The header selection lives on the server, so it can change without this tab knowing.
   const switched = !!entry && entry.sourceId !== sourceId
   const fresh = !entry || switched || entry.key !== key || readAt - entry.readAt > GAP_MS
   const { state, releases } = detectReleases(wf, fresh ? null : entry.state, rows)
-  return { entry: { key, sourceId, readAt, state }, releases, switched }
+  const named = wf.multi ? releases.map((r) => ({ ...r, productType: name ?? '' })) : releases
+  return { entry: { key, sourceId, readAt, state }, releases: named, switched }
 }
 
 export function tagText(value) {

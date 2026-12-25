@@ -2,11 +2,12 @@ import { useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { FOREARM, UPPER, palletizerPose } from '../palletizer'
 import { fillerPose, packerPose } from '../lineMachine'
+import { MODEL_COLORS } from '../productTypes'
 import { SelectionEdges } from './parts'
 import { PRODUCT_MODELS } from './ProductModels'
 import { Box, Round, dark } from './shapes'
 
-const kraft = '#c68c50'
+const kraft = MODEL_COLORS.carton
 
 function Bottle({ color }) {
   return <>
@@ -209,14 +210,14 @@ export function SymbolModel({ obj, selected, cycles }) {
       {variant === 'palletizer' && <Palletizer color={color} id={obj.id} cycles={obj.options.workflow?.enabled && cycles} />}
       {Product && <Product color={obj.color} size={obj.size} />}
       {variant === 'carton' && <Carton color={obj.color} />}
-      {variant === 'bottle' && <Bottle color={obj.color ?? '#209776'} />}
+      {variant === 'bottle' && <Bottle color={obj.color ?? MODEL_COLORS.bottle} />}
       {variant === 'can' && <>
-        <Round y={0} height={0.92} radius={0.49} color={obj.color ?? '#be4341'} />
+        <Round y={0} height={0.92} radius={0.49} color={obj.color ?? MODEL_COLORS.can} />
         {[-0.48, 0.48].map(y => <Round key={y} y={y} height={0.04} radius={0.5} />)}
         <Box at={[0, 0.505, 0.08]} size={[0.16, 0.018, 0.32]} color={dark} />
       </>}
       {variant === 'glass' && <>
-        <Round y={0} height={1} radius={0.49} bottom={0.36} color={obj.color ?? '#6dcade'} glass />
+        <Round y={0} height={1} radius={0.49} bottom={0.36} color={obj.color ?? MODEL_COLORS.glass} glass />
         <Round y={-0.46} height={0.08} radius={0.36} color="#a6dce5" />
         <mesh position={[0, 0.485, 0]} rotation-x={Math.PI / 2}>
           <torusGeometry args={[0.485, 0.015, 8, 32]} />

@@ -1,10 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  canWorkflow, detectReleases, feedWorkflow, isTemplate, machineNote, machineWorkflow, nearBeltEnd,
-  resultStripe, sourceColumns, tagLines, tagText, workflowProblem,
+  baselineKey, canWorkflow, detectReleases, feedWorkflow, isTemplate, launchItems, machineNote, machineWorkflow,
+  nearBeltEnd, resultStripe, sourceColumns, tagLines, tagText, workflowProblem,
 } from './workflow.js'
-import { patchObject, starterScene } from './twinDoc.js'
+import { newObject, patchObject, starterScene } from './twinDoc.js'
+import { modelLibrary } from './modelLibrary.js'
+import { productModels } from './productTypes.js'
 
 const wf = (over = {}) => ({
   rule: 'count', valueCol: 'qty', keyCols: ['batch'], tags: [{ label: 'Lot', col: 'lot' }],
@@ -155,4 +157,118 @@ test('a small tag keeps the number', () => {
   assert.deepEqual(tagLines([{ label: 'Lot', value: 'L1' }], true, false).map((t) => t.label), ['Lot'])
   // the number is only in the result stripe: leave the stripe room to show it
   assert.deepEqual(tagLines([{ label: 'Lot', value: 'L1' }], true, true), [])
+})
+
+// More than one product type from one machine: the Machine card counts, another read names what runs.
+const COUNTER = { datasource_id: 1, table: 'staging_counter', ts_col: 'ts', filter_col: 'merge_filter', filter_val: 'line1-Fill-1' }
+const PRODUCTS = { ...COUNTER, table: 'staging_trigger', filter_val: 'YHE line1-Fill-1' }
+const card = (over = {}) => ({
+  enabled: true, source: PRODUCTS, cols: { product: 'sku_name', batch: 'bath_id' },
+  counter: { source: COUNTER, col: 'count01' },
+  history: { source: COUNTER, cols: { batch: 'bath_id', counter: 'count01' } }, ...over,
+})
+const saved = (over = {}) => ({ enabled: true, multi: true, conveyorId: 'conv-1', typeSource: PRODUCTS, typeCol: 'sku_name', ...over })
+const filler = (workflow = saved(), machineCard = card()) => ({
+  type: 'machine', options: { workflow, ...(machineCard && { machineCard }) },
+})
+// What the table dialog saved for one product; several products must ignore it.
+const OWN = {
+  source: { table: 'camera_count_speed', ts_col: 'ts' }, rule: 'row', valueCol: 'count_total', keyCols: ['code'],
+  tags: [{ label: 'Lot', col: 'lot' }], resultCol: 'ok',
+}
+const counted = (sec, count01, bath_id = 1) => ({ ts: row(sec).ts, count01, bath_id })
+/** Each poll is [count rows, running name]; returns the names that came out of each. */
+const feed = (cfg, polls) => {
+  let entry = null
+  return polls.map(([rows, name], i) => {
+    const out = feedWorkflow(entry, cfg, { rows, name, readAt: 1000 + i, mountedAt: 0, key: 'k' })
+    entry = out.entry
+    return out.releases.map((r) => r.productType)
+  })
+}
+const models = productModels(modelLibrary({ categories: [] }).categories)
+const belted = { objects: [{ id: 'conv-1', type: 'conveyor', options: {} }] }
+
+test('types: the Machine card counts, whatever the workflow table was set to', () => {
+  const cfg = machineWorkflow(filler(saved(OWN)))
+  assert.deepEqual(
+    [cfg.source, cfg.rule, cfg.valueCol, cfg.keyCols, cfg.tags, cfg.resultCol],
+    [COUNTER, 'count', 'count01', ['bath_id'], [], undefined],
+  )
+  assert.deepEqual(sourceColumns(cfg), ['ts', 'count01', 'bath_id'])
+  // one product again: its own table is still there
+  assert.equal(machineWorkflow(filler(saved({ ...OWN, multi: false }))).source.table, 'camera_count_speed')
+})
+test('types: without a counter on the card, say so', () => {
+  for (const none of [null, card({ enabled: false }), card({ counter: undefined, cols: { product: 'sku_name' } })]) {
+    const cfg = machineWorkflow(filler(saved({ source: COUNTER, valueCol: 'count01' }), none))
+    assert.equal(workflowProblem(cfg, belted), 'Set up the counter on the Machine card.')
+  }
+  const cfg = machineWorkflow(filler())
+  assert.equal(workflowProblem(cfg, belted), '')
+  assert.equal(workflowProblem({ ...cfg, typeCol: undefined }, belted), 'Choose the product name column.')
+  assert.equal(workflowProblem({ ...cfg, typeSource: undefined }, belted), 'Choose the product name column.')
+})
+test('types: a rise releases the product running now; a new name alone releases nothing', () => {
+  assert.deepEqual(feed(machineWorkflow(filler()), [
+    [[counted(1, 10)], 'Cola'],
+    [[counted(2, 12)], 'Cola'],
+    [[counted(2, 12)], 'Zero'],
+    [[counted(3, 13)], 'Zero'],
+    [[counted(4, 14)], ''],
+  ]), [[], ['Cola', 'Cola'], [], ['Zero'], ['']])
+})
+test('types: a new batch counts from zero, and a late update to an old batch is not a jump', () => {
+  assert.deepEqual(feed(machineWorkflow(filler()), [
+    [[counted(2, 500, 2), counted(1, 9000, 1)], 'Cola'],
+    [[counted(3, 2, 3), counted(2, 500, 2), counted(1, 9000, 1)], 'Cola'],
+    [[counted(4, 9001, 1), counted(3, 2, 3), counted(2, 500, 2)], 'Cola'],
+  ]), [[], ['Cola', 'Cola'], ['Cola']])
+})
+test('types: with the mode off, releases are shaped as before', () => {
+  const first = feedWorkflow(null, wf(), { rows: [row(1, { qty: 1 })], name: 'A', readAt: 1, mountedAt: 0, key: 'k' })
+  const { releases } = feedWorkflow(first.entry, wf(), { rows: [row(2, { qty: 2 })], name: 'B', readAt: 2, mountedAt: 0, key: 'k' })
+  assert.deepEqual(releases, [{ tags: [{ label: 'Lot', value: 'L1' }], result: null }])
+})
+
+const line = () => {
+  const belt = starterScene().objects.find((o) => o.id === 'conv-1')
+  const machine = { id: 'm', type: 'machine', position: [belt.position[0] - 1, 0.5, belt.position[2]], options: {} }
+  const product = newObject('carton', [0, 0], { objects: [] })
+  return { scene: { objects: [belt, machine, product] }, machine, product }
+}
+const typed = (over = {}) => wf({ multi: true, keyCols: [], tags: [], conveyorId: 'conv-1', ...over })
+const made = (productType) => ({ tags: [], result: null, ...(productType !== undefined && { productType }) })
+
+test('release: with the mode off, the chosen template comes out', () => {
+  const { scene, machine, product } = line()
+  const cfg = wf({ conveyorId: 'conv-1', productId: product.id, tags: [] })
+  const [item] = launchItems({ scene, machine, wf: cfg, models, releases: [made()] })
+  assert.equal(item.template, product)
+  assert.deepEqual([item.len, item.machineId, item.conveyorId, 'mapped' in item], [0.6, 'm', 'conv-1', false])
+})
+test('release: each type brings its own model and spacing', () => {
+  const { scene, machine } = line()
+  const cfg = typed({ types: [{ value: 'S', model: 'cig-stick' }, { value: 'C', model: 'cig-carton' }] })
+  const items = launchItems({ scene, machine, wf: cfg, models, releases: [made('S'), made('C'), made('?')] })
+  assert.deepEqual(items.map((i) => [i.template.options.variant, i.len, i.mapped]),
+    [['cig-stick', 0.3, true], ['cig-carton', 1, true], [undefined, 0.4, false]])
+})
+test('release: a splitter still takes typed products in turn', () => {
+  const { scene, machine } = line()
+  const splitter = { ...newObject('splitter', [0, 0], { objects: [] }), id: 'conv-1' }
+  const swapped = { objects: scene.objects.map((o) => (o.id === 'conv-1' ? splitter : o)) }
+  const cfg = typed({ types: [{ value: 'S', model: 'cig-stick' }] })
+  const [a, b] = launchItems({ scene: swapped, machine, wf: cfg, models, releases: [made('S'), made('?')], turns: new Map() })
+  assert.notEqual(a.route, b.route)
+})
+test('baseline: the mapping and the product table restart nothing; the counter and the mode do', () => {
+  const key = (...of) => baselineKey(machineWorkflow(filler(...of)), 's')
+  const remapped = saved({
+    types: [{ value: 'A', model: 'can', color: '#ff0000' }], otherModel: 'can',
+    typeCol: 'other', typeSource: { ...PRODUCTS, table: 'u' },
+  })
+  assert.equal(key(), key(remapped))
+  assert.notEqual(key(), key(saved(), card({ counter: { source: COUNTER, col: 'count02' } })))
+  assert.notEqual(key(), key(saved({ ...OWN, multi: false })))
 })

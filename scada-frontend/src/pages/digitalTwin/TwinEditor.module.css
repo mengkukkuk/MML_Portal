@@ -80,6 +80,27 @@
 .tagRow { display: grid; grid-template-columns: 1fr 1.4fr auto; align-items: end; gap: 4px; }
 .tagRow button { padding: 4px 8px; }
 
+/* Product type on the left, the model it comes out as on the right. */
+.mapHead, .mapRow { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); align-items: center; gap: var(--space-2); }
+.mapHead { font-size: 12px; color: var(--fg-muted); border-bottom: 1px solid var(--border); padding-bottom: 4px; }
+.mapRow { font-size: 13px; color: var(--fg); }
+.mapRow > span { overflow-wrap: anywhere; }
+.mapRow select, .mapRow input {
+  width: 100%; box-sizing: border-box; min-width: 0;
+  background: var(--bg-elev); color: var(--fg); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 5px 8px; font: inherit;
+}
+.mapRow button { justify-self: start; }
+.mapPick { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.mapPick select { flex: 1; }
+.mapRow .mapPick input[type="color"] { flex: none; width: 34px; height: 30px; padding: 2px; cursor: pointer; }
+.mapRow .mapPick input[type="color"]:disabled { opacity: 0.3; cursor: default; }
+.mapRow .mapPick button {
+  flex: none; width: 22px; padding: 0; border: 0; background: transparent;
+  color: var(--fg-muted); font: inherit; font-size: 16px; cursor: pointer;
+}
+.mapRow .mapPick button:disabled { visibility: hidden; }
+
 .motionTabs, .motionPair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .motionTabs {
   grid-template-columns: auto auto auto; padding: 3px; gap: 2px;

@@ -52,6 +52,28 @@ export function counterSetup(card) {
 }
 
 /**
+ * The counter the card displays, which is the one a workflow machine releases on:
+ * its own read, else the counter column of the product row. `batch` names a batch
+ * column when the history reads that same table, so it holds a row per batch.
+ */
+export function cardCounter(card) {
+  const own = card?.counter
+  if (own) {
+    const past = historySetup(card)
+    const same = past?.source?.table === own.source?.table &&
+      (past?.source?.datasource_id ?? null) === (own.source?.datasource_id ?? null)
+    return { source: own.source, col: own.col, batch: (same && past.cols?.batch) || null }
+  }
+  const col = card?.cols?.counter
+  return col && card.source ? { source: card.source, col, batch: null } : null
+}
+
+/** Where a product mapping starts: the table and column the card takes the product name from. */
+export function cardNameSource(card) {
+  return card?.source?.table && card.cols?.product ? { typeSource: card.source, typeCol: card.cols.product } : null
+}
+
+/**
  * The row filter to start a newly picked counter or history table with. It is
  * usually the same machine as the product details, so their filter wins when the
  * table has it.

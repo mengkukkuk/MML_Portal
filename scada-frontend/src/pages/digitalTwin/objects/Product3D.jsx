@@ -7,6 +7,7 @@ import { VARIANTS, beltEntry, modelRotation, routePosition } from '../twinDoc'
 import { advanceRider } from '../beltLinks'
 import { SelectionEdges, Tag, pointerHandlers } from './parts'
 import { isTemplate } from '../workflow'
+import { MODEL_COLORS } from '../productTypes'
 
 /** What a product looks like: its library model, built-in design, or a plain box. */
 export function ProductBody({ obj, model, selected }) {
@@ -17,7 +18,7 @@ export function ProductBody({ obj, model, selected }) {
   return (
     <mesh>
       <boxGeometry args={obj.size} />
-      <meshStandardMaterial color={obj.color ?? '#2e9d5b'} />
+      <meshStandardMaterial color={obj.color ?? MODEL_COLORS.product} />
       <SelectionEdges selected={selected} />
     </mesh>
   )

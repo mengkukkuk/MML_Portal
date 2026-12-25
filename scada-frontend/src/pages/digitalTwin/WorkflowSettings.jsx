@@ -2,6 +2,10 @@ import { useTranslation } from '@/i18n'
 import { useState } from 'react'
 import { NumberField } from './fields'
 import WorkflowSourceDialog from './WorkflowSourceDialog'
+import ProductMapDialog from './ProductMapDialog'
+import { useModelLibrary } from './ModelLibraryProvider'
+import { longestProduct, productModels } from './productTypes'
+import { cardNameSource, machineCard } from './machineCard'
 import { lengthAlongBelt } from './twinDoc'
 import { canWorkflow, isTemplate, machineWorkflow, nearBeltEnd, workflowProblem } from './workflow'
 import styles from './TwinEditor.module.css'
@@ -12,24 +16,49 @@ const RULE_SUMMARY = { count: 'count goes up', row: 'each new row', trigger: 'tu
 function MachineSettings({ obj, scene, set }) {
   const t = useTranslation()
   const [dialog, setDialog] = useState(false)
+  const [mapping, setMapping] = useState(false)
+  const { categories } = useModelLibrary()
   const wf = machineWorkflow(obj)
   const templates = scene.objects.filter(isTemplate)
   const belts = scene.objects.filter((o) => o.type === 'conveyor')
-  const product = templates.find((o) => o.id === wf.productId)
+  const chosen = templates.find((o) => o.id === wf.productId)
+  const product = wf.multi ? longestProduct(wf, productModels(categories)) : chosen
   const problem = workflowProblem(wf, scene)
   const atEnd = product && nearBeltEnd(
     scene, wf.conveyorId, [obj.position[0], obj.position[2]], lengthAlongBelt(product), product.size[1],
   )
   return (
     <>
-      <label className={styles.field}>
-        <span>{t('Product')}</span>
-        <select value={product?.id ?? ''} onChange={(e) => set({ productId: e.target.value || undefined })}>
-          <option value="">{t('Select…')}</option>
-          {templates.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
-        </select>
-      </label>
-      {templates.length === 0 && <p className={styles.note}>{t('Switch Workflow on for a product first.')}</p>}
+      <div className={styles.radios}>
+        <label>
+          <input type="checkbox" checked={wf.multi === true} onChange={(e) => set({ multi: e.target.checked })} />
+          {t('> 1 product')}
+        </label>
+      </div>
+      {wf.multi ? (
+        <>
+          <div className={styles.bound}>
+            {wf.typeSource && wf.typeCol
+              ? [`${wf.typeSource.table}.${wf.typeCol}`, wf.typeSource.filter_val].filter(Boolean).join(' · ')
+              : t('No product name column')}
+            {' · '}{t('Mapped')} {wf.types?.length ?? 0}
+          </div>
+          <button type="button" className={styles.smallButton} onClick={() => setMapping(true)}>
+            {t('Map products')}
+          </button>
+        </>
+      ) : (
+        <>
+          <label className={styles.field}>
+            <span>{t('Product')}</span>
+            <select value={chosen?.id ?? ''} onChange={(e) => set({ productId: e.target.value || undefined })}>
+              <option value="">{t('Select…')}</option>
+              {templates.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+            </select>
+          </label>
+          {templates.length === 0 && <p className={styles.note}>{t('Switch Workflow on for a product first.')}</p>}
+        </>
+      )}
       <label className={styles.field}>
         <span>{t('Conveyor')}</span>
         <select value={belts.some((o) => o.id === wf.conveyorId) ? wf.conveyorId : ''}
@@ -38,10 +67,20 @@ function MachineSettings({ obj, scene, set }) {
           {belts.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
         </select>
       </label>
-      {wf.source && <div className={styles.bound}>{wf.source.table} · {t(RULE_SUMMARY[wf.rule])}</div>}
-      <button type="button" className={styles.smallButton} onClick={() => setDialog(true)}>
-        {wf.source ? t('Change table and columns') : t('Choose table and columns')}
-      </button>
+      {wf.multi ? (
+        wf.source && (
+          <div className={styles.bound}>
+            {t('Counts on the Machine card counter')}: {[wf.source.table, wf.source.filter_val, wf.valueCol].filter(Boolean).join(' · ')}
+          </div>
+        )
+      ) : (
+        <>
+          {wf.source && <div className={styles.bound}>{wf.source.table} · {t(RULE_SUMMARY[wf.rule])}</div>}
+          <button type="button" className={styles.smallButton} onClick={() => setDialog(true)}>
+            {wf.source ? t('Change table and columns') : t('Choose table and columns')}
+          </button>
+        </>
+      )}
       <NumberField label={t('Show STALE after (seconds)')} value={wf.staleSeconds} min={1} step={1}
         onCommit={(staleSeconds) => set({ staleSeconds })} />
       {problem && <p className={styles.problem}>{t(problem)}</p>}
@@ -52,6 +91,8 @@ function MachineSettings({ obj, scene, set }) {
       )}
       <WorkflowSourceDialog open={dialog} value={wf} onClose={() => setDialog(false)}
         onSave={(settings) => { set(settings); setDialog(false) }} />
+      <ProductMapDialog open={mapping} value={wf} suggest={cardNameSource(machineCard(obj))} onClose={() => setMapping(false)}
+        onSave={(settings) => { set(settings); setMapping(false) }} />
     </>
   )
 }

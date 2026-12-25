@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
+  cardCounter, cardNameSource,
   CARD_FIELDS, DETAIL_FIELDS, batchHistory, canMachineCard, cardColumns, cardProblem, cardValue, counterFeed, startingFilter,
   counterSetup, guessColumns, historyFeed, historySetup, latestRow, laterTime, machineCard, setupProblem,
 } from './machineCard.js'
@@ -205,4 +206,25 @@ test('a history with its own connection needs no product table', () => {
   assert.equal(setupProblem({ cols: {}, history: OWN_HISTORY, counter: COUNTER }), '')
   assert.equal(setupProblem({ cols: {}, history: OWN_HISTORY }), '')
   assert.equal(setupProblem({ cols: {}, history: { source: OWN_HISTORY.source, cols: {} } }), 'Choose a table and timestamp column.')
+})
+
+const COUNTS = { datasource_id: 679, table: 'staging_counter', ts_col: 'update_at' }
+const PER_BATCH = { batch: 'bath_id', counter: 'count01' }
+
+test('the workflow counts what the card shows, batch by batch when the history reads that table', () => {
+  const own = { ...CFG, counter: { source: COUNTS, col: 'count01' }, history: { source: COUNTS, cols: PER_BATCH } }
+  assert.deepEqual(cardCounter(own), { source: COUNTS, col: 'count01', batch: 'bath_id' })
+  for (const source of [{ ...COUNTS, table: 'other' }, { ...COUNTS, datasource_id: 2 }]) {
+    assert.equal(cardCounter({ ...own, history: { source, cols: PER_BATCH } }).batch, null)
+  }
+  // an older card shows the product row's counter: a row kept current, so no batch
+  assert.deepEqual(cardCounter(CFG), { source: CFG.source, col: 'counter', batch: null })
+  assert.equal(cardCounter({ ...CFG, cols: {} }), null)
+  assert.equal(cardCounter(null), null)
+})
+
+test('a product mapping starts from where the card reads the product name', () => {
+  assert.deepEqual(cardNameSource(CFG), { typeSource: CFG.source, typeCol: 'product_name' })
+  assert.equal(cardNameSource({ ...CFG, cols: {} }), null)
+  assert.equal(cardNameSource(null), null)
 })

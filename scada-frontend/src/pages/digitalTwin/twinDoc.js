@@ -22,7 +22,7 @@ export const GRID = 0.5
 export const MAX_OBJECTS = 500
 export const TYPES = ['conveyor', 'machine', 'camera', 'product']
 
-const DEFAULT_SIZE = {
+export const DEFAULT_SIZE = {
   conveyor: [6, 0.4, 1],
   machine: [1.6, 1.6, 1.6],
   camera: [0.5, 1.4, 0.5],

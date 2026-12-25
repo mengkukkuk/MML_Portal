@@ -227,6 +227,66 @@ def test_bad_workflow_settings_are_rejected(doc):
     bad(doc, "m-1", "workflow")
 
 
+TYPED = {"multi": True, "typeCol": "sku", "otherModel": "product",
+         "types": [{"value": "KS-20", "model": "cig-pack"}, {"value": "ORG-500", "model": "glb:bottle"}]}
+# Eight columns without a type column: ts, qty, two key columns, three tags and the result.
+EIGHT = {"keyCols": ["a", "b"], "tags": [{"label": c, "col": c} for c in "cde"]}
+
+
+def test_product_type_mapping_is_valid_complete_or_not():
+    layout_doc.validate(flow(**TYPED))
+    layout_doc.validate(flow(multi=True))
+    layout_doc.validate(flow(multi=False, typeCol="sku", types=[], **EIGHT))
+    layout_doc.validate(flow(**{**TYPED, "otherColor": "#A1b2C3",
+                                "types": [{"value": "A", "model": "can", "color": "#00ff7f"}]}))
+
+
+@pytest.mark.parametrize("changes", [
+    {"multi": "yes"},
+    {"typeCol": ""},
+    {"otherModel": 1},
+    {"types": {"KS-20": "can"}},
+    {"types": [{"value": "", "model": "can"}]},
+    {"types": [{"value": "A"}]},
+    {"types": [{"value": "A" * 201, "model": "can"}]},
+    {"types": [{"value": "A", "model": "can"}] * 2},
+    {"types": [{"value": str(i), "model": "can"} for i in range(501)]},
+    {"otherColor": "red"},
+    {"otherColor": "#12345"},
+    {"otherColor": "#gggggg"},
+    {"otherColor": 123456},
+    {"types": [{"value": "A", "model": "can", "color": "red"}]},
+    {"types": [{"value": "A", "model": "can", "color": "#1234567"}]},
+    {"types": [{"value": "A", "model": "can", "color": 5}]},
+])
+def test_bad_product_type_mappings_are_rejected(changes):
+    bad(flow(**changes), "m-1", "workflow")
+
+
+# Where the running product's name is read: a table, filter and time column of its own.
+NAMES = {"datasource_id": 679, "table": "staging_trigger", "ts_col": "update_at",
+         "filter_col": "merge_filter", "filter_val": "YHE line1-Fill-1"}
+
+
+def test_the_running_name_is_read_from_a_table_of_its_own():
+    layout_doc.validate(flow(**TYPED, typeSource=NAMES))
+    layout_doc.validate(flow(multi=True, typeSource={"datasource_id": None, "table": "t", "ts_col": "ts"}))
+    # the name is a read by itself, so its column is not one of the count table's
+    layout_doc.validate(flow(multi=True, typeCol="sku", typeSource=NAMES, **EIGHT))
+
+
+@pytest.mark.parametrize("typeSource", [
+    "staging_trigger",
+    {**NAMES, "table": ""},
+    {**NAMES, "ts_col": ""},
+    {**NAMES, "datasource_id": "679"},
+    {**NAMES, "filter_col": 1},
+    {**NAMES, "filter_val": 5},
+])
+def test_bad_name_sources_are_rejected(typeSource):
+    bad(flow(**TYPED, typeSource=typeSource), "m-1", "workflow")
+
+
 def test_component_animations_round_trip():
     rule = {"target": "0.2:Press_head", "type": "move", "axis": "y", "pivot": [0, 0, 0],
             "clip": 0, "value": 0, "min": 0, "max": 100, "from": 0, "to": -0.425,
@@ -235,7 +295,8 @@ def test_component_animations_round_trip():
     for kind in layout_doc.TYPES:
         layout_doc.validate(scene(obj(type=kind, options=options)))
     for field, invalid in [("type", "bad"), ("target", ""), ("axis", "q"), ("clip", -1),
-                           ("pivot", [1, 2]), ("to", float("nan")), ("binding", {}), ("timeout", -1)]:
+                           ("pivot", [1, 2]), ("to", float("nan")), ("binding", {}), ("timeout", -1),
+                           ("color", "#12345g")]:
         broken = {**options, "animations": [{**rule, field: invalid}]}
         bad(scene(obj(options=broken)), "animation")
     bad(scene(obj(options={"animations": [rule]})), "GLB")

@@ -127,6 +127,13 @@ export async function fetchSchemaRows({
   return data // { tables: [{ columns, rows, datasource_id, datasource_name }], sources }
 }
 
+/** `fetchSchemaRows` for a caller that cannot fan out: the primary source's answer, or null. */
+export async function fetchPrimaryRows(args) {
+  const res = await fetchSchemaRows(args)
+  const answer = fromPrimarySource(res.tables, res.sources)
+  return answer ? { rows: answer.rows, sourceId: answer.datasource_id ?? null } : null
+}
+
 /**
  * Pick the entry belonging to the *primary* (first-selected) source.
  *

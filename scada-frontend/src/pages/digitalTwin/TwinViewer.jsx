@@ -47,10 +47,14 @@ function ObjectPanel({ obj, device, speed, signal, onClose }) {
 function ReleasedPanel({ item, onClose }) {
   const t = useTranslation()
   const stripe = resultStripe(item.result, item.numberedResult)
+  // A typed product is named by its type; one from a template by the template's own label.
+  const title = item.productType === undefined
+    ? item.template.label : `${item.productType || '–'} · ${t(item.template.label)}`
   return (
     <aside className={styles.panel} aria-label={t('Selected product')}>
-      <h3>{item.template.label} <button type="button" className={styles.button} aria-label={t('Close')} onClick={onClose} style={{ float: 'right', padding: '0 8px' }}>×</button></h3>
+      <h3>{title} <button type="button" className={styles.button} aria-label={t('Close')} onClick={onClose} style={{ float: 'right', padding: '0 8px' }}>×</button></h3>
       <dl>
+        {item.mapped === false && <><dt>{t('Product name')}</dt><dd>{t('Not mapped')}</dd></>}
         {item.tags.map((t, i) => [
           <dt key={`l${i}`}>{t.label}</dt>,
           <dd key={`v${i}`}>{t.value == null || t.value === '' ? '–' : String(t.value)}</dd>,

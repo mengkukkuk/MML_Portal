@@ -132,7 +132,7 @@ def _check_animations(where: str, options: dict, obj_type: str) -> None:
         if type(rule.get("clip")) is not int or rule["clip"] < 0:
             raise Invalid(f"{label}: invalid clip")
         color = rule.get("color")
-        if not isinstance(color, str) or len(color) != 7 or color[0] != "#" or any(c not in "0123456789abcdefABCDEF" for c in color[1:]):
+        if not _colour(color):
             raise Invalid(f"{label}: invalid color")
         if any(not isinstance(rule.get(k, False), bool) for k in ("flash", "once", "invert", "smooth", "workflow")):
             raise Invalid(f"{label}: invalid animation switch")
@@ -204,6 +204,8 @@ MAX_WORKFLOW_TAGS = 4
 MAX_WORKFLOW_KEY_COLS = 2
 MAX_WORKFLOW_COLS = 8  # one /schema/rows read
 MAX_TAG_LABEL_CHARS = 24
+MAX_WORKFLOW_TYPES = 500  # product types one machine maps to models
+MAX_TYPE_CHARS = 200
 _SIGNAL_VARIANTS = (*_UTILITY_STATES, "message", "counter")
 JUNCTION_RULES = ("turns", "result", "exit")
 MAX_BELT_POINTS = 100
@@ -215,6 +217,10 @@ MAX_SPLIT_VALUE_CHARS = 64
 
 def _text(v: Any) -> bool:
     return isinstance(v, str) and bool(v.strip())
+
+
+def _colour(v: Any) -> bool:
+    return isinstance(v, str) and len(v) == 7 and v[0] == "#" and all(c in "0123456789abcdefABCDEF" for c in v[1:])
 
 
 def _check_workflow(where: str, options: dict, obj_type: str) -> None:
@@ -244,16 +250,19 @@ def _check_workflow(where: str, options: dict, obj_type: str) -> None:
     if not _num(stale) or stale < 1:
         fail("staleSeconds must be at least 1")
 
-    source = wf.get("source")
-    if source is not None:
-        if not isinstance(source, dict) or not _text(source.get("table")) or not _text(source.get("ts_col")):
-            fail("source needs a table and a ts_col")
-        ds = source.get("datasource_id")
+    def check_source(value, what):
+        if not isinstance(value, dict) or not _text(value.get("table")) or not _text(value.get("ts_col")):
+            fail(f"{what} needs a table and a ts_col")
+        ds = value.get("datasource_id")
         if ds is not None and type(ds) is not int:
             fail("datasource_id must be a whole number")
         for field in ("filter_col", "filter_val"):
-            if source.get(field) is not None and not isinstance(source[field], str):
+            if value.get(field) is not None and not isinstance(value[field], str):
                 fail(f"{field} must be text")
+
+    source = wf.get("source")
+    if source is not None:
+        check_source(source, "source")
 
     keys = wf.get("keyCols", [])
     if not isinstance(keys, list) or len(keys) > MAX_WORKFLOW_KEY_COLS or not all(map(_text, keys)):
@@ -265,6 +274,27 @@ def _check_workflow(where: str, options: dict, obj_type: str) -> None:
         if (not isinstance(tag, dict) or not _text(tag.get("col")) or not isinstance(tag.get("label"), str)
                 or len(tag["label"]) > MAX_TAG_LABEL_CHARS):
             fail(f"tag lines need a column and a label of at most {MAX_TAG_LABEL_CHARS} characters")
+
+    if "multi" in wf and not isinstance(wf["multi"], bool):
+        fail("multi must be true or false")
+    for field in ("typeCol", "otherModel"):
+        if wf.get(field) is not None and not _text(wf[field]):
+            fail(f"{field} must be text")
+    types = wf.get("types", [])
+    if not isinstance(types, list) or len(types) > MAX_WORKFLOW_TYPES:
+        fail(f"types takes up to {MAX_WORKFLOW_TYPES} values")
+    for item in types:
+        if not isinstance(item, dict) or not all(
+                _text(item.get(k)) and len(item[k]) <= MAX_TYPE_CHARS for k in ("value", "model")):
+            fail(f"each type needs a value and a model of at most {MAX_TYPE_CHARS} characters")
+    if any(c is not None and not _colour(c) for c in (wf.get("otherColor"), *(item.get("color") for item in types))):
+        fail("a colour must look like #1a2b3c")
+    if len({item["value"] for item in types}) != len(types):
+        fail("types lists a value twice")
+
+    # Where the running product's name is read: the newest row of this table.
+    if wf.get("typeSource") is not None:
+        check_source(wf["typeSource"], "typeSource")
 
     rule = wf.get("rule", "count")
     columns = {
