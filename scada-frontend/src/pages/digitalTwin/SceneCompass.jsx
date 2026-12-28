@@ -1,44 +1,20 @@
 import { useTranslation } from '@/i18n'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { compassPoints, compassTurn, sceneHeading } from './sceneHeading'
 import styles from './DigitalTwin.module.css'
 
-export default function SceneCompass({ controls, white }) {
+export default function SceneCompass({ controls, fly, white }) {
   const t = useTranslation()
   const [angle, setAngle] = useState(0)
-  const frame = useRef(null)
   useEffect(() => {
     if (!controls) return
     const sync = () => setAngle(controls.getAzimuthalAngle())
-    const cancel = () => cancelAnimationFrame(frame.current)
     sync()
     controls.addEventListener('change', sync)
-    controls.addEventListener('start', cancel)
-    return () => {
-      cancel()
-      controls.removeEventListener('change', sync)
-      controls.removeEventListener('start', cancel)
-    }
+    return () => controls.removeEventListener('change', sync)
   }, [controls])
 
-  function face(index) {
-    if (!controls?.enabled) return
-    cancelAnimationFrame(frame.current)
-    const start = controls.getAzimuthalAngle()
-    const begin = performance.now()
-    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
-    function step(now) {
-      if (!controls.enabled) return
-      const t = reduced ? 1 : Math.min(1, Math.max(0, (now - begin) / 380))
-      // OrbitControls normally damps every change. This turn already has easing.
-      const damping = controls.enableDamping
-      controls.enableDamping = false
-      controls.setAzimuthalAngle(compassTurn(start, index, t))
-      controls.enableDamping = damping
-      if (t < 1) frame.current = requestAnimationFrame(step)
-    }
-    step(begin)
-  }
+  const face = (index) => fly((pose) => ({ ...pose, azimuth: compassTurn(pose.azimuth, index, 1) }))
 
   const { degrees, bearing } = sceneHeading(angle)
   const turn = angle * 180 / Math.PI

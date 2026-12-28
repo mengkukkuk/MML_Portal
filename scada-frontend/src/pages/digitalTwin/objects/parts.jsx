@@ -82,7 +82,8 @@ export function Tag({ position, label, detail, warn, titleSize = 100 }) {
 
 export function pointerHandlers({ obj, onSelect, onObjectDown }) {
   return {
-    onClick: (e) => { e.stopPropagation(); onSelect?.(obj.id) },
+    // A drag that ends where it began is a move of the view, not a pick (`delta` is in pixels).
+    onClick: (e) => { e.stopPropagation(); if (e.delta <= 8) onSelect?.(obj.id) },
     onPointerDown: onObjectDown ? (e) => onObjectDown(obj, e) : undefined,
     onPointerOver: (e) => { e.stopPropagation(); document.body.style.cursor = 'pointer' },
     onPointerOut: () => { document.body.style.cursor = '' },

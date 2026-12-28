@@ -64,6 +64,7 @@ export default function TwinEditor({
   const probeRef = useRef(null)
   const dragRef = useRef(null)
   const [transforming, setTransforming] = useState(false)
+  const [hand, setHand] = useState(false)
   const [gizmoVersion, setGizmoVersion] = useState(0)
   const [dragging, setDragging] = useState(false)
   const [dropActive, setDropActive] = useState(false)
@@ -327,10 +328,14 @@ export default function TwinEditor({
                 onObjectDown={drawing ? undefined : onObjectDown}
                 animate={false}
                 controlsEnabled={!dragging && !transforming}
+                planLocked={drawing}
+                hand={hand}
+                onHand={setHand}
                 probeRef={probeRef}
               >
                 {draw && <DrawBeltLayer scene={scene} clicks={draw.clicks} hover={draw.hover} />}
-                {selected && !busy && !dragging && !inspection.mode && (
+                {/* The hand only moves the view, so nothing is offered to grab; a move under way finishes first. */}
+                {selected && !busy && !dragging && !inspection.mode && (!hand || transforming) && (
                   <SceneGizmo key={`${selected.id}-${gizmoVersion}`} scene={scene} obj={selected}
                     preview={preview} onStart={() => {
                       transformRef.current = { id: selected.id, before: scene }
@@ -351,7 +356,7 @@ export default function TwinEditor({
                   <button type="button" className={styles.smallButton} onClick={() => setDraw(null)}>{t('Cancel')}</button>
                 </div>
               )}
-              {selected && !inspection.mode && (
+              {selected && !inspection.mode && (!hand || transforming) && (
                 <div className={styles.gizmoHint}>
                   <strong>X</strong> <strong>Y</strong> <strong>Z</strong>
                   {transforming ? t('Esc to cancel') : t('Drag arrows to move · arcs to rotate')}

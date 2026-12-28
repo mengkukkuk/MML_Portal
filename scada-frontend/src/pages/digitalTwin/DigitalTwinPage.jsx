@@ -228,7 +228,10 @@ export default function DigitalTwinPage() {
           </nav>
         )}
         <span className={styles.spacer} />
-        {doc.scene && <span className={styles.hint}>{t('Drag to orbit · right-drag to pan · scroll to zoom · click an object for details')}</span>}
+        {doc.scene && <>
+          <span className={`${styles.hint} ${styles.mouseHint}`}>{t('Drag to orbit · right-drag to pan · scroll to zoom · click an object for details')}</span>
+          <span className={`${styles.hint} ${styles.touchHint}`}>{t('One finger turns · two fingers move and zoom · tap an object for details')}</span>
+        </>}
         {doc.scene && !editing && (
           <button type="button" className={styles.button} disabled={!canEdit} title={canEdit ? undefined : t('Admins only')} onClick={() => setEditing(true)}>{t('Edit scene')}</button>
         )}

@@ -6,6 +6,9 @@
   min-height: 0;
 }
 .page > * { flex: 0 0 auto; min-width: 0; }
+/* The view controls' height; the selected object's panel opens under them. */
+.page { --view-bar-h: 40px; --panel-top: calc(2 * var(--space-3) + var(--view-bar-h)); }
+@media (any-pointer: coarse) { .page { --view-bar-h: 52px; } }
 
 .bar {
   display: flex;
@@ -25,6 +28,11 @@
 }
 .spacer { flex: 1 1 auto; }
 .hint { color: var(--fg-dim); font-size: 11px; }
+.touchHint { display: none; }
+@media (pointer: coarse) {
+  .touchHint { display: inline; }
+  .mouseHint { display: none; }
+}
 .chip {
   display: inline-flex; align-items: center; gap: 6px; padding: 2px 10px; border-radius: 999px;
   font-size: 11px; font-weight: 600; background: var(--bg-elev); color: var(--fg-muted);
@@ -108,18 +116,29 @@ a.button:hover { background: var(--bg-elev); }
 .viewControls span { color: var(--chip-muted); padding-left: 10px; border-left: 1px solid var(--chip-border); }
 .viewControls input { margin: 0; accent-color: var(--chip-accent); cursor: pointer; }
 .stage canvas { display: block; }
+/* On a phone the view controls take the whole top edge, so the compass starts under them. */
+@media (max-width: 720px) { .viewCorner { top: var(--panel-top); } }
+/* Fingers need more room than a pointer, on any screen that can be touched. */
+@media (any-pointer: coarse) {
+  .viewCorner { --compass-size: 116px; }
+  .compass button { width: 42px; height: 42px; font-size: 13px; }
+  .viewControls > * { min-height: 44px; box-sizing: border-box; padding: 0 12px; }
+  .viewControls label { min-height: 42px; touch-action: manipulation; }
+  .viewControls input { width: 18px; height: 18px; }
+}
 
 /* The block strip docks along the bottom of the scene panel: the scene gives up the
    room rather than being covered. */
 .stageDocked { display: flex; flex-direction: column; }
+.stageDocked:fullscreen { border: 0; border-radius: 0; }
 .sceneArea { position: relative; flex: 1 1 0; min-height: 0; }
 .blockDock { flex: 0 0 auto; min-width: 0; }
 .blockDock > section { margin: 0; }
 .stage .blockDock > section { border-width: 1px 0 0; border-radius: 0; }
 
 .panel {
-  position: absolute; top: var(--space-3); right: var(--space-3); width: 240px;
-  max-height: calc(100% - 2 * var(--space-3)); overflow-y: auto;
+  position: absolute; top: var(--panel-top); right: var(--space-3); width: 240px;
+  max-height: calc(100% - var(--panel-top) - var(--space-3)); overflow-y: auto;
   padding: var(--space-3); border: 1px solid var(--border); border-radius: var(--radius);
   background: rgba(17, 26, 44, 0.92); color: var(--fg); font-size: 12px;
 }

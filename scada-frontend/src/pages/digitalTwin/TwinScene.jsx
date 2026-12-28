@@ -4,9 +4,12 @@ import { useEffect, useRef, useState } from 'react'
 import styles from './DigitalTwin.module.css'
 import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
-import { Plane, Raycaster, Vector2, Vector3 } from 'three'
+import { MOUSE, Plane, Raycaster, TOUCH, Vector2, Vector3 } from 'three'
 import { GlbContext } from './objects/LibraryModel'
 import SceneCompass from './SceneCompass'
+import TwinViewBar from './TwinViewBar'
+import useCameraFlight from './useCameraFlight'
+import { HOME_POSITION, MAX_DISTANCE, MAX_POLAR, MIN_DISTANCE } from './viewCamera'
 import FloorGrid from './FloorGrid.jsx'
 import { signalFor } from './signals'
 import Signal3D from './objects/Signal3D'
@@ -19,6 +22,22 @@ import { isTemplate } from './workflow'
 import { network } from './beltLinks'
 
 const FLOOR = new Plane(new Vector3(0, 1, 0), 0)
+
+// What a drag does. With the hand, one finger (or the left button) moves the view and two turn
+// it; without, the other way round. Pinching zooms either way.
+const TURN = {
+  mouseButtons: { LEFT: MOUSE.ROTATE, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN },
+  touches: { ONE: TOUCH.ROTATE, TWO: TOUCH.DOLLY_PAN },
+}
+const HAND = {
+  mouseButtons: { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.ROTATE },
+  touches: { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_ROTATE },
+}
+// Drawing a belt looks straight down and cannot turn, so every drag moves the view.
+const PLAN = {
+  mouseButtons: { LEFT: MOUSE.PAN, MIDDLE: MOUSE.DOLLY, RIGHT: MOUSE.PAN },
+  touches: { ONE: TOUCH.PAN, TWO: TOUCH.DOLLY_PAN },
+}
 
 /**
  * Lets code outside the canvas ask "where on the floor is this screen point?":
@@ -72,11 +91,13 @@ function useViewToggle(name, fallback) {
  * are extra scene nodes. `workflow` (live view only) is useWorkflow's result: released
  * products are drawn and templates hidden. `probeRef` receives the floor probe (see FloorProbe).
  * A press on an object (`onObjectDown`) stops the orbit camera at once, so dragging
- * an object never also swings the view; `controlsEnabled` brings it back.
+ * an object never also swings the view; `controlsEnabled` brings it back. `planLocked` keeps the
+ * view from above while a belt is drawn; `fullscreen` (useFullscreen's result) offers full screen.
+ * `hand` / `onHand` are the hand tool's state, a useState pair.
  */
 export default function TwinScene({
   scene, speeds, diverts, tones, signals, readings, inspection, selectedId, onSelect, onObjectDown, animate = true,
-  controlsEnabled = true, probeRef, workflow, children,
+  controlsEnabled = true, planLocked = false, probeRef, workflow, fullscreen, hand, onHand, children,
 }) {
   const { models } = useModelLibrary()
   const [white, changeBackground] = useViewToggle('whiteBackground', false)
@@ -84,9 +105,11 @@ export default function TwinScene({
   const [numbers, changeNumbers] = useViewToggle('gridNumbers', false)
   const t = useTranslation()
   const [controls, setControls] = useState(null)
+  const fly = useCameraFlight(controls, planLocked)
   const enabledRef = useRef(controlsEnabled)
   enabledRef.current = controlsEnabled
-  const down = onObjectDown && ((o, e) => {
+  // With the hand a press moves the view, even when it lands on an object.
+  const down = onObjectDown && !hand && ((o, e) => {
     // Orbit's own pointerdown has already run (the canvas sees it before the
     // scene does); switching it off here stops it rotating on the moves that follow.
     if (controls) controls.enabled = false
@@ -104,12 +127,12 @@ export default function TwinScene({
   const turns = workflow?.run.turns ?? ownTurns
   const common = (o) => ({
     model: models.get(o.options?.variant),
-    obj: o, selected: o.id === selectedId, onSelect, onObjectDown: down, animate,
+    obj: o, selected: o.id === selectedId, onSelect, onObjectDown: down || undefined, animate,
   })
   return (
     <>
       <Canvas
-        camera={{ position: [9, 9, 13], fov: 45 }}
+        camera={{ position: HOME_POSITION, fov: 45 }}
         dpr={[1, 2]}
         onPointerMissed={() => onSelect?.(null)}
       >
@@ -117,7 +140,9 @@ export default function TwinScene({
         <ambientLight intensity={0.7} />
         <directionalLight position={[8, 14, 6]} intensity={1.2} />
         {grid && <FloorGrid white={white} numbers={numbers} />}
-        <OrbitControls ref={setControls} makeDefault enabled={controlsEnabled} maxPolarAngle={Math.PI / 2.05} />
+        <OrbitControls ref={setControls} makeDefault enabled={controlsEnabled}
+          maxPolarAngle={MAX_POLAR} minDistance={MIN_DISTANCE} maxDistance={MAX_DISTANCE}
+          {...(planLocked ? PLAN : hand ? HAND : TURN)} />
         <GlbContext.Provider value={{ readings, inspection, clipReleases: workflow?.run.clipReleases }}>
           {scene.objects.map((o) => {
             // In the live view a template is only seen as the copies machines release.
@@ -150,7 +175,7 @@ export default function TwinScene({
       </Canvas>
       {/* The panels beside this take their light or dark colours from it. */}
       <div className={styles.viewCorner} data-twin-background={white ? 'white' : 'dark'}>
-        <SceneCompass controls={controls} white={white} />
+        <SceneCompass controls={controls} fly={fly} white={white} />
         <div className={styles.viewControls} role="group" aria-label={t('Scene view')}>
           <label><input type="checkbox" checked={white} onChange={changeBackground} />{t('White background')}</label>
           <div>
@@ -160,6 +185,8 @@ export default function TwinScene({
           <label><input type="checkbox" checked={grid && numbers} disabled={!grid} onChange={changeNumbers} />{t('Numbers (m)')}</label>
         </div>
       </div>
+      <TwinViewBar controls={controls} fly={fly} scene={scene} white={white} hand={hand} onHand={onHand}
+        planLocked={planLocked} selectedId={selectedId} fullscreen={fullscreen} />
     </>
   )
 }

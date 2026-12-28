@@ -1,0 +1,66 @@
+/* The view controls over the scene. The buttons are the Monitor's (.viewTool); this file only
+   places them, sizes them for fingers and takes light or dark colours from the scene. */
+/* Measures the scene without becoming the box that the panels' fixed picture viewer fills. */
+.layer { position: absolute; inset: 0; z-index: 2; pointer-events: none; container: twin-scene / inline-size; }
+.corner {
+  --ctl-h: var(--view-bar-h);
+  --bg-panel: #111a2c;
+  --bg-elev: #243249;
+  --fg: #f1f5fa;
+  --fg-muted: #bdcbde;
+  --fg-dim: #bdcbde;
+  --border: #50617a;
+  --border-soft: #394a62;
+  --accent: #8dc7ff;
+  --accent-soft: #243249;
+  position: absolute; top: var(--space-3); right: var(--space-3);
+  display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-2);
+  max-height: calc(100% - 2 * var(--space-3));
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+}
+.corner[data-white='true'] {
+  --bg-panel: #fff;
+  --bg-elev: #edf2f7;
+  --fg: #172334;
+  --fg-muted: #47596b;
+  --fg-dim: #47596b;
+  --border: #c3ced9;
+  --border-soft: #dce3eb;
+  --accent: #155e9e;
+  --accent-soft: #e3effa;
+}
+.corner button { touch-action: manipulation; }
+.bar, .card { pointer-events: auto; background: var(--bg-panel); }
+.corner .bar { flex: 0 0 auto; flex-wrap: nowrap; }
+.bar button { min-width: calc(var(--ctl-h) - 4px); justify-content: center; white-space: nowrap; }
+.caretOpen { transform: rotate(180deg); }
+
+.card {
+  display: flex; flex-direction: column; gap: var(--space-2); box-sizing: border-box;
+  width: 232px; max-width: 100%; min-height: 0; overflow-y: auto;
+  padding: var(--space-2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+}
+.card[hidden] { display: none; }
+.presets { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+.preset {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  min-height: 60px; padding: 4px 0; border: 1px solid transparent; border-radius: var(--radius-sm);
+  background: transparent; color: var(--fg-muted); font: 12px var(--font-sans); cursor: pointer;
+}
+.preset[aria-pressed='true'] {
+  color: var(--accent); background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.preset:hover:not(:disabled) { color: var(--fg); background: var(--bg-elev); }
+.preset:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.preset:disabled { opacity: 0.35; cursor: not-allowed; }
+.steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; padding-top: var(--space-2); border-top: 1px solid var(--border-soft); }
+.steps button, .rest button { justify-content: center; border-color: var(--border-soft); }
+.rest { display: flex; flex-wrap: wrap; gap: 4px; }
+.rest button { flex: 1 1 auto; }
+
+.corner .narrowOnly { display: none; }
+@container twin-scene (max-width: 620px) {
+  .corner .wideOnly { display: none; }
+  .corner .narrowOnly { display: inline-flex; }
+}
