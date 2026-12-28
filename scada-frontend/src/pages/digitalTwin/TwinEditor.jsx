@@ -13,6 +13,7 @@ import useEditorChrome from '../monitor/hooks/useEditorChrome'
 import { UnsavedChangesDialog } from '../monitor/EditorDialogs'
 import { nudgeObject } from './editing'
 import TwinBindingDialog from './TwinBindingDialog'
+import TwinBlocks from './TwinBlocks'
 import TwinInspector from './TwinInspector'
 import useImageFolders from './useImageFolders'
 import TwinPalette, { DRAG_TYPE } from './TwinPalette'
@@ -53,7 +54,7 @@ function withBinding(obj, field, binding) {
  * dialog and keeps the draft; leaving with unsaved changes asks first.
  */
 export default function TwinEditor({
-  doc, devices, selectedId, onSelect, speeds, tones, signals, readings, head, conflictOpen, onConflictClose, onExit,
+  doc, devices, selectedId, onSelect, speeds, tones, signals, readings, head, conflictOpen, onConflictClose, onExit, notify,
 }) {
   const t = useTranslation()
   const { models } = useModelLibrary()
@@ -282,79 +283,82 @@ export default function TwinEditor({
           />
         )}
         canvas={(
-          <div
-            className={`${styles.editCanvas} ${dropActive ? styles.dropActive : ''} ${drawing ? styles.drawing : ''}`}
-            onPointerDown={(e) => { pressRef.current = { x: e.clientX, y: e.clientY } }}
-            onPointerMove={(e) => {
-              if (!drawing || e.target.tagName !== 'CANVAS') return
-              const hover = floorClick(e)
-              setDraw((d) => d && { ...d, hover })
-            }}
-            onPointerUp={(e) => {
-              const press = pressRef.current
-              pressRef.current = null
-              // A press that travelled was moving the view, not placing a corner.
-              if (!drawing || e.button !== 0 || e.target.tagName !== 'CANVAS') return
-              if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) return
-              const click = floorClick(e)
-              if (click) setDraw((d) => d && { hover: click, clicks: [...d.clicks, click] })
-            }}
-            onDoubleClick={(e) => { if (drawing && e.target.tagName === 'CANVAS') finishDraw() }}
-            onDragOver={(e) => {
-              if (!e.dataTransfer.types.includes(DRAG_TYPE)) return
-              e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropActive(true)
-            }}
-            onDragLeave={() => setDropActive(false)}
-            onDrop={(e) => {
-              setDropActive(false)
-              const type = e.dataTransfer.getData(DRAG_TYPE)
-              if (busy || !(models.has(type) || TYPES.includes(type) || VARIANTS.some((v) => v.key === type))) return
-              e.preventDefault()
-              addAt(type, probeRef.current?.(e.clientX, e.clientY) ?? [0, 0])
-            }}
-          >
-            <TwinScene
-              scene={scene}
-              speeds={speeds}
-              tones={tones}
-              signals={signals}
-              readings={readings}
-              inspection={inspection}
-              selectedId={selectedId}
-              onSelect={drawing ? undefined : select}
-              onObjectDown={drawing ? undefined : onObjectDown}
-              animate={false}
-              controlsEnabled={!dragging && !transforming}
-              probeRef={probeRef}
+          <div className={styles.canvasColumn}>
+            <div
+              className={`${styles.editCanvas} ${dropActive ? styles.dropActive : ''} ${drawing ? styles.drawing : ''}`}
+              onPointerDown={(e) => { pressRef.current = { x: e.clientX, y: e.clientY } }}
+              onPointerMove={(e) => {
+                if (!drawing || e.target.tagName !== 'CANVAS') return
+                const hover = floorClick(e)
+                setDraw((d) => d && { ...d, hover })
+              }}
+              onPointerUp={(e) => {
+                const press = pressRef.current
+                pressRef.current = null
+                // A press that travelled was moving the view, not placing a corner.
+                if (!drawing || e.button !== 0 || e.target.tagName !== 'CANVAS') return
+                if (!press || Math.hypot(e.clientX - press.x, e.clientY - press.y) > 5) return
+                const click = floorClick(e)
+                if (click) setDraw((d) => d && { hover: click, clicks: [...d.clicks, click] })
+              }}
+              onDoubleClick={(e) => { if (drawing && e.target.tagName === 'CANVAS') finishDraw() }}
+              onDragOver={(e) => {
+                if (!e.dataTransfer.types.includes(DRAG_TYPE)) return
+                e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; setDropActive(true)
+              }}
+              onDragLeave={() => setDropActive(false)}
+              onDrop={(e) => {
+                setDropActive(false)
+                const type = e.dataTransfer.getData(DRAG_TYPE)
+                if (busy || !(models.has(type) || TYPES.includes(type) || VARIANTS.some((v) => v.key === type))) return
+                e.preventDefault()
+                addAt(type, probeRef.current?.(e.clientX, e.clientY) ?? [0, 0])
+              }}
             >
-              {draw && <DrawBeltLayer scene={scene} clicks={draw.clicks} hover={draw.hover} />}
-              {selected && !busy && !dragging && !inspection.mode && (
-                <SceneGizmo key={`${selected.id}-${gizmoVersion}`} scene={scene} obj={selected}
-                  preview={preview} onStart={() => {
-                    transformRef.current = { id: selected.id, before: scene }
-                    beginGesture(); setTransforming(true)
-                  }}
-                  onFinish={finishTransform} />
+              <TwinScene
+                scene={scene}
+                speeds={speeds}
+                tones={tones}
+                signals={signals}
+                readings={readings}
+                inspection={inspection}
+                selectedId={selectedId}
+                onSelect={drawing ? undefined : select}
+                onObjectDown={drawing ? undefined : onObjectDown}
+                animate={false}
+                controlsEnabled={!dragging && !transforming}
+                probeRef={probeRef}
+              >
+                {draw && <DrawBeltLayer scene={scene} clicks={draw.clicks} hover={draw.hover} />}
+                {selected && !busy && !dragging && !inspection.mode && (
+                  <SceneGizmo key={`${selected.id}-${gizmoVersion}`} scene={scene} obj={selected}
+                    preview={preview} onStart={() => {
+                      transformRef.current = { id: selected.id, before: scene }
+                      beginGesture(); setTransforming(true)
+                    }}
+                    onFinish={finishTransform} />
+                )}
+              </TwinScene>
+              {draw && (
+                <div className={styles.drawBar} role="status">
+                  <span>
+                    {draw.clicks.length === 0 ? t('Click the floor where the belt starts.')
+                      : t('Click each corner. Enter or double-click finishes, Backspace removes one.')}
+                  </span>
+                  <button type="button" className={styles.smallButton} disabled={draw.clicks.length < 2} onClick={finishDraw}>
+                    {t('Finish belt')}
+                  </button>
+                  <button type="button" className={styles.smallButton} onClick={() => setDraw(null)}>{t('Cancel')}</button>
+                </div>
               )}
-            </TwinScene>
-            {draw && (
-              <div className={styles.drawBar} role="status">
-                <span>
-                  {draw.clicks.length === 0 ? t('Click the floor where the belt starts.')
-                    : t('Click each corner. Enter or double-click finishes, Backspace removes one.')}
-                </span>
-                <button type="button" className={styles.smallButton} disabled={draw.clicks.length < 2} onClick={finishDraw}>
-                  {t('Finish belt')}
-                </button>
-                <button type="button" className={styles.smallButton} onClick={() => setDraw(null)}>{t('Cancel')}</button>
-              </div>
-            )}
-            {selected && !inspection.mode && (
-              <div className={styles.gizmoHint}>
-                <strong>X</strong> <strong>Y</strong> <strong>Z</strong>
-                {transforming ? t('Esc to cancel') : t('Drag arrows to move · arcs to rotate')}
-              </div>
-            )}
+              {selected && !inspection.mode && (
+                <div className={styles.gizmoHint}>
+                  <strong>X</strong> <strong>Y</strong> <strong>Z</strong>
+                  {transforming ? t('Esc to cancel') : t('Drag arrows to move · arcs to rotate')}
+                </div>
+              )}
+            </div>
+            <TwinBlocks list={scene.kpis} editing commit={doc.commit} notify={notify} />
           </div>
         )}
         commandBar={(

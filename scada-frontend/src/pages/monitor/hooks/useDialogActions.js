@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
-import { blankKpi, withKpiWidth } from '../kpiBoxes'
 import { blankNotice, NOTICE_LIMIT } from '../noticeBox'
+import useKpiActions from './useKpiActions'
 
 /**
  * What the binding, headline-number, message-box and production-log dialogs do
@@ -47,33 +47,9 @@ export default function useDialogActions({
     commitLayout((previous) => ({ ...previous, kpis: next }))
   }, [commitLayout])
 
-  const addKpi = useCallback(() => {
-    const kpi = blankKpi()
-    commitKpis([...kpis, kpi])
-    // Opened straight away: an empty box prints an em-dash, and adding one is
-    // only ever the first half of the thing an admin came to do.
-    setEditingKpi(kpi)
-  }, [commitKpis, kpis, setEditingKpi])
-
-  const applyKpi = useCallback((next) => {
-    commitKpis(kpis.map((kpi) => (kpi.id === next.id ? next : kpi)))
-    setEditingKpi(null)
-    notify('Headline number updated in the draft.')
-  }, [commitKpis, kpis, notify, setEditingKpi])
-
-  // A width change is a draft edit like any other (undoable, saved with the
-  // document). No toast: it is a direct manipulation and the box moving is the
-  // confirmation. `null` puts the box back to automatic.
-  const resizeKpi = useCallback((id, width) => {
-    commitKpis(kpis.map((kpi) => (kpi.id === id ? withKpiWidth(kpi, width) : kpi)))
-  }, [commitKpis, kpis])
-
-  const removeKpi = useCallback(() => {
-    if (!editingKpi) return
-    commitKpis(kpis.filter((kpi) => kpi.id !== editingKpi.id))
-    setEditingKpi(null)
-    notify('Headline number removed from the draft.')
-  }, [commitKpis, editingKpi, kpis, notify, setEditingKpi])
+  const { addKpi, applyKpi, resizeKpi, removeKpi } = useKpiActions({
+    kpis, commitKpis, editingKpi, setEditingKpi, notify,
+  })
 
   // --- message boxes (attention strip) --------------------------------------
   const commitNotices = useCallback((next) => {

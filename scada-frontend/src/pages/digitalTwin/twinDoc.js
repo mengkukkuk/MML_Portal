@@ -14,6 +14,7 @@ import { SIGNALS } from './signals.js'
 import { MathUtils, Vector3 } from 'three'
 import { modelRotation, pathLength, pointOn, routes, shapeOf, worldPoint } from './beltPath.js'
 import { joinBelt, matchWidth, snapDelta } from './beltLinks.js'
+import { normalizeKpis } from '../monitor/kpiBoxes.js'
 
 export { modelRotation }
 
@@ -136,7 +137,14 @@ export function normalizeScene(doc) {
     if (typeof raw.device_code === 'string' && raw.device_code) obj.device_code = raw.device_code
     out.objects.push(obj)
   }
-  return out
+  // The block strip under the scene: this scene's own, never a Monitor drawing's.
+  return setKpis(out, normalizeKpis(doc?.kpis))
+}
+
+/** The scene with `kpis` as its block strip; an empty strip leaves no key behind. */
+export function setKpis(scene, kpis) {
+  const { kpis: _previous, ...rest } = scene
+  return kpis.length ? { ...rest, kpis } : rest
 }
 
 /** How much of a belt's length a product covers, turned the way it rides. */

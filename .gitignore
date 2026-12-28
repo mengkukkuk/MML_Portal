@@ -40,4 +40,5 @@ scada-mml-backend/logs/
 
 # Digital twin simulator: per-device API keys (secrets)
 digi_twin_keys.json
+digi_twin_camera_keys.json
 digi_twin_images/

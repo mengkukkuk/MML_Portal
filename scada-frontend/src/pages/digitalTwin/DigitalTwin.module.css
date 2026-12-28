@@ -109,6 +109,14 @@ a.button:hover { background: var(--bg-elev); }
 .viewControls input { margin: 0; accent-color: var(--chip-accent); cursor: pointer; }
 .stage canvas { display: block; }
 
+/* The block strip docks along the bottom of the scene panel: the scene gives up the
+   room rather than being covered. */
+.stageDocked { display: flex; flex-direction: column; }
+.sceneArea { position: relative; flex: 1 1 0; min-height: 0; }
+.blockDock { flex: 0 0 auto; min-width: 0; }
+.blockDock > section { margin: 0; }
+.stage .blockDock > section { border-width: 1px 0 0; border-radius: 0; }
+
 .panel {
   position: absolute; top: var(--space-3); right: var(--space-3); width: 240px;
   max-height: calc(100% - 2 * var(--space-3)); overflow-y: auto;

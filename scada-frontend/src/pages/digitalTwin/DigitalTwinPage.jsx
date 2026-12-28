@@ -181,6 +181,7 @@ export default function DigitalTwinPage() {
         conflictOpen={conflictOpen}
         onConflictClose={() => setConflictOpen(false)}
         onExit={() => { setEditing(false); setSelectedId(null) }}
+        notify={notify}
       />
       </div>
     )

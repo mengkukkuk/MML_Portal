@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { commitDraft, createSession, redoDraft, undoDraft } from '../monitor/editorSession.js'
 import { duplicateObject } from './twinDoc.js'
-import { GRID, MAX_OBJECTS, VARIANTS, addObject, attachTarget, beltFrame, beltOffset, emptyScene, modelRotation, moveObject, newObject, normalizeScene, patchObject, removeObject, rotateObject, snapPoint, lengthAlongBelt } from './twinDoc.js'
+import { GRID, MAX_OBJECTS, VARIANTS, addObject, attachTarget, beltFrame, beltOffset, emptyScene, modelRotation, moveObject, newObject, normalizeScene, patchObject, removeObject, rotateObject, snapPoint, lengthAlongBelt, setKpis } from './twinDoc.js'
 
 const belt = (scene, at = [0, 0]) => addObject(scene, { ...newObject('conveyor', at, scene), id: 'conv-1' })
 
@@ -379,4 +379,27 @@ test('a product attaches to a bend along its curve, not its square', () => {
   const offArc = newObject('product', [0.8, 0.8], scene)
   assert.equal(attachTarget(scene, onArc), 'c')
   assert.equal(attachTarget(scene, offArc), null)
+})
+
+const block = { id: 'kpi-a', label: 'Made', labelEn: '', binding: { table: 't', value_col: 'v' } }
+
+test('a scene keeps its own block strip when it is loaded and edited', () => {
+  const loaded = normalizeScene({ version: 1, objects: [], kpis: [block] })
+  assert.deepEqual(loaded.kpis, [block])
+  const edited = removeObject(moveObject(belt(loaded), 'conv-1', [1, 1]), 'conv-1')
+  assert.deepEqual(edited.kpis, [block])
+})
+
+test('loading repairs a block that has no id and drops junk', () => {
+  const [repaired, ...rest] = normalizeScene({ objects: [], kpis: [{ label: 'x' }, 7] }).kpis
+  assert.equal(rest.length, 0)
+  assert.ok(repaired.id)
+})
+
+test('a scene with no blocks carries no strip key, before and after the last one is removed', () => {
+  const plain = emptyScene()
+  assert.equal('kpis' in normalizeScene({ objects: [], kpis: [] }), false)
+  assert.deepEqual(setKpis(plain, [block]).kpis, [block])
+  assert.deepEqual(setKpis(setKpis(plain, [block]), []), plain)
+  assert.equal('kpis' in plain, false)
 })

@@ -4,6 +4,7 @@ import MachinePanel from './MachinePanel'
 import { machineCard } from './machineCard'
 import { signalFor } from './signals'
 import StationPanel from './StationPanel'
+import TwinBlocks from './TwinBlocks'
 import TwinScene from './TwinScene'
 import useWorkflow from './useWorkflow'
 import { resultStripe } from './workflow'
@@ -77,43 +78,47 @@ export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit 
     onSelect(id)
   }
   return (
-    <div className={styles.stage}>
-      <TwinScene
-        scene={scene}
-        speeds={live.speeds}
-        diverts={live.diverts}
-        tones={live.tones}
-        signals={live.signals}
-        readings={live.readings}
-        selectedId={selectedId}
-        onSelect={select}
-        workflow={workflow}
-        animate
-      />
-      {released && selectedId === `run:${released.uid}` && (
-        <ReleasedPanel item={released} onClose={() => select(null)} />
-      )}
-      {selected?.type === 'camera' && (
-        <StationPanel
-          key={selected.id}
-          obj={selected}
-          device={live.byCode.get(selected.device_code)}
-          live={live}
-          canEdit={canEdit}
-          layoutId={layoutId}
-          onClose={() => onSelect(null)}
+    <div className={`${styles.stage} ${styles.stageDocked}`}>
+      {/* The scene and its floating panels; the block strip sits below, not over them. */}
+      <div className={styles.sceneArea}>
+        <TwinScene
+          scene={scene}
+          speeds={live.speeds}
+          diverts={live.diverts}
+          tones={live.tones}
+          signals={live.signals}
+          readings={live.readings}
+          selectedId={selectedId}
+          onSelect={select}
+          workflow={workflow}
+          animate
         />
-      )}
-      {card && <MachinePanel key={selected.id} obj={selected} card={card} onClose={() => onSelect(null)} />}
-      {selected && !card && selected.type !== 'camera' && (
-        <ObjectPanel
-          obj={selected}
-          device={live.byCode.get(selected.device_code)}
-          speed={live.speeds.get(selected.id)}
-          signal={live.signals.get(selected.id)}
-          onClose={() => onSelect(null)}
-        />
-      )}
+        {released && selectedId === `run:${released.uid}` && (
+          <ReleasedPanel item={released} onClose={() => select(null)} />
+        )}
+        {selected?.type === 'camera' && (
+          <StationPanel
+            key={selected.id}
+            obj={selected}
+            device={live.byCode.get(selected.device_code)}
+            live={live}
+            canEdit={canEdit}
+            layoutId={layoutId}
+            onClose={() => onSelect(null)}
+          />
+        )}
+        {card && <MachinePanel key={selected.id} obj={selected} card={card} onClose={() => onSelect(null)} />}
+        {selected && !card && selected.type !== 'camera' && (
+          <ObjectPanel
+            obj={selected}
+            device={live.byCode.get(selected.device_code)}
+            speed={live.speeds.get(selected.id)}
+            signal={live.signals.get(selected.id)}
+            onClose={() => onSelect(null)}
+          />
+        )}
+      </div>
+      <TwinBlocks list={scene.kpis} />
     </div>
   )
 }
