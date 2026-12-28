@@ -1,10 +1,11 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Vector3 } from 'three'
-import { PUSH_S, stepRun } from '../beltItems'
-import { modelRotation, routePosition } from '../twinDoc'
+import { PUSH_S, pushStart, stepRun } from '../beltItems'
+import { lengthAlongBelt, modelRotation, routePosition } from '../twinDoc'
 import { pathLength, routes } from '../beltPath'
 import { nextLeg, pieceAfter } from '../beltLinks'
+import { isLibraryModel } from './LibraryModel'
 import { pointerHandlers } from './parts'
 import { ProductBody, faceAlong } from './Product3D'
 import TravellerTag from './TravellerTag'
@@ -31,6 +32,10 @@ function Released({ item, net, machine, model, compact, selected, push, onSelect
     faceAlong(g, belt, at.yaw)
     if (push && machine && item.age < PUSH_S) {
       start.set(machine.position[0], g.position.y, machine.position[2])
+      if (isLibraryModel(machine)) {
+        const [dx, dz] = [g.position.x - start.x, g.position.z - start.z]
+        start.lerp(g.position, pushStart(machine, dx, dz, lengthAlongBelt(template)))
+      }
       g.position.lerpVectors(start, g.position, item.age / PUSH_S)
     }
   }

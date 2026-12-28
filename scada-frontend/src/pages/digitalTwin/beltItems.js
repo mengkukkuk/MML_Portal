@@ -18,6 +18,20 @@ export const createRun = () => ({
 })
 
 /**
+ * Where the push out of a library machine starts, as a share of the way from its centre to
+ * the product's place on the belt (`dx`, `dz` metres off): just inside the wall it leaves by.
+ * A long machine would otherwise shoot the product through everything on its own lane.
+ * 0, the centre, when the belt runs under the machine.
+ */
+export function pushStart({ size: [w, , d], rotY = 0 }, dx, dz, len) {
+  const turn = (rotY * Math.PI) / 180
+  const across = Math.abs(dx * Math.cos(turn) - dz * Math.sin(turn))
+  const deep = Math.abs(dx * Math.sin(turn) + dz * Math.cos(turn))
+  const wall = Math.min(w / 2 / across, d / 2 / deep)
+  return wall < 1 ? Math.max(0, wall - len / 2 / Math.hypot(dx, dz)) : 0
+}
+
+/**
  * Queue `releases` (`{machineId, conveyorId, entry, len, ...}`); returns how many fit.
  * The limit is per belt, so a stopped belt cannot block the others.
  */

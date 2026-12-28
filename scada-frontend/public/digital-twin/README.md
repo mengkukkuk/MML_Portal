@@ -130,6 +130,18 @@ GLB units. Translation uses the parent's axes in metres. Texture scrolling
 requires a base color texture and UV coordinates. Clip controls appear for
 files containing standard glTF animation tracks.
 
+## Cigarette line
+
+The three machines under **Cigarette line** are generated. Edit the sources in
+`scada-frontend/model-src/cigarette/`, then run `node model-src/cigarette/build.mjs`
+from `scada-frontend`. It rewrites the GLBs and reports any size that no longer
+matches models.json. Each holds one clip that makes one product. Set its
+**Playback trigger** to **Workflow · once per product**: the finished product at
+the exit then becomes the one on the belt. Start the conveyor at the machine's
+right-hand end. **Cigarette products** holds the stamped pack and wrapped carton
+these machines make. They keep their own colours, so use the built-in Cigarette
+pack and carton where each SKU needs its own colour.
+
 ## Maintain the library
 
 - Use unique, permanent IDs containing letters A-Z, digits, underscores or

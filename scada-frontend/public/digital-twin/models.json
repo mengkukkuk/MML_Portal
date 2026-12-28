@@ -27,6 +27,68 @@
       ]
     },
     {
+      "name": "Cigarette line",
+      "type": "machine",
+      "models": [
+        {
+          "id": "cig-maker",
+          "name": "Cigarette maker",
+          "file": "cigarette/cig-maker.glb",
+          "size": [
+            4.77,
+            2.871,
+            1.332
+          ]
+        },
+        {
+          "id": "cig-packer",
+          "name": "Cigarette packer (20s, tax stamp)",
+          "file": "cigarette/cig-packer.glb",
+          "size": [
+            4.159,
+            2.32,
+            1.19
+          ]
+        },
+        {
+          "id": "cig-wrapper",
+          "name": "Carton wrapper (10 packs)",
+          "file": "cigarette/cig-wrapper.glb",
+          "size": [
+            4.84,
+            2.252,
+            1.07
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Cigarette products",
+      "type": "product",
+      "models": [
+        {
+          "id": "cig-pack-stamped",
+          "name": "Stamped pack (20 sticks)",
+          "file": "cigarette/cig-pack-stamped.glb",
+          "size": [
+            0.198,
+            0.327,
+            0.108
+          ]
+        },
+        {
+          "id": "cig-carton-wrapped",
+          "name": "Wrapped carton (10 packs)",
+          "file": "cigarette/cig-carton-wrapped.glb",
+          "size": [
+            1.04,
+            0.356,
+            0.241
+          ]
+        }
+      ]
+    },
+    {
       "name": "Warehouse",
       "type": "machine",
       "models": [

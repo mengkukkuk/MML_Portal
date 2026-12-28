@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { createRun, dropMachine, enqueue, stepRun } from './beltItems.js'
+import { createRun, dropMachine, enqueue, stepRun, pushStart } from './beltItems.js'
 import { FOREARM, UPPER, palletizerPose } from './palletizer.js'
 import { fillerPose, packerPose } from './lineMachine.js'
 
@@ -249,4 +249,20 @@ test('a product going round a closed loop is eventually taken off', () => {
   const belts = (id) => ({ length: 0.5, mps: 5, ahead: id === 'b0' ? 'b1' : 'b0', next: () => ({ id: id === 'b0' ? 'b1' : 'b0', route: 'in>out' }) })
   for (let i = 0; i < 500; i++) stepRun(run, 0.1, belts)
   assert.equal(run.items.length, 0)
+})
+
+test('a long machine pushes its product out from just inside the wall it leaves by', () => {
+  const machine = { size: [4, 2, 1], rotY: 0 }
+  // Belt entry 2.5 m along X: the wall is at 2 m, half the product back is 1.9 m.
+  assert.ok(Math.abs(pushStart(machine, 2.5, 0, 0.2) * 2.5 - 1.9) < 1e-9)
+  // Turned a quarter, the same machine's long side faces Z.
+  assert.ok(Math.abs(pushStart({ ...machine, rotY: 90 }, 0, 2.5, 0.2) * 2.5 - 1.9) < 1e-9)
+  // Belt beside it: out through the near side.
+  assert.ok(Math.abs(pushStart(machine, 0, 1.2, 0.2) * 1.2 - 0.4) < 1e-9)
+})
+
+test('the push starts at the centre when the belt runs under the machine, or the product is longer than it', () => {
+  assert.equal(pushStart({ size: [4, 2, 1] }, 0, 0, 0.2), 0)
+  assert.equal(pushStart({ size: [4, 2, 1] }, 1, 0, 0.2), 0)
+  assert.equal(pushStart({ size: [1, 2, 1] }, 0.8, 0, 3), 0)
 })
