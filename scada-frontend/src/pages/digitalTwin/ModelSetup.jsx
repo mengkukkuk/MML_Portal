@@ -3,11 +3,14 @@ import { useQueryClient } from '@tanstack/react-query'
 import { Dialog, DialogTitle, DialogContent, DialogActions, Button, Alert } from '@mui/material'
 import { Box3, Vector3 } from 'three'
 import { apiErrorMessage } from '@/api/client'
-import { saveTwinModel } from '@/api/digitalTwin'
+import { saveLightModel, saveTwinModel } from '@/api/digitalTwin'
+import { useTranslation } from '@/i18n'
 import { libraryKey, useModelLibrary } from './ModelLibraryProvider'
 import { modelLibrary } from './modelLibrary'
 import { LocalLoader } from './localLoader'
+import { NO_LIGHT, fileSize, shrinkModel } from './shrinkModel'
 import { TYPES } from './twinDoc'
+import UploadedModels, { uploadedKey } from './UploadedModels'
 import styles from './ConfigSetup.module.css'
 
 async function dimensions(file) {
@@ -32,7 +35,14 @@ async function dimensions(file) {
   }
 }
 
+const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase()
+
+/** The id of the model just added, from the library the server returned. */
+const addedId = (library, category, name) => library.categories
+  .find(c => same(c.name, category))?.models.find(m => same(m.name, name))?.id
+
 function ModelDialog({ start, close, notify }) {
+  const t = useTranslation()
   const { categories } = useModelLibrary()
   const client = useQueryClient()
   const [creating, setCreating] = useState(start === 'category')
@@ -42,6 +52,8 @@ function ModelDialog({ start, close, notify }) {
   const [file, setFile] = useState(null)
   const [name, setName] = useState('')
   const [size, setSize] = useState(['', '', ''])
+  const [shrunk, setShrunk] = useState(null) // shrinkGlb's result for `file`
+  const [useLight, setUseLight] = useState(true)
   const [busy, setBusy] = useState('')
   const [error, setError] = useState('')
   const selected = categories.find(c => c.title === category)
@@ -49,6 +61,8 @@ function ModelDialog({ start, close, notify }) {
   async function chooseFile(event) {
     const next = event.target.files[0]
     setFile(null)
+    setShrunk(null)
+    setUseLight(true)
     setError('')
     setSize(['', '', ''])
     if (!next) return
@@ -60,6 +74,8 @@ function ModelDialog({ start, close, notify }) {
     try {
       setSize(await dimensions(next))
       setName(next.name.replace(/\.glb$/i, '').slice(0, 100))
+      setBusy(t('Making a light version…'))
+      setShrunk(await shrinkModel(next))
       setFile(next)
     } catch {
       setError('Cannot read this model. Export a 3D GLB with embedded textures and uncompressed geometry.')
@@ -77,14 +93,30 @@ function ModelDialog({ start, close, notify }) {
       const result = await saveTwinModel(creating
         ? { category: title.trim(), kind }
         : { category, kind: selected.type, file, name: name.trim(), size })
+      let library = result
+      let lightFailed = false
+      if (!creating && shrunk?.data && useLight) {
+        // The model is in the library already, so a failure here only leaves it heavy.
+        setBusy(t('Saving the light version…'))
+        try {
+          library = await saveLightModel(addedId(result, category, name), new Blob([shrunk.data]))
+        } catch {
+          lightFailed = true
+        }
+      }
       await client.cancelQueries({ queryKey: libraryKey })
-      client.setQueryData(libraryKey, modelLibrary(result))
+      client.setQueryData(libraryKey, modelLibrary(library))
+      client.invalidateQueries({ queryKey: uploadedKey })
       if (creating) {
         setCategory(title.trim())
         setTitle('')
         setCreating(false)
       } else {
-        notify('success', `${name.trim()} added to Symbols / ${category}.`)
+        if (lightFailed) {
+          notify('warning', t('{name} was added, but the light version could not be saved. Use Make lighter to try again.', { name: name.trim() }))
+        } else {
+          notify('success', `${name.trim()} added to Symbols / ${category}.`)
+        }
         close()
       }
     } catch (err) {
@@ -127,6 +159,23 @@ function ModelDialog({ start, close, notify }) {
               </label>
               {file && <>
                 <p className={styles.hint}>{file.name}</p>
+                {shrunk?.data ? <>
+                  <table className={styles.sizes}>
+                    <tbody>
+                      {[['Original', shrunk.before], ['Light', shrunk.after]].map(([label, v]) => (
+                        <tr key={label}>
+                          <th scope="row">{t(label)}</th>
+                          <td>{fileSize(v.bytes)}</td>
+                          <td>{t('{count} triangles', { count: v.triangles.toLocaleString('en-US') })}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <label className={styles.check}>
+                    <input type="checkbox" checked={useLight} disabled={!!busy} onChange={e => setUseLight(e.target.checked)} />
+                    {t('Use the light version')}
+                  </label>
+                </> : shrunk && <p className={styles.hint}>{t(NO_LIGHT[shrunk.reason])}</p>}
                 <label className={styles.field}>Model name
                   <input required maxLength={100} disabled={!!busy} value={name} onChange={e => setName(e.target.value)} />
                 </label>
@@ -166,6 +215,7 @@ export default function ModelSetup({ notify }) {
         <button className={`${styles.button} ${styles.primary}`} onClick={() => setMode('upload')}>Upload GLB</button>
       </div>
       {warnings.map((warning, i) => <p key={i} role="alert" className={styles.error}>{warning}</p>)}
+      <UploadedModels />
       {mode && <ModelDialog start={mode} close={() => setMode(null)} notify={notify} />}
     </section>
   )

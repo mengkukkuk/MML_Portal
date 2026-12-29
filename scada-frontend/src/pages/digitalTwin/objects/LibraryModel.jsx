@@ -5,6 +5,8 @@ import { components, createMotion } from '../glbMotion'
 import { LocalLoader } from '../localLoader'
 import { SelectionEdges, Tag } from './parts'
 import { fitScene } from '../fitScene'
+import { queryClient } from '@/lib/queryClient'
+import { libraryKey } from '../ModelLibraryProvider'
 
 export const GlbContext = createContext({})
 const noHit = () => {}
@@ -99,6 +101,8 @@ function Asset({ url, obj, panel, readings, clipReleases }) {
 class ModelBoundary extends Component {
   state = { failed: false }
   static getDerivedStateFromError() { return { failed: true } }
+  // An admin may have switched the file since this page read the library; the new address remounts.
+  componentDidCatch() { queryClient.invalidateQueries({ queryKey: libraryKey }) }
   render() { return this.state.failed ? this.props.fallback : this.props.children }
 }
 

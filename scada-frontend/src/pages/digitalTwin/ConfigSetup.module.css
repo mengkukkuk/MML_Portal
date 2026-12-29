@@ -63,3 +63,11 @@
 .subHead { margin: var(--space-2) 0 0; font-size: 11px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
 .problems { margin: 0; padding-left: 18px; color: var(--crit, #d64545); font-size: 12px; }
 .previewList { margin: 0; padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-family: ui-monospace, monospace; font-size: 12px; }
+.sizes { width: fit-content; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.sizes th { padding: 2px var(--space-4) 2px 0; text-align: left; font-weight: 600; }
+.sizes td { padding: 2px var(--space-4) 2px 0; text-align: right; }
+.modelRows { margin: 0; padding: 0; list-style: none; }
+.modelRow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding: 6px 0; border-top: 1px solid var(--border-soft); }
+.modelRow:first-child { border-top: 0; }
+.modelName { flex: 1 1 160px; min-width: 0; overflow-wrap: anywhere; }
+.modelNote { flex: 1 1 100%; margin: 0; font-size: 12px; color: var(--fg-muted); }

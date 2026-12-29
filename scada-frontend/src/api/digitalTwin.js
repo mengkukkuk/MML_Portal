@@ -280,6 +280,24 @@ export async function saveTwinModel({ category, kind, file, name, size }) {
   return data
 }
 
+export async function fetchUploadedModels() {
+  const { data } = await apiClient.get('/digital-twin/models')
+  return data.models // [{ id, name, category, file, bytes, light, original_bytes }]; bytes: null = file missing
+}
+
+/** Scenes load `blob` from now on; the server keeps the original. */
+export async function saveLightModel(id, blob) {
+  const form = new FormData()
+  form.append('file', blob, 'light.glb')
+  const { data } = await apiClient.put(`/digital-twin/models/${encodeURIComponent(id)}/light`, form, { timeout: 90000 })
+  return data // the whole models.json
+}
+
+export async function restoreOriginalModel(id) {
+  const { data } = await apiClient.delete(`/digital-twin/models/${encodeURIComponent(id)}/light`)
+  return data // the whole models.json
+}
+
 // --- Camera parameters: chosen columns of the one plant row a camera's binding matches
 /** Admin picker: every column of the table and what the rule's row holds now. */
 export async function probeCameraParams({ datasource_id, table, rows }) {

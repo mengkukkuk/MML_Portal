@@ -472,17 +472,44 @@ async def health() -> dict[str, object]:
     }
 
 # --- Bundled SPA ------------------------------------------------------------
+def static_headers(spa_path: str) -> dict:
+    """How long a browser may keep a site file. Mirrors scada-frontend/public/web.config."""
+    if spa_path.startswith("digital-twin/uploads/"):
+        # An uploaded model's name is never reused.
+        return {"Cache-Control": "public, max-age=31536000, immutable"}
+    if spa_path.startswith("digital-twin/"):
+        return {"Cache-Control": "no-cache"}
+    return {}
+
+
+def site_file(static_dir: str, spa_path: str):
+    """The site's answer to a path no API route took."""
+    from fastapi import HTTPException
+    from fastapi.responses import FileResponse
+
+    # Serve real files (favicon.svg, icons.svg, web.config, …) directly;
+    # anything else is a client-side route and falls back to index.html.
+    # abspath+prefix check keeps `..` segments from escaping STATIC_DIR.
+    candidate = os.path.abspath(os.path.join(static_dir, spa_path))
+    if candidate.startswith(os.path.abspath(static_dir) + os.sep) and os.path.isfile(candidate):
+        # An /api/* name must never be answered from disk either.
+        if not spa_path.startswith("api/"):
+            return FileResponse(candidate, headers=static_headers(spa_path))
+    # An unmatched /api/* path must 404 rather than get index.html back — otherwise a client typo
+    # returns 200 + HTML and looks like a success. The same goes for a model that is gone.
+    if spa_path.startswith(("api/", "digital-twin/uploads/")):
+        raise HTTPException(status_code=404, detail="Not found")
+    return FileResponse(os.path.join(static_dir, "index.html"))
+
+
 # Registered last, on purpose: FastAPI matches routes in declaration order, so
 # every /api router above already wins before the catch-all below is consulted.
 # This is what lets a packaged install drop IIS + ARR entirely — one uvicorn
 # process answers both /api/* and the React app. In dev STATIC_DIR does not
 # exist, nothing is mounted, and Vite keeps serving the SPA on :5173.
 if os.path.isdir(config.STATIC_DIR):
-    from fastapi import HTTPException
-    from fastapi.responses import FileResponse
     from fastapi.staticfiles import StaticFiles
 
-    _INDEX_HTML = os.path.join(config.STATIC_DIR, "index.html")
     app.mount(
         "/assets",
         StaticFiles(directory=os.path.join(config.STATIC_DIR, "assets")),
@@ -491,22 +518,8 @@ if os.path.isdir(config.STATIC_DIR):
     logger.info("Serving bundled SPA from %s", config.STATIC_DIR)
 
     @app.get("/{spa_path:path}", include_in_schema=False)
-    async def _spa(spa_path: str) -> FileResponse:
-        # An unmatched /api/* path must 404 rather than get index.html back —
-        # otherwise a client typo returns 200 + HTML and looks like a success.
-        if spa_path.startswith("api/"):
-            raise HTTPException(status_code=404, detail="Not found")
-
-        # Serve real files (favicon.svg, icons.svg, web.config, …) directly;
-        # anything else is a client-side route and falls back to index.html.
-        # abspath+prefix check keeps `..` segments from escaping STATIC_DIR.
-        candidate = os.path.abspath(os.path.join(config.STATIC_DIR, spa_path))
-        if (
-            candidate.startswith(os.path.abspath(config.STATIC_DIR) + os.sep)
-            and os.path.isfile(candidate)
-        ):
-            return FileResponse(candidate)
-        return FileResponse(_INDEX_HTML)
+    async def _spa(spa_path: str):
+        return site_file(config.STATIC_DIR, spa_path)
 
 
 if __name__ == "__main__":

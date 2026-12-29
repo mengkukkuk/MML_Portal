@@ -254,6 +254,10 @@ There is no MERLIC software on site, so `python -m digi_twin.simulate_device see
   (**a mock** with sample rows, no API — live alarms stay on `/alarms`), Config & setup (SKUs, connection, recipes, definitions,
   values). Config & setup can mirror a camera's values into **one row of one table of a saved data source**: that write is `plant_write.py` — admin-only, one guarded `UPDATE` after a confirmed preview, never the portal's own database
   or a `SENSITIVE_TABLES` table, rolled back unless exactly one row matches, every attempt logged in `setup_writes`.
+- **3D models** (`model_library.py`, `models.json` in the served `digital-twin/` folder): an uploaded GLB is shrunk in the admin's
+  browser (`glbShrink.js` in a worker, meshoptimizer). `file` is what scenes load, `original` the kept upload while a light version
+  is in use (`PUT`/`DELETE /models/{id}/light`, `GET /models` lists sizes). Shrinking must never rename or reorder parts — animations
+  find them by name and position. Files under `uploads/` are cached for a year, so a changed file always gets a new name.
 - **Camera parameters** (`camera_params.py`, the second writer to plant data): a camera object can carry
   `options.cameraParams` (data source, table, row rule, columns), chosen on Config & setup and shown/edited on its panel.
   Reads and writes take the target from the stored scene; a write is admin-only, refused if the row's identity (key,

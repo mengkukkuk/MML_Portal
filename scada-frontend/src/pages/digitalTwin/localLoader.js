@@ -8,7 +8,9 @@ export class LocalLoader {
   }
 
   async read(url) {
-    const response = await fetch(url, { cache: 'no-cache', redirect: 'error' })
+    // An uploaded file's name is never used again, so the browser's own copy is always right.
+    const cache = url.includes('/digital-twin/uploads/') ? 'default' : 'no-cache'
+    const response = await fetch(url, { cache, redirect: 'error' })
     if (!response.ok) throw new Error(`Model request returned ${response.status}`)
     return this.parse(await response.arrayBuffer())
   }

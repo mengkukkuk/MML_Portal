@@ -83,3 +83,17 @@ test('real pallet GLB loads as independent centred instances with normalized dim
   assert.ok(box.getSize(new Vector3()).distanceTo(new Vector3(1, 1, 1)) < 1e-6)
   await assert.rejects(loader.read('data:text/html,missing'), /binary GLB/)
 })
+
+test('uploaded models may come from the browser cache, built-in ones are checked each time', async () => {
+  const real = globalThis.fetch
+  const asked = []
+  globalThis.fetch = async (url, options) => { asked.push([url, options.cache]); return { ok: false, status: 404 } }
+  try {
+    for (const file of ['uploads/a.glb', 'other/a.glb']) {
+      await assert.rejects(new LocalLoader().read('/digital-twin/' + file))
+    }
+  } finally {
+    globalThis.fetch = real
+  }
+  assert.deepEqual(asked, [['/digital-twin/uploads/a.glb', 'default'], ['/digital-twin/other/a.glb', 'no-cache']])
+})

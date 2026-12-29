@@ -34,6 +34,21 @@ def upload_model(file: UploadFile, category: str = Form(), kind: str = Form(), n
                                 data=file.file.read(model_library.MAX_BYTES + 1))
 
 
+@router.get("/models")
+def list_uploaded_models(_admin: dict = Depends(require_admin)):
+    return {"models": model_library.uploaded()}
+
+
+@router.put("/models/{model_id}/light")
+def put_light_model(model_id: str, file: UploadFile, _admin: dict = Depends(require_admin)):
+    return model_library.set_light(model_id, file.file.read(model_library.MAX_BYTES + 1))
+
+
+@router.delete("/models/{model_id}/light")
+def delete_light_model(model_id: str, _admin: dict = Depends(require_admin)):
+    return model_library.use_original(model_id)
+
+
 # --- lines & devices --------------------------------------------------------
 @router.post("/lines", status_code=201)
 def create_line(body: LineIn, _admin: dict = Depends(require_admin)):

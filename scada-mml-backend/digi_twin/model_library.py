@@ -9,7 +9,7 @@ from pathlib import Path
 from uuid import uuid4
 
 import config
-from .errors import Conflict, Invalid, WriteFailed
+from .errors import Conflict, Invalid, NotFound, WriteFailed
 from .layout_doc import TYPES
 
 MAX_BYTES = 80 * 1024 * 1024
@@ -130,3 +130,93 @@ def update(category, kind, *, name=None, size=None, data=None):
             return catalog
     except OSError as exc:
         raise WriteFailed("Cannot write the model library. Check the API service folder permissions.") from exc
+
+
+# --- light versions ---------------------------------------------------------
+# An uploaded model may have a smaller copy, made in the admin's browser. "file" is always the one
+# scenes load; "original" is there only while a light copy is in use.
+def _upload_path(root, file):
+    """The path of an uploaded asset, or None for a built-in one or anything outside uploads/."""
+    folder = (root / "uploads").resolve()
+    path = (root / str(file)).resolve()
+    return path if folder.parent == root.resolve() and path.parent == folder else None
+
+
+def _find(catalog, model_id):
+    for group in catalog["categories"]:
+        for model in group["models"]:
+            if model.get("id") == model_id:
+                return model
+    raise NotFound("That model is no longer in the library.")
+
+
+def set_light(model_id, data):
+    """Scenes load `data` from now on; the uploaded original stays beside it."""
+    validate_glb(data)
+    try:
+        with _lock:
+            root = library_root()
+            path = root / "models.json"
+            catalog = _read(path)
+            model = _find(catalog, model_id)
+            if _upload_path(root, model.get("file")) is None:
+                raise Conflict("Only uploaded models can have a light version.")
+            if "original" in model:
+                raise Conflict("This model already uses a light version. Refresh the page.")
+            # Always a new name: browsers keep these files for a year.
+            asset = root / "uploads" / (uuid4().hex + ".glb")
+            model["original"], model["file"] = model["file"], "uploads/" + asset.name
+            stream = asset.open("xb")
+            try:
+                with stream:
+                    stream.write(data)
+                _save(path, catalog)
+            except Exception:
+                asset.unlink(missing_ok=True)
+                raise
+            return catalog
+    except OSError as exc:
+        raise WriteFailed("Cannot write the model library. Check the API service folder permissions.") from exc
+
+
+def use_original(model_id):
+    """Scenes load the uploaded original again; the light copy is deleted."""
+    try:
+        with _lock:
+            root = library_root()
+            path = root / "models.json"
+            catalog = _read(path)
+            model = _find(catalog, model_id)
+            if "original" not in model:
+                raise Conflict("This model already uses its original. Refresh the page.")
+            original = _upload_path(root, model["original"])
+            if original is None or not original.is_file():
+                raise Conflict("The original file is missing on the server, so the light version stays.")
+            light = _upload_path(root, model["file"])
+            model["file"] = model.pop("original")
+            _save(path, catalog)
+    except OSError as exc:
+        raise WriteFailed("Cannot write the model library. Check the API service folder permissions.") from exc
+    if light and light != original:
+        try:
+            light.unlink(missing_ok=True)
+        except OSError:
+            pass  # The switch is saved; a leftover file is only disk space.
+    return catalog
+
+
+def uploaded():
+    """The uploaded models with their sizes on disk (None when a file is missing)."""
+    root = library_root()
+
+    def size(file):
+        path = _upload_path(root, file)
+        try:
+            return path.stat().st_size if path else None
+        except OSError:
+            return None
+
+    return [{"id": m.get("id"), "name": m.get("name"), "category": g["name"], "file": m["file"],
+             "bytes": size(m["file"]), "light": "original" in m, "original_bytes": size(m["original"]) if "original" in m else None}
+            for g in _read(root / "models.json")["categories"] for m in g["models"]
+            if _upload_path(root, m.get("file"))]
