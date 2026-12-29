@@ -6,6 +6,7 @@ import { apiErrorMessage } from '@/api/client'
 import {
   assignTwinLines, createPlantGroup, createTwinLine, deletePlantGroup, deleteTwinLine, renamePlantGroup, renameTwinLine,
 } from '@/api/digitalTwin'
+import LineDevices from './LineDevices'
 import PlantNameForm from './PlantNameForm'
 import { filterOptions, plantTree } from './plantTree'
 import styles from './PlantGroups.module.css'
@@ -16,11 +17,12 @@ const CHILD = { region: 'factory', factory: 'branch', branch: 'line', ungrouped:
 /**
  * Admin: the Region > Factory > Branch tree with its lines. Groups and lines are added, renamed and
  * (once empty) deleted in place; ticked lines move to another branch together. `onChanged` refreshes
- * `catalog` and resolves when it has.
+ * `catalog` and resolves when it has. A line opens to its devices, which must go before it can.
  */
 export default function PlantGroupsEditor({ catalog, onChanged }) {
   const t = useTranslation()
   const [form, setForm] = useState(null) // { add: kind, at: node key } or { rename: node key }
+  const [openLine, setOpenLine] = useState(null) // the line whose devices are listed, by code
   const [picked, setPicked] = useState([]) // line codes
   const [target, setTarget] = useState('')
   const [busy, setBusy] = useState(false)
@@ -55,8 +57,9 @@ export default function PlantGroupsEditor({ catalog, onChanged }) {
   }
   // Why a group or line cannot be deleted yet, or '' when it can.
   const keptBy = (node) => {
-    if (node.children.length) return node.kind === 'line' ? t('Delete its scenes first') : t('Only an empty group can be deleted')
-    return node.devices ? t('This line has devices, so it cannot be deleted') : ''
+    if (node.kind !== 'line') return node.children.length ? t('Only an empty group can be deleted') : ''
+    if (node.children.length) return node.devices ? t('Delete its scenes and devices first') : t('Delete its scenes first')
+    return node.devices ? t('Delete its devices first') : ''
   }
 
   const row = (node) => {
@@ -74,9 +77,14 @@ export default function PlantGroupsEditor({ catalog, onChanged }) {
               <label className={styles.name}>
                 <input type="checkbox" checked={picked.includes(node.code)}
                   onChange={(e) => setPicked((p) => (e.target.checked ? [...p, node.code] : p.filter((c) => c !== node.code)))} />
-                {label} <small>{t('Scenes: {count}', { count: node.count })}{node.devices > 0 && ` · ${t('Devices: {count}', { count: node.devices })}`}</small>
+                {label} <small>{t('Scenes: {count}', { count: node.count })}</small>
               </label>
             ) : <strong className={styles.name}>{label}</strong>}
+            {isLine && (node.devices > 0 || openLine === node.code) && (
+              <Button size="small" aria-expanded={openLine === node.code} onClick={() => setOpenLine(openLine === node.code ? null : node.code)}>
+                {t('Devices: {count}', { count: node.devices })}
+              </Button>
+            )}
             {child && <Button size="small" onClick={() => open({ add: child, at: node.key })}>{t(ADD_TEXT[child])}</Button>}
             {node.kind !== 'ungrouped' && <Button size="small" aria-label={t('Rename {name}', { name: label })} onClick={() => open({ rename: node.key })}>{t('Rename')}</Button>}
             {node.kind !== 'ungrouped' && (
@@ -87,6 +95,7 @@ export default function PlantGroupsEditor({ catalog, onChanged }) {
             )}
           </div>
         )}
+        {isLine && openLine === node.code && <LineDevices line={node} onChanged={onChanged} />}
         {!isLine && (
           <ul>
             {node.children.map(row)}

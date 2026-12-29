@@ -50,6 +50,11 @@
 
 .views button:focus-visible, .tile:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 
+/* A line's devices, opened under it in the manager. */
+.devices { margin: 0 0 var(--space-2) 22px; padding: var(--space-1) var(--space-3); border-radius: var(--radius-sm); background: var(--bg-elev); }
+.tree .devices ul { margin: 0; padding: 0; border: 0; }
+.doomed { margin: 0; padding-left: 18px; max-height: 200px; overflow-y: auto; }
+
 /* Tile view: a row of tiles per step, an arrow down to the next. Short rows stay centred. */
 .steps { min-height: 0; overflow-y: auto; text-align: center; }
 .steps h4 { margin: 0 0 var(--space-2); font-size: 12px; font-weight: 500; color: var(--fg-muted); overflow-wrap: anywhere; }

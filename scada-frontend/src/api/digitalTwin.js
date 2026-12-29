@@ -214,6 +214,11 @@ export async function putParamDefs(code, defs) {
   return data
 }
 
+/** Admin: the device and everything it ever sent. */
+export async function deleteTwinDevice(code) {
+  await apiClient.delete(dev(code))
+}
+
 /** Every device of a line (or all) with its live state: [{ code, name, device_type, ip_address, port, enabled, config_version, ... }]. */
 export async function fetchDevices(line) {
   const { data } = await apiClient.get('/digital-twin/devices', { params: { line: line ?? undefined } })

@@ -26,7 +26,8 @@ Region → Factory → Branch → Production line → Scene, with an "All plants
   three tiles, region first, each choice opening the next row below. A line opens its scene, or a row
   of scenes when it has several. Admins get a "new" tile on every row.
 - **Manager (admins).** Add, rename and delete groups; add and rename lines; move several lines to a
-  branch. A group with anything in it cannot be deleted, nor a line with scenes or devices. Adding a scene asks for its line.
+  branch. A group with anything in it cannot be deleted, nor a line with scenes or devices.
+  A line opens to its devices, which can be deleted there (with their results) after a confirmation. Adding a scene asks for its line.
 
 ## Constraints and non-goals
 
