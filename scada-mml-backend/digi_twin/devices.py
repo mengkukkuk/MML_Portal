@@ -42,14 +42,35 @@ def first_line(conn) -> dict[str, Any] | None:
     ).fetchone()
 
 
-def create_line(conn, code: str, name: str) -> dict[str, Any]:
+def create_line(conn, code: str, name: str, branch_id: int | None = None) -> dict[str, Any]:
     try:
         return conn.execute(
-            "INSERT INTO lines (code, name) VALUES (%s, %s) RETURNING id, code, name, active_sku_id",
-            (code, name),
+            """INSERT INTO lines (code, name, branch_id) VALUES (%s, %s, %s)
+               RETURNING id, code, name, active_sku_id, branch_id""",
+            (code, name, branch_id),
         ).fetchone()
     except psycopg.errors.UniqueViolation:
         raise Conflict(f"Line '{code}' already exists") from None
+
+
+def rename_line(conn, code: str, name: str) -> dict[str, Any]:
+    """The name only: devices and links know a line by its code."""
+    if conn.execute("UPDATE lines SET name = %s WHERE code = %s", (name, code)).rowcount == 0:
+        raise NotFound(f"Line '{code}' not found")
+    return get_line(conn, code)
+
+
+def delete_line(conn, code: str) -> None:
+    """Only a line with no scenes and no devices: the foreign keys cascade, so deleting any
+    other would take its scenes, devices and every result with it."""
+    # The lock keeps a scene or device from being added between the check and the delete.
+    row = conn.execute("SELECT id FROM lines WHERE code = %s FOR UPDATE", (code,)).fetchone()
+    if row is None:
+        raise NotFound(f"Line '{code}' not found")
+    for table, what in (("twin_layouts", "scenes"), ("devices", "devices")):
+        if conn.execute(f"SELECT 1 FROM {table} WHERE line_id = %s LIMIT 1", (row["id"],)).fetchone():
+            raise Conflict(f"This line still has {what}. Only an empty line can be deleted")
+    conn.execute("DELETE FROM lines WHERE id = %s", (row["id"],))
 
 
 # --- devices ----------------------------------------------------------------

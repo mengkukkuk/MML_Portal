@@ -189,7 +189,7 @@ export default function CameraParamsPanel({ layoutId, obj, canEdit }) {
       )}
 
       {/* Full screen paints only the scene, so the question has to open inside it. */}
-      <Dialog container={() => document.fullscreenElement ?? document.body} open={confirming} onClose={() => setConfirming(false)} fullWidth maxWidth="xs" aria-labelledby={`${fieldId}-confirm`}>
+      <Dialog open={confirming} onClose={() => setConfirming(false)} fullWidth maxWidth="xs" aria-labelledby={`${fieldId}-confirm`}>
         <DialogTitle id={`${fieldId}-confirm`}>{t('Write to {table}?', { table: data.table })}</DialogTitle>
         <DialogContent>
           <p className={styles.note}>

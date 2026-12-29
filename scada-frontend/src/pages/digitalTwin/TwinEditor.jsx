@@ -54,7 +54,7 @@ function withBinding(obj, field, binding) {
  * dialog and keeps the draft; leaving with unsaved changes asks first.
  */
 export default function TwinEditor({
-  doc, devices, selectedId, onSelect, speeds, tones, signals, readings, head, conflictOpen, onConflictClose, onExit, notify,
+  doc, devices, selectedId, onSelect, speeds, tones, signals, readings, head, conflictOpen, onConflictClose, onExit, notify, fullscreen,
 }) {
   const t = useTranslation()
   const { models } = useModelLibrary()
@@ -329,6 +329,7 @@ export default function TwinEditor({
                 animate={false}
                 controlsEnabled={!dragging && !transforming}
                 planLocked={drawing}
+                fullscreen={fullscreen}
                 hand={hand}
                 onHand={setHand}
                 probeRef={probeRef}

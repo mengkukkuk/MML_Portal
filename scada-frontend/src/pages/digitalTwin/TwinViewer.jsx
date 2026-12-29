@@ -6,7 +6,6 @@ import { signalFor } from './signals'
 import StationPanel from './StationPanel'
 import TwinBlocks from './TwinBlocks'
 import TwinScene from './TwinScene'
-import useFullscreen from '../monitor/hooks/useFullscreen'
 import useWorkflow from './useWorkflow'
 import { resultStripe } from './workflow'
 import styles from './DigitalTwin.module.css'
@@ -69,19 +68,18 @@ function ReleasedPanel({ item, onClose }) {
 }
 
 /** Read-only live view of a scene. */
-export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit = false, layoutId }) {
+export default function TwinViewer({ scene, live, selectedId, onSelect, canEdit = false, layoutId, fullscreen }) {
   const selected = scene.objects.find((o) => o.id === selectedId) ?? null
   const card = machineCard(selected)
   const workflow = useWorkflow({ scene, now: live.now, diverts: live.diverts })
   const [released, setReleased] = useState(null)
-  const fullscreen = useFullscreen()
   const [hand, setHand] = useState(false)
   const select = (id) => {
     setReleased(workflow.run.items.find((item) => `run:${item.uid}` === id) ?? null)
     onSelect(id)
   }
   return (
-    <div ref={fullscreen.stageRef} className={`${styles.stage} ${styles.stageDocked}`}>
+    <div className={`${styles.stage} ${styles.stageDocked}`}>
       {/* The scene and its floating panels; the block strip sits below, not over them. */}
       <div className={styles.sceneArea}>
         <TwinScene

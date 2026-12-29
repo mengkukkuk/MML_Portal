@@ -6,7 +6,7 @@ import Alert from '@mui/material/Alert'
 import Snackbar from '@mui/material/Snackbar'
 import { apiErrorMessage } from '@/api/client'
 import {
-  createTwinLayout, createTwinLine, deleteTwinLayout, fetchTwinLayout, fetchTwinLayouts, fetchTwinLines, fetchTwinOverview, saveTwinLayout,
+  createTwinLayout, createTwinLine, deleteTwinLayout, fetchPlants, fetchTwinLayout, fetchTwinLayouts, fetchTwinLines, fetchTwinOverview, saveTwinLayout,
 } from '@/api/digitalTwin'
 import { useAuthStore } from '@/stores/auth'
 import useNotify from '../monitor/hooks/useNotify'
@@ -14,6 +14,7 @@ import { UnsavedChangesDialog } from '../monitor/EditorDialogs'
 import ModelLibraryProvider from './ModelLibraryProvider'
 import TwinEditor from './TwinEditor'
 import TwinViewer from './TwinViewer'
+import useTwinFullscreen from './useTwinFullscreen'
 import useTwinDocument from './useTwinDocument'
 import useTwinLive from './useTwinLive'
 import TwinSceneSwitcher from './TwinSceneSwitcher'
@@ -36,6 +37,7 @@ export default function DigitalTwinPage() {
   const canEdit = useAuthStore((s) => s.user?.role ?? null) === 'admin'
   const queryClient = useQueryClient()
   const { snackbar, notify, closeSnackbar } = useNotify()
+  const fullscreen = useTwinFullscreen()
   const [searchParams, setSearchParams] = useSearchParams()
   // The open line and scene ride in the URL (?line=&layout=): the sub-pages read them back.
   const [lineCode, setLineCode] = useState(() => parseLineParam(searchParams.toString()))
@@ -55,6 +57,13 @@ export default function DigitalTwinPage() {
   })
   const layouts = layoutsQuery.data ?? []
   const activeLayoutId = layouts.some((l) => l.id === layoutId) ? layoutId : (layouts[0]?.id ?? null)
+
+  // Every plant's lines and scenes, for the picker only. Without it (an older server) the picker
+  // still offers the open line's scenes.
+  const plantsQuery = useQuery({ queryKey: ['twin-plants'], queryFn: fetchPlants, enabled: !!line })
+  const catalog = plantsQuery.data ?? {
+    groups: [], lines, scenes: layouts.map((l) => ({ id: l.id, line_id: line?.id, name: l.name })),
+  }
 
   const overviewQuery = useQuery({
     queryKey: ['twin-overview', line?.code],
@@ -91,12 +100,17 @@ export default function DigitalTwinPage() {
   const [setupBusy, setSetupBusy] = useState(false)
   const [setupError, setSetupError] = useState('')
 
+  const refreshPlants = () => Promise.all([
+    queryClient.invalidateQueries({ queryKey: ['twin-lines'] }),
+    queryClient.invalidateQueries({ queryKey: ['twin-plants'] }),
+  ])
+
   const createLine = async ({ code, name }) => {
     setSetupBusy(true)
     setSetupError('')
     try {
       const row = await createTwinLine({ code, name })
-      await queryClient.invalidateQueries({ queryKey: ['twin-lines'] })
+      await refreshPlants()
       setLineCode(row.code)
     } catch (e) {
       setSetupError(apiErrorMessage(e, t('Could not create the line.')))
@@ -107,11 +121,14 @@ export default function DigitalTwinPage() {
 
   // One scene made: becomes the open one. An empty scene has nothing to look at, so it
   // opens ready to place the first symbol.
-  const makeScene = async (name, kind) => {
-    const row = await createTwinLayout(line.code, {
+  const makeScene = async (name, kind, lineCodeOfScene = line.code) => {
+    const row = await createTwinLayout(lineCodeOfScene, {
       name, doc: kind === 'sample' ? starterScene() : emptyScene(),
     })
-    await queryClient.invalidateQueries({ queryKey: ['twin-layouts', line.code] })
+    // Loaded before it opens, so another line's first render already finds the new scene.
+    await queryClient.fetchQuery({ queryKey: ['twin-layouts', lineCodeOfScene], queryFn: () => fetchTwinLayouts(lineCodeOfScene) })
+    queryClient.invalidateQueries({ queryKey: ['twin-plants'] })
+    setLineCode(lineCodeOfScene)
     setLayoutId(row.id)
     setSelectedId(null)
     if (kind === 'empty') setEditing(true)
@@ -133,6 +150,7 @@ export default function DigitalTwinPage() {
     // A rename is a save, so it carries the scene back with the revision it was read at.
     const current = await fetchTwinLayout(layout.id)
     await saveTwinLayout(layout.id, { revision: current.revision, doc: current.doc, name })
+    queryClient.invalidateQueries({ queryKey: ['twin-plants'] })
     await queryClient.invalidateQueries({ queryKey: ['twin-layouts', line.code] })
     // The open draft now holds an older revision: take the server's.
     if (layout.id === activeLayoutId) {
@@ -143,6 +161,7 @@ export default function DigitalTwinPage() {
 
   const deleteScene = async (layout) => {
     await deleteTwinLayout(layout.id)
+    queryClient.invalidateQueries({ queryKey: ['twin-plants'] })
     queryClient.removeQueries({ queryKey: ['twin-layout', layout.id] })
     await queryClient.invalidateQueries({ queryKey: ['twin-layouts', line.code] })
     if (layout.id === activeLayoutId) { setLayoutId(null); setSelectedId(null) }
@@ -182,11 +201,12 @@ export default function DigitalTwinPage() {
         onConflictClose={() => setConflictOpen(false)}
         onExit={() => { setEditing(false); setSelectedId(null) }}
         notify={notify}
+        fullscreen={fullscreen}
       />
       </div>
     )
   } else if (doc.scene) {
-    body = <TwinViewer key={activeLayoutId} scene={doc.scene} live={live} selectedId={selectedId} onSelect={setSelectedId} canEdit={canEdit} layoutId={activeLayoutId} />
+    body = <TwinViewer key={activeLayoutId} scene={doc.scene} live={live} selectedId={selectedId} onSelect={setSelectedId} canEdit={canEdit} layoutId={activeLayoutId} fullscreen={fullscreen} />
   } else if (doc.error) {
     body = <Alert severity="error">{apiErrorMessage(doc.error, t('The scene could not be loaded.'))}</Alert>
   } else {
@@ -199,23 +219,21 @@ export default function DigitalTwinPage() {
       <div className={styles.bar}>
         {/* The scene picker is the heading once there is a line; until then say where we are. */}
         {!line && <span className={styles.title}>{t('Digital Twin')}</span>}
-        {lines.length > 1 && (
-          <label className={styles.field}>{t('Line')}
-            <select className={styles.select} value={line?.code ?? ''} onChange={(e) => { setLineCode(e.target.value); setLayoutId(null); setSelectedId(null) }}>
-              {lines.map((l) => <option key={l.code} value={l.code}>{l.name}</option>)}
-            </select>
-          </label>
-        )}
         {line && (
           <TwinSceneSwitcher
+            catalog={catalog}
+            groupsError={plantsQuery.isError ? apiErrorMessage(plantsQuery.error, t('The plant list is not available.')) : ''}
+            line={line}
             layouts={layouts}
             activeId={activeLayoutId}
             canManage={canEdit}
             disabled={editing}
-            onSelect={(id) => { setLayoutId(id); setSelectedId(null) }}
+            onOpen={() => plantsQuery.refetch()}
+            onSelect={(code, id) => { setLineCode(code); setLayoutId(id); setSelectedId(null) }}
             onCreate={makeScene}
             onRename={renameScene}
             onDelete={deleteScene}
+            onGroupsChanged={refreshPlants}
           />
         )}
         {line && !editing && (

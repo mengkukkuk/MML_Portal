@@ -1,6 +1,8 @@
 import { useTranslation } from '@/i18n'
+import FullscreenExitOutlined from '@mui/icons-material/FullscreenExitOutlined'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
+import useTwinFullscreen from './useTwinFullscreen'
 import { twinPath } from './twinLinks'
 import styles from './DigitalTwin.module.css'
 
@@ -17,6 +19,7 @@ export const SUB_PAGES = [
 export default function TwinSubShell({ title, active, layoutId, lineCode, children }) {
   const t = useTranslation()
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin')
+  const { fullscreen, toggleFullscreen } = useTwinFullscreen()
   return (
     <div className={styles.page}>
       <div className={styles.bar}>
@@ -37,6 +40,12 @@ export default function TwinSubShell({ title, active, layoutId, lineCode, childr
             </Link>
           )))}
         </nav>
+        {fullscreen && (
+          <button type="button" className={styles.iconButton} onClick={toggleFullscreen}
+            title={t('Leave full screen (Esc)')} aria-label={t('Leave full screen (Esc)')}>
+            <FullscreenExitOutlined fontSize="small" />
+          </button>
+        )}
       </div>
       <div className={styles.subBody}>{children}</div>
     </div>

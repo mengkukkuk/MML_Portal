@@ -20,6 +20,11 @@
   border-radius: var(--radius);
   background: var(--bg-panel);
 }
+/* Full screen (useTwinFullscreen): the bar and the page without the app's sidebar. */
+:global(html[data-twin-fullscreen]):fullscreen :global(.app-shell__aside) { display: none; }
+:global(html[data-twin-fullscreen]):fullscreen :global(.app-shell__content) { padding: var(--space-2); }
+:global(html[data-twin-fullscreen]):fullscreen .page { gap: var(--space-2); }
+
 .title { font-size: 15px; font-weight: 600; color: var(--fg); }
 .field { display: flex; align-items: center; gap: var(--space-2); color: var(--fg-muted); font-size: 12px; }
 .select {
@@ -130,7 +135,6 @@ a.button:hover { background: var(--bg-elev); }
 /* The block strip docks along the bottom of the scene panel: the scene gives up the
    room rather than being covered. */
 .stageDocked { display: flex; flex-direction: column; }
-.stageDocked:fullscreen { border: 0; border-radius: 0; }
 .sceneArea { position: relative; flex: 1 1 0; min-height: 0; }
 .blockDock { flex: 0 0 auto; min-width: 0; }
 .blockDock > section { margin: 0; }
@@ -219,7 +223,6 @@ a.button:hover { background: var(--bg-elev); }
 .iconButton:hover:not(:disabled) { color: var(--accent); border-color: var(--accent); }
 .iconButton:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .iconButton:disabled { opacity: 0.45; cursor: default; }
-.srOnly { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .dialogStack { display: flex; flex-direction: column; gap: var(--space-3); padding-top: var(--space-2) !important; }
 .radioStack { display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
 .radioStack label { display: flex; align-items: center; gap: 8px; }

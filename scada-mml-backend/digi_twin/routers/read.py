@@ -8,7 +8,7 @@ from fastapi.responses import JSONResponse, Response
 
 import camera_thumbs
 
-from .. import camera_params, devices, events, layouts, live_images, overview, pool, results, skus
+from .. import camera_params, devices, events, layouts, live_images, overview, plants, pool, results, skus
 from auth import get_current_user, require_operator_or_admin
 from licensing import require_valid_license
 
@@ -33,6 +33,13 @@ def get_overview(line: str | None = None, hours: int = Query(12, ge=1, le=168)):
 def get_lines():
     with pool.connection() as conn:
         return {"lines": devices.list_lines(conn)}
+
+
+@router.get("/plants")
+def get_plants():
+    """The whole Region > Factory > Branch > line > scene tree, as flat lists."""
+    with pool.connection() as conn:
+        return plants.catalog(conn)
 
 
 @router.get("/devices")

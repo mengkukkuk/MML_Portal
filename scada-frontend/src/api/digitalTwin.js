@@ -47,9 +47,46 @@ export async function fetchTwinOverview(line) {
 }
 
 /** Admin: create a production line. 409 when the code is taken, 422 for a bad code. */
-export async function createTwinLine({ code, name }) {
-  const { data } = await apiClient.post('/digital-twin/lines', { code, name })
-  return data // { id, code, name, active_sku_id }
+export async function createTwinLine(line) {
+  const { data } = await apiClient.post('/digital-twin/lines', line) // { code, name, branch_id? }
+  return data // { id, code, name, active_sku_id, branch_id }
+}
+
+export async function renameTwinLine(code, name) {
+  const { data } = await apiClient.patch(`/digital-twin/lines/${encodeURIComponent(code)}`, { name })
+  return data
+}
+
+/** Admin: 409 while the line has scenes or devices. */
+export async function deleteTwinLine(code) {
+  await apiClient.delete(`/digital-twin/lines/${encodeURIComponent(code)}`)
+}
+
+// --- plant groups: region > factory > branch, with the lines and scenes in them
+export async function fetchPlants() {
+  const { data } = await apiClient.get('/digital-twin/plants')
+  return data // { groups: [{ id, parent_id, level, name }], lines: [{ id, code, name, branch_id, devices }], scenes: [{ id, line_id, name }] }
+}
+
+/** Admin: the level follows from the parent (none makes a region). 409 when a sibling has the name. */
+export async function createPlantGroup({ name, parent_id }) {
+  const { data } = await apiClient.post('/digital-twin/plant-groups', { name, parent_id })
+  return data
+}
+
+export async function renamePlantGroup(id, name) {
+  const { data } = await apiClient.patch(`/digital-twin/plant-groups/${id}`, { name })
+  return data
+}
+
+/** 409 unless the group is empty. */
+export async function deletePlantGroup(id) {
+  await apiClient.delete(`/digital-twin/plant-groups/${id}`)
+}
+
+/** Move lines (by code) to a branch, or out of any with null. All of them or none. */
+export async function assignTwinLines(lines, branchId) {
+  await apiClient.post('/digital-twin/plant-groups/assign-lines', { lines, branch_id: branchId })
 }
 
 export async function deleteTwinLayout(id) {

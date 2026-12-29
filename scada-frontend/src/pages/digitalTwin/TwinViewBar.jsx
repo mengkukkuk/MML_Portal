@@ -65,7 +65,7 @@ const typing = (el) => el instanceof Element && !!el.closest('input, textarea, s
  * screen, plus the turns only a 3D scene has. Every control is finger-sized on a touch screen.
  *
  * `planLocked` (a belt is being drawn, seen from above) leaves only what keeps that view.
- * `fullscreen` is useFullscreen's result, or absent where full screen is not offered.
+ * `fullscreen` is useTwinFullscreen's result, or absent where full screen is not offered.
  */
 export default function TwinViewBar({ controls, fly, scene, white, hand, onHand, planLocked, selectedId, fullscreen }) {
   const t = useTranslation()

@@ -92,7 +92,7 @@ function useViewToggle(name, fallback) {
  * products are drawn and templates hidden. `probeRef` receives the floor probe (see FloorProbe).
  * A press on an object (`onObjectDown`) stops the orbit camera at once, so dragging
  * an object never also swings the view; `controlsEnabled` brings it back. `planLocked` keeps the
- * view from above while a belt is drawn; `fullscreen` (useFullscreen's result) offers full screen.
+ * view from above while a belt is drawn; `fullscreen` (useTwinFullscreen's result) offers full screen.
  * `hand` / `onHand` are the hand tool's state, a useState pair.
  */
 export default function TwinScene({

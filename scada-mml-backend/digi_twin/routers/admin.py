@@ -4,11 +4,11 @@ from fastapi import APIRouter, Depends, Form, Response, UploadFile
 
 from .. import model_library
 
-from .. import camera_params, devices, keys, layout_doc, layouts, live_images, plant_write, pool, setup_targets, skus
+from .. import camera_params, devices, keys, layout_doc, layouts, live_images, plant_write, plants, pool, setup_targets, skus
 from ..errors import Conflict, Invalid, NotFound, WriteFailed
 from ..models import (
-    ActiveSkuIn, CameraParamsProbeIn, CameraParamsWriteIn, DeviceIn, DevicePatch, LayoutCreate, LayoutSave,
-    LineIn, ParamDefsIn, ParamValuesIn, RecipeIn, SetupTargetIn, SkuIn, SkuPatch, WriteRequest,
+    ActiveSkuIn, AssignLinesIn, CameraParamsProbeIn, CameraParamsWriteIn, DeviceIn, DevicePatch, LayoutCreate, LayoutSave,
+    LineIn, NameIn, ParamDefsIn, ParamValuesIn, PlantGroupIn, RecipeIn, SetupTargetIn, SkuIn, SkuPatch, WriteRequest,
 )
 from auth import require_admin
 from licensing import require_valid_license
@@ -38,7 +38,51 @@ def upload_model(file: UploadFile, category: str = Form(), kind: str = Form(), n
 @router.post("/lines", status_code=201)
 def create_line(body: LineIn, _admin: dict = Depends(require_admin)):
     with pool.connection() as conn:
-        return devices.create_line(conn, body.code, body.name)
+        plants.check_branch(conn, body.branch_id)
+        return devices.create_line(conn, body.code, body.name, body.branch_id)
+
+
+@router.patch("/lines/{line}")
+def rename_line(line: str, body: NameIn, _admin: dict = Depends(require_admin)):
+    with pool.connection() as conn:
+        return devices.rename_line(conn, line, body.name)
+
+
+@router.delete("/lines/{line}", status_code=204)
+def delete_line(line: str, _admin: dict = Depends(require_admin)):
+    """Only an empty line: 409 while it has scenes or devices."""
+    with pool.connection() as conn:
+        devices.delete_line(conn, line)
+    return Response(status_code=204)
+
+
+@router.post("/plant-groups", status_code=201)
+def create_plant_group(body: PlantGroupIn, _admin: dict = Depends(require_admin)):
+    """Add a region (no parent), a factory (in a region) or a branch (in a factory)."""
+    with pool.connection() as conn:
+        return plants.create_group(conn, body.parent_id, body.name)
+
+
+@router.patch("/plant-groups/{group_id}")
+def rename_plant_group(group_id: int, body: NameIn, _admin: dict = Depends(require_admin)):
+    with pool.connection() as conn:
+        return plants.rename_group(conn, group_id, body.name)
+
+
+@router.delete("/plant-groups/{group_id}", status_code=204)
+def delete_plant_group(group_id: int, _admin: dict = Depends(require_admin)):
+    """Only an empty group: 409 while anything is in it."""
+    with pool.connection() as conn:
+        plants.delete_group(conn, group_id)
+    return Response(status_code=204)
+
+
+@router.post("/plant-groups/assign-lines", status_code=204)
+def assign_lines(body: AssignLinesIn, _admin: dict = Depends(require_admin)):
+    """Move lines to a branch; `branch_id` null takes them out of any."""
+    with pool.connection() as conn:
+        plants.assign_lines(conn, body.lines, body.branch_id)
+    return Response(status_code=204)
 
 
 @router.post("/devices", status_code=201)

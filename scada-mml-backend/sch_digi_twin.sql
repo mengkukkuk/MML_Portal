@@ -39,6 +39,22 @@ CREATE TABLE IF NOT EXISTS lines (
     CONSTRAINT lines_code_chk CHECK (code ~ '^[A-Za-z0-9_.-]{1,64}$')
 );
 
+-- Where a line stands: region > factory > branch. Names are unique among siblings, whatever their case.
+CREATE TABLE IF NOT EXISTS plant_groups (
+    id         serial PRIMARY KEY,
+    parent_id  integer REFERENCES plant_groups(id) ON DELETE RESTRICT,
+    level      text NOT NULL,
+    name       text NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    CONSTRAINT plant_groups_level_chk CHECK (level IN ('region', 'factory', 'branch')),
+    CONSTRAINT plant_groups_root_chk CHECK ((level = 'region') = (parent_id IS NULL))
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_plant_groups_name
+    ON plant_groups (COALESCE(parent_id, 0), lower(name));
+-- NULL = not placed yet ("Ungrouped").
+ALTER TABLE lines ADD COLUMN IF NOT EXISTS branch_id integer REFERENCES plant_groups(id) ON DELETE RESTRICT;
+CREATE INDEX IF NOT EXISTS idx_lines_branch ON lines (branch_id);
+
 -- One row per physical thing that reports data. `code` ('ST-01') is the stable
 -- identity used in URLs, image folders and 3D-layout bindings -- never the serial id.
 CREATE TABLE IF NOT EXISTS devices (

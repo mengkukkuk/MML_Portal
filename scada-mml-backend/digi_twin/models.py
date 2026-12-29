@@ -7,7 +7,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Annotated, Any, Literal
 
 from pydantic import (
-    BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, field_validator,
+    BaseModel, ConfigDict, Field, StrictBool, StrictFloat, StrictInt, StrictStr, StringConstraints, field_validator,
 )
 
 from . import settings
@@ -122,9 +122,26 @@ class ReadingsIn(_Strict):
 
 
 # --- configuration (admins) -------------------------------------------------
+PlantName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)]
+
+
 class LineIn(_Strict):
     code: Code
     name: str = Field(min_length=1, max_length=128)
+    branch_id: int | None = None
+
+
+class NameIn(_Strict):
+    name: PlantName
+
+
+class PlantGroupIn(NameIn):
+    parent_id: int | None = None
+
+
+class AssignLinesIn(_Strict):
+    lines: list[Code] = Field(min_length=1, max_length=500)
+    branch_id: int | None
 
 
 class DeviceIn(_Strict):
