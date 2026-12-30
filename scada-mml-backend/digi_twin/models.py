@@ -24,6 +24,11 @@ class _Strict(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
 
+class FoldersIn(_Strict):
+    """Camera image folders to ask for their newest picture."""
+    folders: list[Annotated[str, Field(max_length=128)]] = Field(min_length=1, max_length=100)
+
+
 def _utc(v: datetime | None) -> datetime | None:
     """Naive timestamps from a device are taken as UTC; absurd future ones rejected."""
     if v is None:

@@ -10,12 +10,15 @@ import { fetchImageBlobUrl, fetchLatestFrame } from '@/api/digitalTwin'
  * same file rewritten (its modified time moves) - and the old one stays on screen until
  * the new one has arrived, so the panel never flashes empty between pictures.
  *
+ * `read` asks for the newest frame (fetchSharedFrame where many cameras are on one page), and
+ * `thumbWidth` downloads a small copy of the picture instead of the file itself.
+ *
  * status: 'idle' (no folder) | 'loading' | 'ready' | 'empty' | 'error'
  */
-export default function useStationImage({ folder, enabled = true, intervalMs = 2000 }) {
+export default function useStationImage({ folder, enabled = true, intervalMs = 2000, read = fetchLatestFrame, thumbWidth }) {
   const query = useQuery({
     queryKey: ['twin-frame', folder],
-    queryFn: () => fetchLatestFrame(folder),
+    queryFn: () => read(folder),
     enabled: enabled && !!folder,
     refetchInterval: intervalMs,
     retry: false,
@@ -35,7 +38,7 @@ export default function useStationImage({ folder, enabled = true, intervalMs = 2
       return undefined
     }
     let cancelled = false
-    fetchImageBlobUrl(frame.url).then((url) => {
+    fetchImageBlobUrl(thumbWidth ? `${frame.url}&thumb=1&width=${thumbWidth}` : frame.url).then((url) => {
       if (cancelled) { URL.revokeObjectURL(url); return }
       const previous = current.current
       current.current = url

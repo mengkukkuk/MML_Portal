@@ -169,7 +169,8 @@ def _newest_first(items):
 # --- does this file really decode -------------------------------------------
 _verdicts: "OrderedDict[tuple, bool]" = OrderedDict()
 _verdict_lock = threading.Lock()
-_VERDICT_LIMIT = 256
+# Above the number of camera folders one server watches: past it every poll decodes every picture again.
+_VERDICT_LIMIT = 2048
 
 
 def _decodes(path: str, size: int, mtime_ns: int) -> bool:

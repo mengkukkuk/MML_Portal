@@ -1,40 +1,49 @@
 /**
- * stationBoard - what the Live Stations board shows for each camera of a scene.
+ * stationBoard - the live state of one camera card, on the Live stations page and in its full view.
  *
- * One card per camera object, in natural order of device code (label when unlinked). A camera whose device is offline (or
- * missing) never shows a verdict: a stale PASS would read as live. Pure (relative imports
- * only): exercised by `node --test`.
+ * What an offline device last said (a PASS, its counters) would read as live, so it is left out. A
+ * column bound to the camera speaks for itself while it is fresh, with or without a device.
+ * Pure (relative imports only): exercised by `node --test`.
  */
-import { ageLabel } from './stationFigures.js'
+import { translate } from '../../i18n/translate.js'
+import { ageLabel, stationFigures } from './stationFigures.js'
 
+const english = (text, params) => translate('en', text, params)
 const NONE = { kind: 'none', defect: null, serial: null }
 
-export function boardCards(scene, byCode) {
-  const cameras = (scene?.objects ?? []).filter((o) => o.type === 'camera')
-  return cameras
-    .map((o) => {
-      const code = o.device_code || null
-      const device = (code && byCode.get(code)) || null
-      const state = !device ? 'unlinked' : device.online ? 'live' : 'offline'
-      return { id: o.id, label: o.label ?? o.id, code, folder: o.options?.imageFolder || null, obj: o, device, state }
-    })
-    .sort((a, b) => String(a.code ?? a.label).localeCompare(String(b.code ?? b.label), 'en', { numeric: true }))
+/**
+ * The camera with its device and state: 'live' | 'offline' | 'unlinked' | 'unknown'.
+ * `byCode` is null while the device list cannot be read: then nothing is known about a device.
+ */
+export function withDevice(card, byCode) {
+  const device = (card.code && byCode?.get(card.code)) || null
+  let state = 'unlinked'
+  if (card.code && !byCode) state = 'unknown'
+  else if (device) state = device.online ? 'live' : 'offline'
+  return { ...card, device, state }
 }
 
-/** The verdict block: PASS/FAIL with serial (and the defect class on a failure), or nothing. */
+/** The card's figures from what is live now: fresh bound columns, and the device while it is online. */
+export const liveFigures = (card, { readings, now, staleMs }) => stationFigures(card.obj, {
+  device: card.state === 'live' ? card.device : null, readings, now, staleMs,
+})
+
+/** The verdict block: PASS/FAIL, with what an online device says about the part (its serial, the defect). */
 export function verdictFor(card, figures) {
-  if (card.state !== 'live') return NONE
-  const kind = figures?.verdict === 'pass' || figures?.verdict === 'fail' ? figures.verdict : 'none'
-  if (kind === 'none') return NONE
+  const kind = figures?.verdict
+  if (kind !== 'pass' && kind !== 'fail') return NONE
+  const device = card.state === 'live' ? card.device : null
   return {
     kind,
-    defect: kind === 'fail' ? card.device?.last_defect_class || null : null,
-    serial: card.device?.last_serial_number ?? null,
+    defect: kind === 'fail' ? device?.last_defect_class || null : null,
+    serial: device?.last_serial_number ?? null,
   }
 }
 
-export function offlineText(device, now) {
-  if (!device) return 'Not linked to a device'
+/** Why a card that is not live is not. */
+export function offlineText({ state, device }, now, t = english) {
+  if (state === 'unknown') return t('The device status could not be read.')
+  if (!device) return t('Not linked to a device')
   const seen = Date.parse(device.last_seen_at)
-  return Number.isFinite(seen) ? `Offline · last seen ${ageLabel(seen, now)}` : 'Offline · never seen'
+  return Number.isFinite(seen) ? t('Offline · last seen {age}', { age: ageLabel(seen, now, t) }) : t('Offline · never seen')
 }

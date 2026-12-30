@@ -2,12 +2,17 @@
 
 from datetime import datetime, timezone
 import math
+from time import monotonic
 from typing import Any
 
+import psycopg
 from psycopg import sql
+
+import config
 
 from production_log import aggregate_counter_samples, aggregate_counter_series, aggregate_hourly_totals
 
+from . import pool as _pool
 from . import tables as _tables
 from . import tags as _tags
 
@@ -17,6 +22,7 @@ __all__ = [
     "production_log_hourly",
     "series_step",
     "table_rows",
+    "table_rows_many",
     "table_series",
 ]
 
@@ -432,19 +438,64 @@ def table_rows(
     one row per device.
     """
     with _tables._table_source_conn(datasource_id) as (conn, schema):
-        types = _tables._safe_identifiers(conn, schema, table, *columns, filter_col, ts_col)
-        query = sql.SQL("SELECT {cols} FROM {tbl}").format(
-            cols=sql.SQL(", ").join(sql.Identifier(c) for c in columns),
-            tbl=sql.Identifier(schema, table),
-        )
-        params: list[Any] = []
-        if filter_col and filter_val is not None:
-            clause, param = _tables._filter_clause(types, filter_col, filter_val)
-            query += sql.SQL(" WHERE ") + clause
-            params.append(param)
-        if ts_col:
-            query += sql.SQL(" ORDER BY {} DESC NULLS LAST").format(sql.Identifier(ts_col))
-        query += sql.SQL(" LIMIT %s")
-        params.append(limit)
-        rows = conn.execute(query, params).fetchall()
-    return rows
+        return _rows_on(conn, schema, table, columns, filter_col, filter_val, ts_col, limit)
+
+
+def _rows_on(conn, schema, table, columns, filter_col, filter_val, ts_col, limit) -> list[dict[str, Any]]:
+    types = _tables._safe_identifiers(conn, schema, table, *columns, filter_col, ts_col)
+    query = sql.SQL("SELECT {cols} FROM {tbl}").format(
+        cols=sql.SQL(", ").join(sql.Identifier(c) for c in columns),
+        tbl=sql.Identifier(schema, table),
+    )
+    params: list[Any] = []
+    if filter_col and filter_val is not None:
+        clause, param = _tables._filter_clause(types, filter_col, filter_val)
+        query += sql.SQL(" WHERE ") + clause
+        params.append(param)
+    if ts_col:
+        query += sql.SQL(" ORDER BY {} DESC NULLS LAST").format(sql.Identifier(ts_col))
+    query += sql.SQL(" LIMIT %s")
+    params.append(limit)
+    return conn.execute(query, params).fetchall()
+
+
+# One table without a usable index must not cost the other cards of its source their
+# answer: each read is capped, and together they end before fan_out gives up on the source.
+ROWS_MANY_ITEM_MS = int(min(2.0, config.FANOUT_TIMEOUT_S * 0.3) * 1000)
+ROWS_MANY_BUDGET_S = config.FANOUT_TIMEOUT_S * 0.6
+_TOO_SLOW = "The table takes too long to read"
+
+
+def table_rows_many(
+    specs: list[dict[str, Any]], datasource_id: int | None = None
+) -> list[tuple[bool, list[dict[str, Any]] | None, str | None]]:
+    """`table_rows` for several tables on ONE connection to one source.
+
+    Each spec holds `table_rows`' arguments by name. The error contract is
+    `table_latest_many`'s: a bad item fails alone, a table the source does not
+    have is empty, and only a lost connection escapes. A slow item fails alone too.
+    """
+    deadline = monotonic() + ROWS_MANY_BUDGET_S
+    out: list[tuple[bool, list[dict[str, Any]] | None, str | None]] = []
+    with _tables._table_source_conn(datasource_id) as (conn, schema):
+        for spec in specs:
+            if monotonic() > deadline:
+                out.append((False, None, _TOO_SLOW))
+                continue
+            try:
+                conn.execute(sql.SQL("SET LOCAL statement_timeout = {}").format(sql.Literal(ROWS_MANY_ITEM_MS)))
+                out.append((True, _rows_on(conn, schema, **spec), None))
+            except ValueError as e:
+                out.append((False, None, _pool._first_line(e) or "Invalid binding"))
+            except psycopg.errors.QueryCanceled:  # an OperationalError, but the source is fine
+                conn.rollback()
+                out.append((False, None, _TOO_SLOW))
+            except psycopg.OperationalError:
+                raise
+            except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
+                conn.rollback()  # a failed statement aborts the transaction
+                out.append((True, [], None))
+            except psycopg.Error as e:
+                conn.rollback()
+                out.append((False, None, _pool._first_line(e) or type(e).__name__))
+    return out

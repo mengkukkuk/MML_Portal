@@ -18,6 +18,21 @@ def list_layouts(conn, line_code: str) -> list[dict[str, Any]]:
     ).fetchall()
 
 
+def station_scenes(conn) -> list[dict[str, Any]]:
+    """Every scene of every line with only its cameras and switched-on machine cards.
+
+    Whole documents run to hundreds of objects each, and the Live stations page wants
+    all scenes at once, so the rest is left behind in the database. Scenes saved before
+    'camera' existed call it 'vision_station'."""
+    return conn.execute(
+        """SELECT id, line_id, name,
+                  jsonb_path_query_array(doc, '$.objects[*] ? (
+                      @.type == "camera" || @.type == "vision_station"
+                      || @.options.machineCard.enabled == true)') AS objects
+           FROM twin_layouts ORDER BY id"""
+    ).fetchall()
+
+
 def get_layout(conn, layout_id: int) -> dict[str, Any]:
     row = conn.execute(f"SELECT {_COLS} FROM twin_layouts WHERE id = %s", (layout_id,)).fetchone()
     if row is None:

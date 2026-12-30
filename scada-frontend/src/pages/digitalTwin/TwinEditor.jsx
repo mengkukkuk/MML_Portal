@@ -18,9 +18,11 @@ import TwinInspector from './TwinInspector'
 import useImageFolders from './useImageFolders'
 import TwinPalette, { DRAG_TYPE } from './TwinPalette'
 import SceneGizmo from './SceneGizmo'
+import SceneResize, { SIZE_NAMES } from './SceneResize'
 import DrawBeltLayer from './DrawBeltLayer'
 import { drawnBelt, snapDrawPoint } from './drawBelt'
 import { settleBelt } from './beltLinks'
+import { shapeOf } from './beltPath'
 import TwinScene from './TwinScene'
 import {
   MAX_OBJECTS, TYPES, VARIANTS, addObject, duplicateObject, moveObject, newObject, patchObject, removeObject, rotateObject, snapPoint,
@@ -64,6 +66,8 @@ export default function TwinEditor({
   const probeRef = useRef(null)
   const dragRef = useRef(null)
   const [transforming, setTransforming] = useState(false)
+  const [resizing, setResizing] = useState(false) // model transformation is on
+  const [pulledDim, setPulledDim] = useState(null) // the size a pull is changing
   const [hand, setHand] = useState(false)
   const [gizmoVersion, setGizmoVersion] = useState(0)
   const [dragging, setDragging] = useState(false)
@@ -117,7 +121,7 @@ export default function TwinEditor({
   }, [scene, edit, onSelect, chrome, models])
 
   const drawing = !!draw
-  const startDraw = () => { onSelect(null); setDraw((d) => (d ? null : { clicks: [], hover: null })) }
+  const startDraw = () => { onSelect(null); setResizing(false); setDraw((d) => (d ? null : { clicks: [], hover: null })) }
   const floorClick = (e) => {
     const at = probeRef.current?.(e.clientX, e.clientY)
     return at ? snapDrawPoint(scene, at) : null
@@ -181,6 +185,18 @@ export default function TwinEditor({
     }
   }, [transforming, finishTransform])
 
+  // Esc leaves model transformation; during a pull the listener above takes it instead.
+  useEffect(() => {
+    if (!resizing || transforming) return undefined
+    const key = (e) => {
+      if (e.key !== 'Escape' || e.repeat || e.defaultPrevented) return
+      if (e.target instanceof Element && e.target.closest('input, select, textarea, [role="dialog"], [role="listbox"]')) return
+      setResizing(false)
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [resizing, transforming])
+
   // --- dragging an object on the floor ---------------------------------------
   const onObjectDown = useCallback((obj, e) => {
     e.stopPropagation()
@@ -230,6 +246,10 @@ export default function TwinEditor({
       const el = e.target
       if (busy || dragging || transforming || e.ctrlKey || e.metaKey || e.altKey) return
       if (el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|SELECT|TEXTAREA)$/.test(el.tagName))) return
+      if (e.key.toLowerCase() === 't' && !e.repeat && !drawing) {
+        e.preventDefault(); setResizing((on) => !on)
+        return
+      }
       if (!selected) return
       if (e.key === 'Delete' || e.key === 'Backspace') {
         e.preventDefault(); edit((s) => removeObject(s, selected.id)); onSelect(null)
@@ -243,7 +263,7 @@ export default function TwinEditor({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [busy, dragging, transforming, selected, edit, onSelect])
+  }, [busy, dragging, transforming, drawing, selected, edit, onSelect])
 
   // --- leaving and saving -----------------------------------------------------
   useEffect(() => {
@@ -265,6 +285,9 @@ export default function TwinEditor({
   const bindingObj = binding && scene.objects.find((o) => o.id === binding.id)
   const motionRule = typeof binding?.field === 'number' && bindingObj?.options.animations?.[binding.field]
   const bindingName = motionRule ? motionRule.target.split(':').slice(1).join(':') : bindingObj?.label
+
+  // Hidden in the same cases as the gizmo it stands in for.
+  const showResize = resizing && !!selected && !busy && !inspection.mode && (!hand || transforming)
 
   return (
     <>
@@ -325,7 +348,8 @@ export default function TwinEditor({
                 inspection={inspection}
                 selectedId={selectedId}
                 onSelect={drawing ? undefined : select}
-                onObjectDown={drawing ? undefined : onObjectDown}
+                onObjectDown={drawing || resizing ? undefined : onObjectDown}
+                outline={!showResize}
                 animate={false}
                 controlsEnabled={!dragging && !transforming}
                 planLocked={drawing}
@@ -336,13 +360,22 @@ export default function TwinEditor({
               >
                 {draw && <DrawBeltLayer scene={scene} clicks={draw.clicks} hover={draw.hover} />}
                 {/* The hand only moves the view, so nothing is offered to grab; a move under way finishes first. */}
-                {selected && !busy && !dragging && !inspection.mode && (!hand || transforming) && (
+                {selected && !busy && !dragging && !inspection.mode && (!hand || transforming) && !resizing && (
                   <SceneGizmo key={`${selected.id}-${gizmoVersion}`} scene={scene} obj={selected}
                     preview={preview} onStart={() => {
                       transformRef.current = { id: selected.id, before: scene }
                       beginGesture(); setTransforming(true)
                     }}
                     onFinish={finishTransform} />
+                )}
+                {showResize && (
+                  <SceneResize key={selected.id} scene={scene} obj={selected} active={transforming}
+                    preview={preview} onDim={setPulledDim} onFinish={finishTransform}
+                    onStart={() => {
+                      // A resized belt keeps the width it was given, so it is not settled afterwards.
+                      transformRef.current = null
+                      beginGesture(); setTransforming(true)
+                    }} />
                 )}
               </TwinScene>
               {draw && (
@@ -357,7 +390,17 @@ export default function TwinEditor({
                   <button type="button" className={styles.smallButton} onClick={() => setDraw(null)}>{t('Cancel')}</button>
                 </div>
               )}
-              {selected && !inspection.mode && (!hand || transforming) && (
+              {resizing && !drawing && !inspection.mode && (!hand || transforming) && (
+                <div className={styles.gizmoHint}>
+                  {selected && SIZE_NAMES.map((name, i) => (i === 0 && selected.type === 'conveyor' && shapeOf(selected) === 'path' ? null : (
+                    <span key={name} className={styles.sizeReadout} data-on={pulledDim === i}>
+                      {t(name)} <b>{selected.size[i].toFixed(2)}</b> m
+                    </span>
+                  )))}
+                  {transforming ? t('Esc to cancel') : selected ? t('Hold an edge and pull to resize') : t('Select a model to resize it')}
+                </div>
+              )}
+              {selected && !resizing && !inspection.mode && (!hand || transforming) && (
                 <div className={styles.gizmoHint}>
                   <strong>X</strong> <strong>Y</strong> <strong>Z</strong>
                   {transforming ? t('Esc to cancel') : t('Drag arrows to move · arcs to rotate')}
@@ -375,6 +418,9 @@ export default function TwinEditor({
             canRotate={!!selected}
             canDuplicate={!!selected && !busy && !dragging && !transforming && scene.objects.length < MAX_OBJECTS}
             onDuplicate={duplicate}
+            transformOn={resizing}
+            canTransform={!drawing && !transforming}
+            onTransform={() => setResizing((on) => !on)}
             dirty={dirty}
             saving={saving}
             onUndo={doc.undo}

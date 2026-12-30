@@ -3,7 +3,7 @@ from typing import Any
 
 import psycopg
 
-from . import devices
+from . import devices, layouts
 from .errors import Conflict, NotFound
 
 _COLS = "id, parent_id, level, name"
@@ -21,6 +21,11 @@ def catalog(conn) -> dict[str, Any]:
         ).fetchall(),
         "scenes": conn.execute("SELECT id, line_id, name FROM twin_layouts ORDER BY id").fetchall(),
     }
+
+
+def stations(conn) -> dict[str, Any]:
+    """The same tree for the Live stations page: each scene brings its cameras and machine cards."""
+    return {**catalog(conn), "scenes": layouts.station_scenes(conn)}
 
 
 def _get(conn, group_id: int) -> dict[str, Any]:

@@ -1,69 +1,68 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { boardCards, offlineText, verdictFor } from './stationBoard.js'
+import { bindingKey } from './speed.js'
+import { liveFigures, offlineText, verdictFor, withDevice } from './stationBoard.js'
 
-const cam = (id, label, device_code, extra = {}) => ({ id, type: 'camera', label, device_code, options: extra })
-const dev = (code, extra = {}) => ({ code, online: true, last_ok: true, last_serial_number: 'PCB-1', last_defect_class: null, ...extra })
-const mapOf = (...ds) => new Map(ds.map((d) => [d.code, d]))
+const NOW = Date.parse('2026-12-18T10:10:00Z')
+const dev = (extra = {}) => ({
+  code: 'ST-01', online: true, last_ok: true, last_serial_number: 'PCB-1', last_defect_class: null,
+  pass_count: 9, fail_count: 1, last_cycle_time_ms: 50, last_seen_at: '2026-12-18T10:05:00Z', ...extra,
+})
+const cam = (code = 'ST-01', options = {}) => ({ code, obj: { id: 'c', type: 'camera', options } })
+const card = (device, camera = cam()) => withDevice(camera, new Map(device ? [[device.code, device]] : []))
+const live = (entries = []) => ({ readings: new Map(entries), now: NOW, staleMs: 6000 })
+const STATUS = { table: 't', value_col: 'ok', ts_col: 'ts' }
+const status = (value, ts = NOW) => [bindingKey(STATUS), { value, ts }]
 
-test('boardCards keeps only cameras', () => {
-  const scene = { objects: [
-    { id: 'c1', type: 'conveyor', label: 'Belt' }, cam('a', 'ST-01', 'ST-01'), { id: 'm', type: 'machine', label: 'Oven' },
-  ] }
-  assert.deepEqual(boardCards(scene, mapOf()).map((c) => c.id), ['a'])
+test('live, offline, unlinked, and unknown while the device list cannot be read', () => {
+  assert.equal(card(dev()).state, 'live')
+  assert.equal(card(dev({ online: false })).state, 'offline')
+  assert.equal(card(null).state, 'unlinked')
+  assert.equal(card(null, cam(null)).state, 'unlinked')
+  assert.equal(withDevice(cam(), null).state, 'unknown')
+  assert.equal(withDevice(cam(null), null).state, 'unlinked')
 })
 
-test('boardCards sorts labels in natural order', () => {
-  const scene = { objects: [cam('x', 'ST-10', null), cam('y', 'ST-2', null), cam('z', 'ST-1', null)] }
-  assert.deepEqual(boardCards(scene, mapOf()).map((c) => c.label), ['ST-1', 'ST-2', 'ST-10'])
+test('an online device gives the figures and the verdict with its serial', () => {
+  const c = card(dev())
+  const figures = liveFigures(c, live())
+  assert.deepEqual([figures.pass, figures.fail, figures.yieldPct, figures.cycleMs], [9, 1, 90, 50])
+  assert.deepEqual(verdictFor(c, figures), { kind: 'pass', defect: null, serial: 'PCB-1' })
 })
 
-test('boardCards orders by device code first, so a line reads ST-01 to ST-04 whatever the names are', () => {
-  const scene = { objects: [cam('d', 'Final Assembly', 'ST-04'), cam('a', 'Incoming PCB', 'ST-01'), cam('c', 'Post-Reflow', 'ST-03'), cam('b', 'Pre-Reflow', 'ST-02')] }
-  assert.deepEqual(boardCards(scene, mapOf()).map((c) => c.code), ['ST-01', 'ST-02', 'ST-03', 'ST-04'])
+test('a failure names the defect; a pass never shows an old one', () => {
+  const failed = card(dev({ last_ok: false, last_defect_class: 'Missing_Screw' }))
+  assert.deepEqual(verdictFor(failed, liveFigures(failed, live())), { kind: 'fail', defect: 'Missing_Screw', serial: 'PCB-1' })
+  const passed = card(dev({ last_defect_class: 'Stale_Defect' }))
+  assert.equal(verdictFor(passed, liveFigures(passed, live())).defect, null)
 })
 
-test('boardCards: live, offline and unlinked states', () => {
-  const scene = { objects: [cam('a', 'A', 'ST-01'), cam('b', 'B', 'ST-02'), cam('c', 'C', null), cam('d', 'D', 'GONE')] }
-  const byCode = mapOf(dev('ST-01'), dev('ST-02', { online: false }))
-  const states = Object.fromEntries(boardCards(scene, byCode).map((c) => [c.id, c.state]))
-  assert.deepEqual(states, { a: 'live', b: 'offline', c: 'unlinked', d: 'unlinked' })
+test('an offline device shows neither its last verdict nor its counters', () => {
+  const c = card(dev({ online: false }))
+  const figures = liveFigures(c, live())
+  assert.deepEqual(figures, { pass: null, fail: null, cycleMs: null, yieldPct: null, verdict: null })
+  assert.equal(verdictFor(c, figures).kind, 'none')
 })
 
-test('boardCards carries code, device, folder and an empty scene gives no cards', () => {
-  const scene = { objects: [cam('a', 'A', 'ST-01', { imageFolder: 'ST-01' })] }
-  const [c] = boardCards(scene, mapOf(dev('ST-01')))
-  assert.equal(c.code, 'ST-01')
-  assert.equal(c.folder, 'ST-01')
-  assert.equal(c.device.code, 'ST-01')
-  assert.deepEqual(boardCards({ objects: [] }, mapOf()), [])
-  assert.deepEqual(boardCards(null, mapOf()), [])
+test('a fresh bound status is a verdict without a device; a stale one is not', () => {
+  const c = card(null, cam(null, { statusBinding: STATUS }))
+  assert.deepEqual(verdictFor(c, liveFigures(c, live([status(0)]))), { kind: 'fail', defect: null, serial: null })
+  assert.equal(verdictFor(c, liveFigures(c, live([status(1, NOW - 60_000)]))).kind, 'none')
 })
 
-test('verdictFor: a failing live card carries defect and serial', () => {
-  const d = dev('ST-01', { last_ok: false, last_defect_class: 'Missing_Screw', last_serial_number: 'PCB-9' })
-  const v = verdictFor({ state: 'live', device: d }, { verdict: 'fail' })
-  assert.deepEqual(v, { kind: 'fail', defect: 'Missing_Screw', serial: 'PCB-9' })
+test('a bound verdict never borrows the serial of an offline device', () => {
+  const c = card(dev({ online: false }), cam('ST-01', { statusBinding: STATUS }))
+  assert.deepEqual(verdictFor(c, liveFigures(c, live([status(1)]))), { kind: 'pass', defect: null, serial: null })
 })
 
-test('verdictFor: a passing live card has the serial and no defect', () => {
-  const d = dev('ST-01', { last_defect_class: 'Stale_Defect' })
-  assert.deepEqual(verdictFor({ state: 'live', device: d }, { verdict: 'pass' }), { kind: 'pass', defect: null, serial: 'PCB-1' })
+test('a live card with no result yet has no verdict', () => {
+  const c = card(dev({ last_ok: null }))
+  assert.equal(verdictFor(c, liveFigures(c, live())).kind, 'none')
 })
 
-test('verdictFor: an offline or unlinked card never shows a verdict, even with last_ok true', () => {
-  const d = dev('ST-01', { online: false })
-  assert.deepEqual(verdictFor({ state: 'offline', device: d }, { verdict: 'pass' }), { kind: 'none', defect: null, serial: null })
-  assert.deepEqual(verdictFor({ state: 'unlinked', device: null }, { verdict: 'pass' }), { kind: 'none', defect: null, serial: null })
-})
-
-test('verdictFor: a live card with no result yet is none', () => {
-  assert.equal(verdictFor({ state: 'live', device: dev('X') }, { verdict: null }).kind, 'none')
-})
-
-test('offlineText says when the device was last seen', () => {
-  const now = Date.parse('2026-12-18T10:10:00Z')
-  assert.equal(offlineText({ last_seen_at: '2026-12-18T10:05:00Z' }, now), 'Offline · last seen 5 min ago')
-  assert.equal(offlineText({ last_seen_at: null }, now), 'Offline · never seen')
-  assert.equal(offlineText(null, now), 'Not linked to a device')
+test('offlineText says why the card is not live', () => {
+  assert.equal(offlineText(card(dev({ online: false })), NOW), 'Offline · last seen 5 min ago')
+  assert.equal(offlineText(card(dev({ online: false, last_seen_at: null })), NOW), 'Offline · never seen')
+  assert.equal(offlineText(card(null), NOW), 'Not linked to a device')
+  assert.equal(offlineText(withDevice(cam(), null), NOW), 'The device status could not be read.')
 })

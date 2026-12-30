@@ -9,9 +9,10 @@ from pathlib import Path
 import pytest
 from fastapi import Depends, HTTPException
 from PIL import Image
+from pydantic import ValidationError
 
 import auth
-from digi_twin import settings
+from digi_twin import live_images, models, settings
 from digi_twin.routers import admin, read
 
 
@@ -35,6 +36,7 @@ def root(tmp_path, monkeypatch):
     _put(r / "ST-01" / "20261218" / "c.jpg", _img(), 3000)
     (r / "empty").mkdir()
     monkeypatch.setattr(settings, "IMAGE_ROOT", str(r))
+    read._looks.clear()
     return r
 
 
@@ -118,3 +120,42 @@ def test_folder_list_is_admin_only_and_lists_folders(root):
     assert isinstance(param.default, type(Depends(auth.require_admin)))
     assert param.default.dependency is auth.require_admin
     assert admin.list_image_folders({"username": "a"}) == {"folders": ["empty", "ST-01"]}
+
+
+def test_many_folders_are_answered_in_order_each_on_its_own(root):
+    out = read.latest_frames(models.FoldersIn(folders=["nope", "st-01", "empty", "../ST-01"]))["results"]
+    assert [r["status"] for r in out] == [404, 200, 404, 404]
+    assert [r.get("detail") for r in out] == ["Image folder not found", None, "No image yet", "Image folder not found"]
+    assert out[1]["frame"] == _body(read.latest_frame("ST-01"))
+
+
+def test_one_folder_that_fails_to_read_does_not_cost_the_others(root, monkeypatch):
+    real = live_images.latest
+
+    def latest(folder):
+        if folder == "empty":
+            raise OSError("share went away")
+        return real(folder)
+
+    monkeypatch.setattr(live_images, "latest", latest)
+    out = read.latest_frames(models.FoldersIn(folders=["empty", "ST-01"]))["results"]
+    assert [r["status"] for r in out] == [500, 200]
+
+
+def test_viewers_of_one_camera_share_a_look_at_its_folder_and_a_new_picture_still_shows(root, monkeypatch):
+    looks, real = [], live_images.latest
+    monkeypatch.setattr(live_images, "latest", lambda f: looks.append(f) or real(f))
+
+    def newest():
+        return read.latest_frames(models.FoldersIn(folders=["ST-01"]))["results"][0]["frame"]["name"]
+
+    assert [newest(), newest()] == ["c.jpg", "c.jpg"] and len(looks) == 1
+    _put(root / "ST-01" / "20261218" / "d.jpg", _img(), 4000)
+    monkeypatch.setattr(read, "_SHARED_FOR_S", -1)  # the next poll
+    assert newest() == "d.jpg" and len(looks) == 2
+
+
+def test_the_folder_list_is_capped():
+    for folders in ([], ["a"] * 101):
+        with pytest.raises(ValidationError):
+            models.FoldersIn(folders=folders)

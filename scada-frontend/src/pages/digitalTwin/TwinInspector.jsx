@@ -16,6 +16,7 @@ import BeltSettings from './BeltSettings'
 import { shapeOf } from './beltPath'
 import { network, runHead } from './beltLinks'
 import { BoundValue, NumberField, TextField } from './fields'
+import { MIN_SIZE } from './resizeModel'
 import styles from './TwinEditor.module.css'
 
 const TYPE_TEXT = { conveyor: 'Conveyor', machine: 'Machine', camera: 'Camera', product: 'Product' }
@@ -192,9 +193,9 @@ export default function TwinInspector({
           <p className={styles.note}>{t('Rotation is relative to the conveyor.')}</p>
         )}
         <div className={styles.row}>
-          {!drawn && <NumberField label={t('Length')} value={obj.size[0]} min={0.1} step={0.1} onCommit={(v) => setSize(0, v)} />}
-          <NumberField label={t('Height')} value={obj.size[1]} min={0.05} step={0.1} onCommit={(v) => setSize(1, v)} />
-          <NumberField label={t('Width')} value={obj.size[2]} min={0.1} step={0.1} onCommit={(v) => setSize(2, v)} />
+          {!drawn && <NumberField label={t('Length')} value={obj.size[0]} min={MIN_SIZE} step={0.05} onCommit={(v) => setSize(0, v)} />}
+          <NumberField label={t('Height')} value={obj.size[1]} min={MIN_SIZE} step={0.05} onCommit={(v) => setSize(1, v)} />
+          <NumberField label={t('Width')} value={obj.size[2]} min={MIN_SIZE} step={0.05} onCommit={(v) => setSize(2, v)} />
         </div>
         {obj.type === 'product' && (
           <p className={styles.note}>

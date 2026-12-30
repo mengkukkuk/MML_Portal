@@ -1,0 +1,89 @@
+/*
+ * Live stations: a band per production line, the line's plate at the side and its cards beside it.
+ * Sizes inside the wall are in em, so a control-room screen only raises the one font size.
+ */
+.wall { padding-right: var(--space-2); font-size: 12px; color: var(--fg); }
+@media (min-width: 2200px) { .wall { font-size: 15px; } }
+@media (min-width: 3400px) { .wall { font-size: 20px; } }
+.note { margin: var(--space-4); color: var(--fg-muted); }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding-bottom: var(--space-3); }
+.filters { display: flex; flex-wrap: wrap; flex: 1 1 auto; gap: 6px; }
+.filters button, .filters select {
+  min-height: 2.6em; padding: 0 0.8em; border: 1px solid var(--border); border-radius: var(--radius-sm);
+  background: var(--bg-elev); color: var(--fg); font: inherit;
+}
+.filters button { cursor: pointer; }
+.filters select { flex: 0 1 14em; min-width: 0; }
+.filters select:disabled { opacity: 0.5; }
+.filters .on { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.filters button:focus-visible, .filters select:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+@media (any-pointer: coarse) { .filters button, .filters select { min-height: 42px; } }
+.sums { display: flex; flex-wrap: wrap; gap: 0 1.2em; margin: 0; color: var(--fg-muted); font-variant-numeric: tabular-nums; }
+.sums .warn { color: var(--warn); font-weight: 600; }
+
+/* The plate's edge is the line itself: it runs the whole height of what stands on it. */
+.line { display: grid; grid-template-columns: 13em minmax(0, 1fr); border-top: 1px solid var(--border); }
+.plate { padding: 1em 1em 1em 0; border-right: 3px solid var(--fg-dim); }
+/* The name stays in view beside a long line's cards. */
+.plate > div { position: sticky; top: 1em; }
+.plate h3 { margin: 0; font-size: 1.5em; line-height: 1.25; overflow-wrap: anywhere; }
+.plate p { margin: 0.2em 0 0; color: var(--fg-muted); overflow-wrap: anywhere; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 19em), 1fr)); align-items: start; gap: 1em; padding: 1em 0 1.4em 1em; }
+.nothing { align-self: center; margin: 0; padding: 0.3em 0; color: var(--fg-muted); }
+/* On its own the word needs no card's worth of room. */
+.nothing:only-child { grid-column: 1 / -1; }
+
+.tile {
+  position: relative; display: flex; flex-direction: column; min-width: 0;
+  border: 1px solid var(--border); background: var(--bg-panel); transition: border-color 0.12s;
+}
+.tile:hover { border-color: var(--accent); }
+.photo { display: flex; align-items: center; justify-content: center; aspect-ratio: 16 / 10; background: var(--frame-bg, #0b1220); overflow: hidden; }
+.photo img { width: 100%; height: 100%; object-fit: contain; }
+.photo p { margin: 0; padding: 1em; text-align: center; color: #a9b7cc; overflow-wrap: anywhere; }
+/* The machine's picture keeps the cut corners of its card. */
+.machine .photo { --cut: 1.2em; margin: 0.7em 0.7em 0; clip-path: polygon(var(--cut) 0, 100% 0, 100% calc(100% - var(--cut)), calc(100% - var(--cut)) 100%, 0 100%, 0 var(--cut)); }
+
+.verdict { display: flex; align-items: baseline; gap: 0.7em; margin: 0; padding: 0.35em 0.8em; font-variant-numeric: tabular-nums; }
+.verdict strong { font-size: 1.25em; white-space: nowrap; }
+.defect { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.yield { margin-left: auto; font-size: 1.25em; font-weight: 600; }
+.pass { background: #107449; color: #fff; }
+.fail { background: #bb2735; color: #fff; }
+.none { background: var(--bg-elev); }
+
+.text { padding: 0.7em 0.8em 0.8em; min-width: 0; }
+.text h4 { margin: 0; font-size: 1.15em; line-height: 1.3; }
+/* The name is the button, and its hit area is the whole card. */
+.text h4 button { padding: 0; border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.text h4 button::after { content: ''; position: absolute; inset: 0; }
+.text h4 button:focus-visible { outline: none; }
+.text h4 button:focus-visible::after { outline: 2px solid var(--accent); outline-offset: 2px; }
+.about { margin: 0.2em 0 0; color: var(--fg-muted); font-size: 0.95em; line-height: 1.45; overflow-wrap: anywhere; }
+.code { margin-right: 0.6em; color: var(--fg); font-family: var(--font-mono); }
+.figures, .making { margin: 0.7em 0 0; font-variant-numeric: tabular-nums; }
+.figures { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0.6em; }
+.text dt { color: var(--fg-muted); font-size: 0.95em; }
+.text dd { margin: 0; overflow-wrap: anywhere; }
+.figures dd { font-size: 1.25em; font-weight: 600; }
+.figures .bad { color: var(--crit); }
+.making > div { display: grid; grid-template-columns: 7em minmax(0, 1fr); align-items: baseline; gap: 0.5em; line-height: 1.6; }
+.making .product dd { font-weight: 600; }
+.making .counter { margin-top: 0.3em; padding-top: 0.3em; border-top: 1px solid var(--border-soft); }
+.making .counter dd { font-size: 1.7em; font-weight: 700; line-height: 1.2; }
+.making dd.absent { color: var(--fg-muted); font-size: inherit; font-weight: 400; }
+
+@media (max-width: 640px) {
+  .filters { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .filters button { grid-column: 1 / -1; }
+  .line { grid-template-columns: minmax(0, 1fr); }
+  .plate { position: sticky; top: 0; z-index: 1; padding: 0.7em 0; border-right: 0; border-bottom: 3px solid var(--fg-dim); background: var(--bg-app); }
+  .plate > div { position: static; }
+  .tiles { padding-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .tile { transition: none; } }
+
+.detail { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-3); }
+.detail > header { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.detail > header > p { flex: 1 1 12em; margin: 0; font-size: 13px; overflow-wrap: anywhere; }

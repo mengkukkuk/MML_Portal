@@ -72,14 +72,17 @@
   border-radius: 0 0 var(--radius) var(--radius);
   border-top-color: var(--border);
 }
+.commandBar button, .dirtyState { white-space: nowrap; }
 .command { display: inline-flex; align-items: center; gap: 6px; padding: 0 9px; border-radius: var(--radius-sm); }
+.command[aria-pressed='true'] { background: var(--accent-soft); color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .toolButton:disabled,
 .command:disabled,
 .cancelButton:disabled,
 .saveButton:disabled { opacity: .35; cursor: not-allowed; }
 .toolButton:disabled:hover { color: var(--fg-muted); background: transparent; }
 .saveCluster { margin-left: auto; }
-.dirtyState { display: inline-flex; align-items: center; gap: 7px; margin-right: 6px; color: var(--fg-dim); font: 11px var(--font-sans); }
+/* Wide enough for either message: the bar changing height mid-drag would move the canvas. */
+.dirtyState { display: inline-flex; align-items: center; gap: 7px; min-width: 190px; margin-right: 6px; color: var(--fg-dim); font: 11px var(--font-sans); }
 .dirtyState > span { width: 7px; height: 7px; border-radius: 50%; background: var(--fg-dim); }
 .dirtyStateOn { color: var(--warn); }
 .dirtyStateOn > span { background: var(--warn); box-shadow: 0 0 0 3px color-mix(in srgb, var(--warn) 18%, transparent); }
@@ -87,11 +90,16 @@
 .cancelButton { border-color: var(--border); }
 .saveButton { background: var(--ok); color: #07140b; }
 
+/* Between two open rails the save buttons take a second row, not the space under the inspector. */
+@media (min-width: 1400px) {
+  .commandBar, .commandCluster { flex-wrap: wrap; }
+}
+
 @media (max-width: 1399px) {
   .drawerTools { display: flex; }
   .wireSelect select { width: 128px; }
   .sheetSelect select { width: 176px; }
   .commandBar { align-items: flex-start; flex-direction: column; }
   .commandCluster { width: 100%; overflow-x: auto; }
-  .saveCluster { width: 100%; justify-content: flex-end; }
+  .saveCluster { width: 100%; flex-wrap: wrap; justify-content: flex-end; }
 }

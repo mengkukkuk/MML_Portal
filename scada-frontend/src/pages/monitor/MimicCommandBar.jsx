@@ -2,6 +2,7 @@ import { useTranslation } from '@/i18n'
 import UndoOutlined from '@mui/icons-material/UndoOutlined'
 import RedoOutlined from '@mui/icons-material/RedoOutlined'
 import RotateRightOutlined from '@mui/icons-material/RotateRightOutlined'
+import OpenInFullOutlined from '@mui/icons-material/OpenInFullOutlined'
 import ContentCopyOutlined from '@mui/icons-material/ContentCopyOutlined'
 import DeleteOutlineOutlined from '@mui/icons-material/DeleteOutlineOutlined'
 import RestartAltOutlined from '@mui/icons-material/RestartAltOutlined'
@@ -16,6 +17,7 @@ function Command({ label, icon, ...props }) {
 
 export default function MimicCommandBar({
   canUndo, canRedo, hasSelection, canRotate, canDuplicate, onDuplicate, dirty, saving,
+  transformOn, canTransform, onTransform,
   onUndo, onRedo, onRotate, onDelete, onReset, onImport, onExport, onCancel, onSave,
 }) {
   const t = useTranslation()
@@ -25,6 +27,11 @@ export default function MimicCommandBar({
         <Command label={t('Undo')} icon={<UndoOutlined fontSize="small" />} disabled={saving || !canUndo} onClick={onUndo} />
         <Command label={t('Redo')} icon={<RedoOutlined fontSize="small" />} disabled={saving || !canRedo} onClick={onRedo} />
         <Command label={t('Rotate 90°')} icon={<RotateRightOutlined fontSize="small" />} disabled={saving || !canRotate} onClick={onRotate} />
+        {onTransform && (
+          <Command label={t('Transform')} icon={<OpenInFullOutlined fontSize="small" />} disabled={saving || !canTransform}
+            title={t('Model transformation: pull a model’s edge to resize it (T)')} aria-pressed={transformOn} aria-keyshortcuts="t"
+            onClick={onTransform} />
+        )}
         {onDuplicate && <Command label={t('Duplicate')} icon={<ContentCopyOutlined fontSize="small" />} disabled={saving || !canDuplicate} onClick={onDuplicate} />}
         <Command label={t('Delete')} icon={<DeleteOutlineOutlined fontSize="small" />} disabled={saving || !hasSelection} onClick={onDelete} />
         <Command label={t('Reset')} icon={<RestartAltOutlined fontSize="small" />} disabled={saving} onClick={onReset} />

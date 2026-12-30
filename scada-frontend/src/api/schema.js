@@ -127,6 +127,24 @@ export async function fetchSchemaRows({
   return data // { tables: [{ columns, rows, datasource_id, datasource_name }], sources }
 }
 
+const rowsBatch = createLatestBatcher(async (items) => {
+  const { data } = await apiClient.post('/schema/rows/batch', { items })
+  return data.results
+}, { pick: (r) => ({ tables: r.tables, sources: r.sources }) })
+
+/** `fetchSchemaRows` for a page of many tables: reads made together leave as one request. */
+export function fetchSharedRows({ table, columns, filterCol, filterVal, tsCol, limit = 10, datasourceId }) {
+  return rowsBatch({
+    table,
+    cols: columns,
+    filter_col: filterCol || null,
+    filter_val: filterVal ?? null,
+    ts_col: tsCol || null,
+    limit,
+    datasource_id: datasourceId ?? null,
+  })
+}
+
 /** `fetchSchemaRows` for a caller that cannot fan out: the primary source's answer, or null. */
 export async function fetchPrimaryRows(args) {
   const res = await fetchSchemaRows(args)

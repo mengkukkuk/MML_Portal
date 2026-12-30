@@ -73,6 +73,10 @@
   pointer-events: none; padding: 6px 10px; border-radius: var(--radius-sm);
   background: #101929ed; color: #fff; font-size: 12px;
 }
+.sizeReadout { padding: 1px 6px; border-radius: 3px; white-space: nowrap; color: #b9c7d9; }
+.sizeReadout b { color: #fff; font-variant-numeric: tabular-nums; }
+.sizeReadout[data-on='true'] { background: #00c9ff; color: #06202b; }
+.sizeReadout[data-on='true'] b { color: inherit; }
 .gizmoHint strong:nth-child(1) { color: #ff668c; }
 .gizmoHint strong:nth-child(2) { color: #38e99a; }
 .gizmoHint strong:nth-child(3) { color: #70b4ff; margin-right: 4px; }

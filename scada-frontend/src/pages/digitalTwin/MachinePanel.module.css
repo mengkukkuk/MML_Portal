@@ -11,6 +11,11 @@
   font-variant-numeric: tabular-nums;
 }
 
+.embedded {
+  display: flex; flex-direction: column; border: 1px solid var(--border);
+  background: var(--bg-panel); color: var(--fg); font-size: 12px; font-variant-numeric: tabular-nums;
+}
+
 .head {
   position: relative; flex: 0 0 auto;
   padding: 10px 40px; border-bottom: 1px solid var(--border); text-align: center;

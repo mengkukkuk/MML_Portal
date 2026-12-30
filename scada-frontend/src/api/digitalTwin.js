@@ -1,4 +1,5 @@
 import { apiClient } from './client'
+import { createLatestBatcher } from './latestBatcher'
 
 /**
  * Digital-twin API — mirrors scada-mml-backend/digi_twin/routers (read + admin).
@@ -68,6 +69,12 @@ export async function fetchPlants() {
   return data // { groups: [{ id, parent_id, level, name }], lines: [{ id, code, name, branch_id, devices }], scenes: [{ id, line_id, name }] }
 }
 
+/** The same tree for the Live stations page: every scene brings its cameras and machine cards. */
+export async function fetchStations() {
+  const { data } = await apiClient.get('/digital-twin/stations')
+  return data // { groups, lines, scenes: [{ id, line_id, name, objects: [scene object] }] }
+}
+
 /** Admin: the level follows from the parent (none makes a region). 409 when a sibling has the name. */
 export async function createPlantGroup({ name, parent_id }) {
   const { data } = await apiClient.post('/digital-twin/plant-groups', { name, parent_id })
@@ -102,14 +109,10 @@ export async function fetchImageFolders() {
   return data.folders
 }
 
-/**
- * The newest image of a folder. A 404 is an answer, not an error: `frame` is null and
- * `folderMissing` says whether the folder itself is gone (vs. simply empty).
- */
-export async function fetchLatestFrame(folder) {
+/** A 404 is an answer, not an error: `folderMissing` says whether the folder itself is gone (vs. simply empty). */
+async function frameAnswer(reading) {
   try {
-    const { data } = await apiClient.get(`${folderPath(folder)}/latest`)
-    return { frame: data, folderMissing: false }
+    return { frame: await reading, folderMissing: false }
   } catch (e) {
     if (e?.response?.status === 404) {
       return { frame: null, folderMissing: e.response.data?.detail === 'Image folder not found' }
@@ -117,6 +120,19 @@ export async function fetchLatestFrame(folder) {
     throw e
   }
 }
+
+/** The newest image of a folder: `{ frame, folderMissing }`, with `frame` null when there is none. */
+export function fetchLatestFrame(folder) {
+  return frameAnswer(apiClient.get(`${folderPath(folder)}/latest`).then(({ data }) => data))
+}
+
+const frameBatch = createLatestBatcher(async (folders) => {
+  const { data } = await apiClient.post('/digital-twin/image-folders/latest', { folders })
+  return data.results
+}, { pick: (r) => r.frame })
+
+/** `fetchLatestFrame` for a page of many cameras: folders asked for together leave as one request. */
+export const fetchSharedFrame = (folder) => frameAnswer(frameBatch(folder))
 
 export async function fetchImageDays(folder) {
   const { data } = await apiClient.get(`${folderPath(folder)}/days`)

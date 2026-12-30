@@ -63,3 +63,11 @@ test('a short response rejects the unanswered members instead of hanging', async
   const settled = await Promise.allSettled([fetch({}), fetch({})])
   assert.deepEqual(settled.map((s) => s.status), ['fulfilled', 'rejected'])
 })
+
+test('another batched read shapes its own answer', async () => {
+  const { post } = recorder(async () => [{ status: 200, frame: 'a' }, { status: 404, detail: 'No image yet' }])
+  const fetch = createLatestBatcher(post, { windowMs: 0, pick: (r) => r.frame })
+  const [found, missing] = await Promise.allSettled([fetch('A'), fetch('B')])
+  assert.equal(found.value, 'a')
+  assert.deepEqual([missing.reason.response.status, missing.reason.response.data.detail], [404, 'No image yet'])
+})

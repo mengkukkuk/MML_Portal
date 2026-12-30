@@ -6,6 +6,7 @@ import { Canvas, useThree } from '@react-three/fiber'
 import { OrbitControls } from '@react-three/drei'
 import { MOUSE, Plane, Raycaster, TOUCH, Vector2, Vector3 } from 'three'
 import { GlbContext } from './objects/LibraryModel'
+import { OutlineContext } from './objects/parts'
 import SceneCompass from './SceneCompass'
 import TwinViewBar from './TwinViewBar'
 import useCameraFlight from './useCameraFlight'
@@ -93,11 +94,12 @@ function useViewToggle(name, fallback) {
  * A press on an object (`onObjectDown`) stops the orbit camera at once, so dragging
  * an object never also swings the view; `controlsEnabled` brings it back. `planLocked` keeps the
  * view from above while a belt is drawn; `fullscreen` (useTwinFullscreen's result) offers full screen.
- * `hand` / `onHand` are the hand tool's state, a useState pair.
+ * `hand` / `onHand` are the hand tool's state, a useState pair. `outline` false leaves out the
+ * selected object's outline, for a caller that draws its own.
  */
 export default function TwinScene({
   scene, speeds, diverts, tones, signals, readings, inspection, selectedId, onSelect, onObjectDown, animate = true,
-  controlsEnabled = true, planLocked = false, probeRef, workflow, fullscreen, hand, onHand, children,
+  controlsEnabled = true, planLocked = false, probeRef, workflow, fullscreen, hand, onHand, outline = true, children,
 }) {
   const { models } = useModelLibrary()
   const [white, changeBackground] = useViewToggle('whiteBackground', false)
@@ -143,6 +145,7 @@ export default function TwinScene({
         <OrbitControls ref={setControls} makeDefault enabled={controlsEnabled}
           maxPolarAngle={MAX_POLAR} minDistance={MIN_DISTANCE} maxDistance={MAX_DISTANCE}
           {...(planLocked ? PLAN : hand ? HAND : TURN)} />
+        <OutlineContext.Provider value={outline}>
         <GlbContext.Provider value={{ readings, inspection, clipReleases: workflow?.run.clipReleases }}>
           {scene.objects.map((o) => {
             // In the live view a template is only seen as the copies machines release.
@@ -170,6 +173,7 @@ export default function TwinScene({
             />
           )}
         </GlbContext.Provider>
+        </OutlineContext.Provider>
         {probeRef && <FloorProbe probeRef={probeRef} />}
         {children}
       </Canvas>

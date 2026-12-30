@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
   cardCounter, cardNameSource,
-  CARD_FIELDS, DETAIL_FIELDS, batchHistory, canMachineCard, cardColumns, cardProblem, cardValue, counterFeed, startingFilter,
+  CARD_FIELDS, DETAIL_FIELDS, batchHistory, canMachineCard, cardColumns, cardProblem, cardReadout, cardValue, counterFeed, startingFilter,
   counterSetup, guessColumns, historyFeed, historySetup, latestRow, laterTime, machineCard, setupProblem,
 } from './machineCard.js'
 
@@ -227,4 +227,28 @@ test('a product mapping starts from where the card reads the product name', () =
   assert.deepEqual(cardNameSource(CFG), { typeSource: CFG.source, typeCol: 'product_name' })
   assert.equal(cardNameSource({ ...CFG, cols: {} }), null)
   assert.equal(cardNameSource(null), null)
+})
+
+const ready = (...rows) => ({ rows, state: 'ready' })
+const shown = (out) => Object.fromEntries(out.fields.map((f) => [f.key, f.connected ? f.value : 'not connected']))
+
+test('the readout takes the newest row, and an older card its counter from there too', () => {
+  const out = cardReadout(CFG, ready(row('B1', 5, '2026-12-24T10:00:00'), row('B2', 7, '2026-12-24T11:00:00')), ready())
+  assert.deepEqual(shown(out), { product: 'Water', size: 'not connected', container: 'not connected', batch: 'B2', counter: '7' })
+  assert.deepEqual([out.updated, out.notes], ['2026-12-24T11:00:00', []])
+})
+
+test('the readout takes a counter with its own table from there, and the later of both times', () => {
+  const card = { ...CFG, counter: { source: { table: 'c', ts_col: 'at' }, col: 'n' } }
+  const out = cardReadout(card, ready(row('B2', 7, '2026-12-24T11:00:00')), ready({ n: 40, at: '2026-12-24T12:00:00' }))
+  assert.deepEqual([shown(out).counter, out.updated], ['40', '2026-12-24T12:00:00'])
+  const broken = cardReadout(card, ready(), { rows: [], state: 'error' })
+  assert.deepEqual([shown(broken).counter, broken.updated], [null, null])
+  assert.deepEqual(broken.notes, ['No product rows yet.', 'The counter table could not be read.'])
+})
+
+test('a counter alone is a whole card: missing product details are not a fault', () => {
+  const card = { enabled: true, cols: {}, counter: { source: { table: 'c', ts_col: 'at' }, col: 'n' } }
+  const out = cardReadout(card, { rows: [], state: 'unset' }, ready({ n: 0, at: '2026-12-24T12:00:00' }))
+  assert.deepEqual([shown(out).counter, shown(out).product, out.notes], ['0', 'not connected', []])
 })

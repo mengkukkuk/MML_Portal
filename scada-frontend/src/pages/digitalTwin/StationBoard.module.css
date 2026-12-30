@@ -1,7 +1,4 @@
-/* Live Stations board: one card per camera, laid out like the MERLIC production-run screen. */
-.board { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); gap: var(--space-3); align-items: start; }
-.note { margin: var(--space-4); color: var(--fg-muted); }
-
+/* One camera in full (StationCard), laid out like the MERLIC production-run screen. */
 .card {
   display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3);
   border: 1px solid var(--border); border-radius: var(--radius); background: var(--bg-panel); color: var(--fg); font-size: 12px;

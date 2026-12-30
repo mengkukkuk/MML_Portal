@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react'
+import { createContext, useContext, useEffect, useMemo } from 'react'
 import { Edges } from '@react-three/drei'
 import { CanvasTexture, SRGBColorSpace } from 'three'
 
@@ -18,9 +18,13 @@ export function Beacon({ tone, position }) {
   )
 }
 
+/** False while the resize box is drawn in the outline's place. */
+export const OutlineContext = createContext(true)
+
 /** Orange outline around the selected object's box. */
 export function SelectionEdges({ selected }) {
-  return selected ? <Edges color={SELECT_COLOR} threshold={15} scale={1.03} /> : null
+  const shown = useContext(OutlineContext)
+  return selected && shown ? <Edges color={SELECT_COLOR} threshold={15} scale={1.03} /> : null
 }
 
 /** Draw a tag (name, and an optional pill under it) to a canvas. */

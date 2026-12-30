@@ -1,5 +1,6 @@
 import { useTranslation } from '@/i18n'
 import FullscreenExitOutlined from '@mui/icons-material/FullscreenExitOutlined'
+import FullscreenOutlined from '@mui/icons-material/FullscreenOutlined'
 import { Link } from 'react-router-dom'
 import { useAuthStore } from '@/stores/auth'
 import useTwinFullscreen from './useTwinFullscreen'
@@ -15,8 +16,9 @@ export const SUB_PAGES = [
 /**
  * The frame of a twin sub-page: a way back to the 3D line, the title, and the three
  * sections side by side (the open one marked). Carries the scene so back and forth keep it.
+ * `wall` also offers full screen, for a page meant to stay on a control-room screen.
  */
-export default function TwinSubShell({ title, active, layoutId, lineCode, children }) {
+export default function TwinSubShell({ title, active, layoutId, lineCode, wall = false, children }) {
   const t = useTranslation()
   const isAdmin = useAuthStore((s) => s.user?.role === 'admin')
   const { fullscreen, toggleFullscreen } = useTwinFullscreen()
@@ -40,10 +42,10 @@ export default function TwinSubShell({ title, active, layoutId, lineCode, childr
             </Link>
           )))}
         </nav>
-        {fullscreen && (
+        {(fullscreen || (wall && document.fullscreenEnabled)) && (
           <button type="button" className={styles.iconButton} onClick={toggleFullscreen}
-            title={t('Leave full screen (Esc)')} aria-label={t('Leave full screen (Esc)')}>
-            <FullscreenExitOutlined fontSize="small" />
+            title={t(fullscreen ? 'Leave full screen (Esc)' : 'Full screen')} aria-label={t(fullscreen ? 'Leave full screen (Esc)' : 'Full screen')}>
+            {fullscreen ? <FullscreenExitOutlined fontSize="small" /> : <FullscreenOutlined fontSize="small" />}
           </button>
         )}
       </div>

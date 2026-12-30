@@ -30,7 +30,10 @@ function itemError(result) {
   return err
 }
 
-export function createLatestBatcher(post, { windowMs = BATCH_WINDOW_MS, maxBatch = MAX_BATCH } = {}) {
+const asLatest = (r) => ({ readings: r.readings || [], sources: r.sources || [] })
+
+/** `pick` turns one item's 200 result into what its caller gets; other batched reads pass their own. */
+export function createLatestBatcher(post, { windowMs = BATCH_WINDOW_MS, maxBatch = MAX_BATCH, pick = asLatest } = {}) {
   let queue = []
   let timer = null
 
@@ -38,7 +41,7 @@ export function createLatestBatcher(post, { windowMs = BATCH_WINDOW_MS, maxBatch
     members.forEach((m, i) => {
       const r = results?.[i]
       if (!r) m.reject(new Error('Batch response is missing an item'))
-      else if (r.status === 200) m.resolve({ readings: r.readings || [], sources: r.sources || [] })
+      else if (r.status === 200) m.resolve(pick(r))
       else m.reject(itemError(r))
     })
   }

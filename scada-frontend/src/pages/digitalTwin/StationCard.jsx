@@ -4,21 +4,22 @@ import { useQuery } from '@tanstack/react-query'
 import { fetchParameters, fetchRecipes } from '@/api/digitalTwin'
 import CameraParamsPanel from './CameraParamsPanel'
 import StationHistory from './StationHistory'
-import { offlineText, verdictFor } from './stationBoard'
-import { ageLabel, panelEmptyText, stationFigures } from './stationFigures'
+import { liveFigures, offlineText, verdictFor } from './stationBoard'
+import { ageLabel, panelEmptyText } from './stationFigures'
 import { count, ms, percent } from './stationFormat'
 import useBlobUrl from './useBlobUrl'
 import useStationImage from './useStationImage'
 import styles from './StationBoard.module.css'
 
 const VERDICT_TEXT = { pass: 'OK · PASS', fail: 'NG · REJECT' }
+export const STATE_TEXT = { live: 'Running', offline: 'Offline', unlinked: 'Not linked', unknown: 'Status unknown' }
 
-/** One camera of the Live Stations board: its newest picture, the verdict, the counts and earlier pictures. */
+/** One camera in full: its newest picture, the verdict, the counts, its parameters and earlier pictures. */
 export default function StationCard({ card, live, canEdit, layoutId }) {
   const t = useTranslation()
   const { obj, device, code, folder, state } = card
   const { frame, src, status, folderMissing } = useStationImage({ folder })
-  const figures = stationFigures(obj, { device, readings: live.readings, now: live.now, staleMs: live.staleMs })
+  const figures = liveFigures(card, live)
   const verdict = verdictFor(card, figures)
   const [showHistory, setShowHistory] = useState(false)
   const [picked, setPicked] = useState(null)
@@ -33,9 +34,14 @@ export default function StationCard({ card, live, canEdit, layoutId }) {
 
   useEffect(() => {
     if (!zoom) return undefined
-    const onKey = (e) => { if (e.key === 'Escape') setZoom(false) }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
+    // Caught before the dialog around the card sees it: Escape closes the picture, not both.
+    const onKey = (e) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setZoom(false)
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
   }, [zoom])
 
   const shown = picked ?? frame
@@ -46,7 +52,8 @@ export default function StationCard({ card, live, canEdit, layoutId }) {
       picked ? null : ageLabel(taken, live.now, t)].filter(Boolean).join(' · ')
     : ''
   const address = device?.ip_address ? `${device.ip_address}${device.port ? `:${device.port}` : ''}` : null
-  const dimmed = state !== 'live'
+  // A fresh bound result is live data even when there is no device behind the camera.
+  const dimmed = state !== 'live' && verdict.kind === 'none'
 
   return (
     <article className={`${styles.card} ${dimmed ? styles.dimmed : ''}`} aria-label={t('Station {name}', { name: card.label })}>
@@ -55,7 +62,7 @@ export default function StationCard({ card, live, canEdit, layoutId }) {
         <h3>{card.label}</h3>
         {address && <span className={styles.addr}>{address}</span>}
         <span className={`${styles.state} ${state === 'live' ? styles.stateOk : ''}`}>
-          {state === 'live' ? t('Running') : state === 'offline' ? t('Offline') : t('Not linked')}
+          {t(STATE_TEXT[state])}
         </span>
       </header>
       <p className={styles.line}>
@@ -63,7 +70,7 @@ export default function StationCard({ card, live, canEdit, layoutId }) {
           ? [recipe ? `Recipe #${recipe.recipe_id}${recipe.recipe_label ? ` (${recipe.recipe_label})` : ''}` : (sku ? `SKU ${sku}` : null),
             device?.last_measured_at ? t('last result {age}', { age: ageLabel(Date.parse(device.last_measured_at), live.now, t) }) : null]
             .filter(Boolean).join(' · ') || '—'
-          : offlineText(device, live.now)}
+          : offlineText(card, live.now, t)}
       </p>
 
       <div className={styles.body}>

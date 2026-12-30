@@ -160,6 +160,43 @@ export function latestRow(rows, cfg) {
   return newestFirst(rows, cfg)[0] ?? null
 }
 
+const DATA_NOTE = {
+  unset: 'Choose a table and columns in Edit scene.',
+  loading: 'Loading…',
+  error: 'The table could not be read.',
+  empty: 'No rows yet.',
+}
+const COUNTER_NOTE = { error: 'The counter table could not be read.', empty: 'No counter rows yet.' }
+const condition = (read) => (read.state === 'ready' && !read.rows.length ? 'empty' : read.state)
+
+/** What to say about one read (`{ rows, state }` of useMachineRows), or undefined when it has rows. */
+export const readNote = (read) => DATA_NOTE[condition(read)]
+
+/**
+ * What the card displays: `{ fields: [{ key, label, connected, value }], updated, notes }`. `product` is
+ * the read of the card's own table and `counted` that of its counter, used only when it has one.
+ */
+export function cardReadout(card, product, counted) {
+  const own = counterFeed(card)
+  const row = product.state === 'ready' ? latestRow(product.rows, card) : null
+  // The counter has its own table; only an older card still takes it from the product row.
+  const countRow = !own ? row : counted.state === 'ready' ? latestRow(counted.rows, own) : null
+  const field = ([key, label]) => {
+    const column = key === 'counter' && own ? own.cols.counter : card.cols[key]
+    return { key, label, connected: !!column, value: cardValue(key === 'counter' ? countRow : row, column) }
+  }
+  // With its own counter on screen the product read is only part of the card: a
+  // missing one is not a fault, and missing rows are named as the product's.
+  let note = readNote(product)
+  if (own && product.state === 'unset') note = undefined
+  if (own && condition(product) === 'empty') note = 'No product rows yet.'
+  return {
+    fields: CARD_FIELDS.map(field),
+    updated: laterTime(cardValue(row, card.source?.ts_col), own ? cardValue(countRow, own.source?.ts_col) : null),
+    notes: [note, own && COUNTER_NOTE[condition(counted)]].filter(Boolean),
+  }
+}
+
 /** One entry per batch ID, holding that batch's newest values. */
 export function batchHistory(rows, cfg) {
   const { cols, source } = cfg

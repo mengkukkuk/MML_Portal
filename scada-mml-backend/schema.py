@@ -294,6 +294,37 @@ class LatestBatchItemOut(BaseModel):
     detail: Any = None
 
 
+def _read_batched(specs, targets, read_many, label) -> list[list[tuple[dict[str, Any], Any]]]:
+    """Read every spec from its own `targets`, each source once and all of them at the same time.
+
+    `read_many(specs, datasource_id)` answers `(ok, result, error)` per spec. Returns, per spec,
+    one `(source report, result)` for each of its sources; a source that failed has no result.
+    """
+    by_source: dict[int | None, list[int]] = {}
+    for i, ids in enumerate(targets):
+        for ds in ids:
+            by_source.setdefault(ds, []).append(i)
+
+    def read(ds: int | None) -> dict[int, tuple[bool, Any, str | None]]:
+        idxs = by_source[ds]
+        return dict(zip(idxs, read_many([specs[i] for i in idxs], ds)))
+
+    reports = {
+        r["datasource_id"]: r for r in db.fan_out(list(by_source), read, label=label)
+    } if by_source else {}
+
+    def answer(i: int, ds: int | None) -> tuple[dict[str, Any], Any]:
+        report = reports[ds]
+        ok, result, error = report["ok"], None, report["error"]
+        if ok:
+            # fan_out reduces a source-wide schema miss to an empty list.
+            ok, result, error = (report["result"] or {}).get(i, (True, None, None))
+        return {"datasource_id": ds, "datasource_name": report["datasource_name"],
+                "ok": ok, "error": error}, result
+
+    return [[answer(i, ds) for ds in ids] for i, ids in enumerate(targets)]
+
+
 class LatestBatchOut(BaseModel):
     results: list[LatestBatchItemOut]
 
@@ -322,37 +353,13 @@ def get_latest_batch(
         [it.datasource_id] if it.datasource_id is not None else list(datasource_ids)
         for it in body.items
     ]
-    by_source: dict[int | None, list[int]] = {}
-    for i, ids in enumerate(targets):
-        for ds in ids:
-            by_source.setdefault(ds, []).append(i)
-
-    def read(ds: int | None) -> dict[int, db.LatestResult]:
-        idxs = by_source[ds]
-        return dict(zip(idxs, db.table_latest_many([specs[i] for i in idxs], ds)))
-
-    reports = {
-        r["datasource_id"]: r
-        for r in db.fan_out(list(by_source), read, label="table latest batch")
-    } if by_source else {}
-
     results: list[dict[str, Any]] = []
-    for i, ids in enumerate(targets):
-        readings: list[dict[str, Any]] = []
-        sources: list[dict[str, Any]] = []
-        for ds in ids:
-            report = reports[ds]
-            name = report["datasource_name"]
-            if not report["ok"]:
-                sources.append({"datasource_id": ds, "datasource_name": name,
-                                "ok": False, "error": report["error"]})
-                continue
-            # fan_out reduces a source-wide schema miss to an empty list.
-            ok, row, error = (report["result"] or {}).get(i, (True, None, None))
-            sources.append({"datasource_id": ds, "datasource_name": name,
-                            "ok": ok, "error": error})
-            if row:
-                readings.append({**row, "datasource_id": ds, "datasource_name": name})
+    for answers in _read_batched(specs, targets, db.table_latest_many, "table latest batch"):
+        sources = [source for source, _row in answers]
+        readings = [
+            {**row, "datasource_id": source["datasource_id"], "datasource_name": source["datasource_name"]}
+            for source, row in answers if row
+        ]
         if readings:
             results.append({"status": 200, "readings": readings, "sources": sources})
         elif sources and all(not s["ok"] for s in sources):
@@ -538,6 +545,74 @@ def get_rows(
     if not tables:
         _raise_if_all_failed(reports)
     return {"tables": tables, "sources": reports}
+
+
+# --- /rows, batched ----------------------------------------------------------
+# The twin's Live stations page shows a machine card per machine of every plant.
+# Same bargain as /latest/batch: one request, one connection per source.
+
+MAX_ROWS_BATCH = 100
+
+
+class RowsSpecIn(BaseModel):
+    table: str = Field(..., min_length=1)
+    cols: list[str] = Field(..., min_length=1, max_length=MAX_TABLE_COLUMNS)
+    filter_col: str | None = None
+    filter_val: str | int | float | None = None
+    ts_col: str | None = None
+    limit: int = Field(1, ge=1, le=200)
+    datasource_id: int | None = None
+
+
+class RowsBatchIn(BaseModel):
+    items: list[RowsSpecIn] = Field(..., max_length=MAX_ROWS_BATCH)
+
+
+class RowsBatchItemOut(BaseModel):
+    """`status` is what GET /rows would have returned for this item alone."""
+    status: int
+    tables: list[RowsOut] = []
+    sources: list[SourceReport] = []
+    detail: Any = None
+
+
+class RowsBatchOut(BaseModel):
+    results: list[RowsBatchItemOut]
+
+
+@router.post("/rows/batch", response_model=RowsBatchOut)
+def get_rows_batch(
+    body: RowsBatchIn,
+    _user: dict = Depends(get_current_user),
+    datasource_ids: list[int | None] = Depends(active_datasources),
+):
+    """GET /rows for many tables at once, with per-item results."""
+    specs = [
+        {
+            "table": it.table, "columns": list(dict.fromkeys(it.cols)), "filter_col": it.filter_col,
+            "filter_val": None if it.filter_val is None else str(it.filter_val),
+            "ts_col": it.ts_col, "limit": it.limit,
+        }
+        for it in body.items
+    ]
+    targets = [
+        [it.datasource_id] if it.datasource_id is not None else list(datasource_ids)
+        for it in body.items
+    ]
+    results: list[dict[str, Any]] = []
+    for spec, answers in zip(specs, _read_batched(specs, targets, db.table_rows_many, "table rows batch")):
+        sources = [source for source, _rows in answers]
+        if sources and all(not s["ok"] for s in sources):
+            results.append({"status": 400, "sources": sources,
+                            "detail": {"error": sources[0]["error"], "sources": sources}})
+            continue
+        tables = [
+            {"columns": spec["columns"], "rows": rows or [],
+             "datasource_id": source["datasource_id"], "datasource_name": source["datasource_name"]}
+            for source, rows in answers if source["ok"]
+        ]
+        results.append({"status": 200, "tables": tables, "sources": sources})
+    return {"results": results}
 
 
 def _raise_if_all_failed(reports: list[dict]) -> None:

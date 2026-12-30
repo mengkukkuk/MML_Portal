@@ -1,64 +1,112 @@
 import { useTranslation } from '@/i18n'
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useSearchParams } from 'react-router-dom'
 import Alert from '@mui/material/Alert'
 import { apiErrorMessage } from '@/api/client'
-import { fetchTwinOverview } from '@/api/digitalTwin'
+import { fetchDevices, fetchStations } from '@/api/digitalTwin'
 import { useAuthStore } from '@/stores/auth'
-import StationCard from './StationCard'
+import CameraTile from './CameraTile'
+import MachineTile from './MachineTile'
+import StationDetail from './StationDetail'
+import StationFilters from './StationFilters'
 import TwinSubShell from './TwinSubShell'
-import { boardCards } from './stationBoard'
-import useTwinDocument from './useTwinDocument'
-import useTwinLive from './useTwinLive'
-import useTwinSelection from './useTwinSelection'
-import styles from './StationBoard.module.css'
+import { inScope, parseShow, showParam, tally, wallLines } from './stationWall'
+import { parseLayoutParam, parseLineParam } from './twinLinks'
+import styles from './StationWall.module.css'
 
-const noop = () => {}
+const NO_LINES = []
+
+/** One production line: its name and place at the side, its cameras and machine cards beside it. */
+function LineBand({ line, byCode, canEdit, onOpen }) {
+  const t = useTranslation()
+  const { cameras, machines } = line
+  const none = [!cameras.length && t('Camera: none'), !machines.length && t('Machine card: none')].filter(Boolean)
+  return (
+    <section className={styles.line} aria-label={line.name}>
+      <header className={styles.plate}>
+        <div>
+          <h3>{line.name}</h3>
+          <p>{line.path.length ? line.path.join(' / ') : t('Ungrouped')}</p>
+        </div>
+      </header>
+      <div className={styles.tiles}>
+        {cameras.map((c) => <CameraTile key={c.key} camera={c} byCode={byCode} canEdit={canEdit} onOpen={onOpen} />)}
+        {machines.map((m) => <MachineTile key={m.key} machine={m} onOpen={onOpen} />)}
+        {none.length > 0 && <p className={styles.nothing}>{none.join(' · ')}</p>}
+      </div>
+    </section>
+  )
+}
 
 /**
- * Live Stations (/digital-twin/stations): only the live camera panels of the open scene, larger
- * and fuller than the popup in the 3D view. Read-only, except that an admin can unlock and edit a
- * camera's bound parameters (CameraParamsPanel).
+ * Live stations (/digital-twin/stations): every camera and machine card of every stored scene, one band
+ * per production line. `?show=` narrows it to a plant or a line, so a screen can bookmark its own view;
+ * `?layout=&line=` only lead back to the 3D line. Cards read their data while they are on screen.
  */
 export default function LiveStationsPage() {
   const t = useTranslation()
-  const sel = useTwinSelection()
+  const [params, setParams] = useSearchParams()
   const canEdit = useAuthStore((s) => s.user?.role ?? null) === 'admin'
-  const doc = useTwinDocument({ layoutId: sel.layoutId, notify: noop, onConflict: noop })
-  const overview = useQuery({
-    queryKey: ['twin-overview', sel.line?.code],
-    queryFn: () => fetchTwinOverview(sel.line.code),
-    enabled: !!sel.line,
-    refetchInterval: 5000,
-  })
-  const live = useTwinLive({
-    scene: doc.scene, devices: overview.data?.devices ?? [], intervalMs: 2000, enabled: !!doc.scene,
-  })
-  const cards = useMemo(() => boardCards(doc.scene, live.byCode), [doc.scene, live.byCode])
+  const [openKey, setOpenKey] = useState(null)
+
+  const stations = useQuery({ queryKey: ['twin-stations'], queryFn: fetchStations, refetchInterval: 60_000 })
+  const devices = useQuery({ queryKey: ['twin-devices'], queryFn: () => fetchDevices(), refetchInterval: 5000 })
+  const catalog = stations.data
+  const all = useMemo(() => (catalog ? wallLines(catalog) : NO_LINES), [catalog])
+  // After a failed read the last list would keep saying "online", so nothing is known until the next answer.
+  const byCode = useMemo(() => (devices.isError || !devices.data ? null : new Map(devices.data.map((d) => [d.code, d]))),
+    [devices.isError, devices.data])
+
+  const show = (scope) => setParams((now) => {
+    const next = new URLSearchParams(now)
+    const value = showParam(scope)
+    if (value) next.set('show', value)
+    else next.delete('show')
+    return next
+  }, { replace: true })
 
   let body
-  if (sel.isError) {
-    body = <Alert severity="warning">{apiErrorMessage(sel.error, t('The digital twin service is not available.'))}</Alert>
-  } else if (sel.isPending) {
-    body = <p className={styles.note}>{t('Loading…')}</p>
-  } else if (!sel.line || !sel.layoutId) {
-    body = <p className={styles.note}>{t('There is no scene yet. Create one in the 3D line first.')}</p>
-  } else if (doc.error) {
-    body = <Alert severity="error">{apiErrorMessage(doc.error, t('The scene could not be loaded.'))}</Alert>
-  } else if (!doc.scene) {
-    body = <p className={styles.note}>{t('Loading the scene…')}</p>
-  } else if (cards.length === 0) {
-    body = <p className={styles.note}>{t('No cameras in this scene. Add a camera in Edit scene on the 3D line.')}</p>
+  if (!catalog && stations.isError) {
+    body = <Alert severity="error">{t('The stations could not be loaded.')} {apiErrorMessage(stations.error, '')}</Alert>
+  } else if (!catalog || devices.isPending) {
+    body = <p className={styles.note} role="status">{t('Loading…')}</p>
+  } else if (!all.length) {
+    body = <p className={styles.note}>{t('No production line yet')}</p>
   } else {
+    const scope = parseShow(params.get('show'), catalog)
+    const lines = inScope(all, catalog.groups, scope)
+    const sums = tally(lines, byCode)
+    const openLine = lines.find((l) => [...l.cameras, ...l.machines].some((c) => c.key === openKey))
+    const openItem = openLine && [...openLine.cameras, ...openLine.machines].find((c) => c.key === openKey)
     body = (
-      <div className={styles.board}>
-        {cards.map((c) => <StationCard key={c.id} card={c} live={live} canEdit={canEdit} layoutId={sel.layoutId} />)}
+      <div className={styles.wall}>
+        <div className={styles.bar}>
+          <StationFilters catalog={catalog} scope={scope} onChange={show} />
+          <p className={styles.sums}>
+            <span>{t('Lines: {count}', { count: sums.lines })}</span>
+            <span>{t('Cameras: {count}', { count: sums.cameras })}</span>
+            {sums.offline > 0 && <span className={styles.warn}>{t('Offline: {count}', { count: sums.offline })}</span>}
+            <span>{t('Machine cards: {count}', { count: sums.machines })}</span>
+          </p>
+        </div>
+        {(stations.isError || devices.isError) && (
+          <Alert severity="warning">
+            {t(devices.isError ? 'The device status could not be read.' : 'The list of stations is not updating.')}
+          </Alert>
+        )}
+        {lines.map((l) => <LineBand key={l.id} line={l} byCode={byCode} canEdit={canEdit} onOpen={setOpenKey} />)}
+        {!lines.length && <p className={styles.note}>{t('No production line here.')}</p>}
+        {openItem && (
+          <StationDetail key={openKey} line={openLine} item={openItem} byCode={byCode} canEdit={canEdit} onClose={() => setOpenKey(null)} />
+        )}
       </div>
     )
   }
 
+  const search = params.toString()
   return (
-    <TwinSubShell title="Live Stations" active="stations" layoutId={sel.layoutId} lineCode={sel.line?.code}>
+    <TwinSubShell title="Live Stations" active="stations" layoutId={parseLayoutParam(search)} lineCode={parseLineParam(search)} wall>
       {body}
     </TwinSubShell>
   )
